@@ -200,6 +200,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var focusRootId by remember { mutableStateOf<String?>(null) }
     var selectedNodeId by remember { mutableStateOf<String?>(null) }
     var focusedNodeId by remember { mutableStateOf<String?>(null) }
+    // 行内描述编辑：正在编辑描述的节点 id（null = 未编辑），对照官方图一/图二。
+    var descEditingNodeId by remember { mutableStateOf<String?>(null) }
     var readOnly by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showExportMenu by remember { mutableStateOf(false) }
@@ -450,7 +452,11 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
     }
 
-    BackHandler { exitEditor() }
+    BackHandler {
+        // 描述编辑中按返回：先退出描述编辑；否则退出编辑器。
+        if (descEditingNodeId != null) descEditingNodeId = null
+        else exitEditor()
+    }
 
     // ---------- 提醒 ----------
     fun pickRemind(node: Node) {
@@ -573,7 +579,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
             }
             "desc" -> {
                 val n = requireSelected() ?: return
-                inputTarget = "desc" to n
+                // 行内描述编辑：直接在节点标题下方输入，不弹对话框。
+                if (!multiSelecting) descEditingNodeId = n.id
             }
             "image" -> {
                 val n = requireSelected() ?: return
@@ -1281,23 +1288,28 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             onFocus = { node ->
                                 selectedNodeId = node.id
                                 focusedNodeId = node.id
+                                // 点标题编辑：退出描述编辑。
+                                descEditingNodeId = null
                             },
                             onBulletClick = { node ->
+                                descEditingNodeId = null
                                 // 点圆点折叠/展开子节点（幕布样式）。
                                 if (allNodes.any { it.parentId == node.id }) {
                                     scope.launch { repo.updateNode(node.copy(collapsed = !node.collapsed)) }
                                 }
                             },
                             onTextClickEnterTopic = { node ->
+                                descEditingNodeId = null
                                 // enterTopicMode=1：点未选中的有子节点文字进入该主题；
                                 // 已选中的节点再次点按则进入编辑（由焦点处理）。
                                 if (node.id != selectedNodeId) focusRootId = node.id
                             },
                             onTodoToggle = { node ->
+                                descEditingNodeId = null
                                 scope.launch { repo.updateNode(node.copy(todoDone = !node.todoDone)) }
                             },
-                            onImageClick = { fullscreenImage = it },
-                            onImageLongPress = { deleteImageNode = it },
+                            onImageClick = { descEditingNodeId = null; fullscreenImage = it },
+                            onImageLongPress = { descEditingNodeId = null; deleteImageNode = it },
                             onMove = { node, up -> moveNode(node, up) },
                             onLinkClick = { url ->
                                 try {
@@ -1315,12 +1327,22 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     revealedCloze + node.id
                                 }
                             },
-                            onTableClick = { tableNode = it },
-                            onDescEdit = { inputTarget = "desc" to it },
+                            onTableClick = { descEditingNodeId = null; tableNode = it },
+                            onDescEdit = { if (!multiSelecting) descEditingNodeId = it.id },
+                            isDescEditing = flat.node.id == descEditingNodeId,
+                            onDescBlur = { node ->
+                                if (descEditingNodeId == node.id) descEditingNodeId = null
+                            },
+                            onDescDebounced = { node, text ->
+                                scope.launch {
+                                    repo.updateNode(node.copy(desc = text))
+                                    repo.refreshDocStats(docId)
+                                }
+                            },
                             multiSelecting = multiSelecting,
                             multiSelected = flat.node.id in multiSelected,
-                            onBulletLongPress = { enterMultiSelect(it.id) },
-                            onRowSelectToggle = { toggleMultiSelect(it.id) }
+                            onBulletLongPress = { descEditingNodeId = null; enterMultiSelect(it.id) },
+                            onRowSelectToggle = { descEditingNodeId = null; toggleMultiSelect(it.id) }
                         )
                     }
                     item { Spacer(Modifier.height(24.dp)) }
@@ -1734,14 +1756,6 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 },
                 onDismiss = { inputTarget = null }
             )
-            "desc" -> TextInputDialog(
-                title = "描述", initial = node.desc, placeholder = "输入描述（可多行）", singleLine = false,
-                onConfirm = { v ->
-                    scope.launch { repo.updateNode(node.copy(desc = v)) }
-                    inputTarget = null
-                },
-                onDismiss = { inputTarget = null }
-            )
         }
     }
 }
@@ -1808,6 +1822,9 @@ private fun NodeRow(
     onClozeToggle: (Node) -> Unit,
     onTableClick: (Node) -> Unit,
     onDescEdit: (Node) -> Unit,
+    isDescEditing: Boolean,
+    onDescBlur: (Node) -> Unit,
+    onDescDebounced: (Node, String) -> Unit,
     multiSelecting: Boolean = false,
     multiSelected: Boolean = false,
     onBulletLongPress: (Node) -> Unit = {},
@@ -1831,6 +1848,19 @@ private fun NodeRow(
         if (isFocused) runCatching { focusRequester.requestFocus() }
     }
 
+    // 描述行内编辑：与标题同一套保存方式（本地 state + 500ms 防抖写库，不推撤销快照）。
+    var descText by remember(node.id, node.desc) { mutableStateOf(node.desc) }
+    val descFocusRequester = remember { FocusRequester() }
+    val descBlurScope = rememberCoroutineScope()
+    var descHasFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(descText) {
+        delay(500)
+        if (descText != node.desc) onDescDebounced(node, descText)
+    }
+    LaunchedEffect(isDescEditing) {
+        if (isDescEditing) runCatching { descFocusRequester.requestFocus() }
+    }
+
     val decorations = buildList {
         if (node.underline) add(TextDecoration.Underline)
         if (node.strike || node.todoDone) add(TextDecoration.LineThrough)
@@ -1849,7 +1879,8 @@ private fun NodeRow(
         (node.text.contains(searchQuery) || node.desc.contains(searchQuery))
 
     // 缩进引导线（对照 G9/G12/G13）：子节点左侧竖线，从父圆点连到子圆点；
-    // 有子节点且未折叠时，从本行圆点向下画到行底。
+    // 有子节点且未折叠时，从本行圆点向下画到行底；有描述（或正在编辑描述）时
+    // 也从圆点向下画同样的竖线覆盖描述区（对照官方图一/图二）。
     val guideColor = palette.divider
     Column(
         Modifier
@@ -1868,7 +1899,7 @@ private fun NodeRow(
                     val parentX = ((flat.depth - 1) * 30 + 12).dp.toPx()
                     drawLine(guideColor, Offset(parentX, 0f), Offset(parentX, bulletY), strokeWidth = lineW)
                 }
-                if (flat.hasChildren && !node.collapsed) {
+                if ((flat.hasChildren && !node.collapsed) || node.desc.isNotBlank() || isDescEditing) {
                     val selfX = (flat.depth * 30 + 12).dp.toPx()
                     drawLine(guideColor, Offset(selfX, bulletY), Offset(selfX, size.height), strokeWidth = lineW)
                 }
@@ -1990,11 +2021,48 @@ private fun NodeRow(
                             }
                     )
                 }
-                // 描述
-                if (node.desc.isNotBlank()) {
-                    val descText = if (descStylePref == 0) node.desc.lineSequence().first() else node.desc
+                // 描述：非编辑时显示灰色文字（保持“第一行/全部”显示逻辑）；
+                // 点描述进入行内编辑；编辑态即使为空也显示输入框（占位“添加描述”），
+                // 退出后若为空则收起、不占行高。回车换行，不新建节点。
+                if (isDescEditing) {
+                    BasicTextField(
+                        value = descText,
+                        onValueChange = { if (!readOnly) descText = it },
+                        readOnly = readOnly,
+                        textStyle = TextStyle(
+                            color = palette.hint,
+                            fontSize = (bodySp - 2f).sp,
+                            lineHeight = ((bodySp - 2f) * lineMult).sp
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                        decorationBox = { inner ->
+                            if (descText.isEmpty()) {
+                                Box {
+                                    Text("添加描述", color = palette.hint, fontSize = (bodySp - 2f).sp)
+                                    inner()
+                                }
+                            } else inner()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(descFocusRequester)
+                            .onFocusChanged {
+                                descHasFocus = it.isFocused
+                                if (!it.isFocused) {
+                                    // 延迟退出：切到另一节点描述时 onDescEdit 会先改状态，
+                                    // 200ms 内焦点回到本框则不退出，避免误清。
+                                    descBlurScope.launch {
+                                        delay(200)
+                                        if (!descHasFocus) onDescBlur(node)
+                                    }
+                                }
+                            }
+                            .padding(top = 2.dp)
+                    )
+                } else if (node.desc.isNotBlank()) {
+                    val descTextShown = if (descStylePref == 0) node.desc.lineSequence().first() else node.desc
                     Text(
-                        descText,
+                        descTextShown,
                         color = palette.hint,
                         fontSize = (bodySp - 2f).sp,
                         lineHeight = ((bodySp - 2f) * lineMult).sp,
@@ -2272,21 +2340,27 @@ private fun StyleGlyph(
 /** 描述图标（对照 G27）：三横线，中间一行缩进。 */
 @Composable
 private fun DescGlyphIcon(tint: Color, modifier: Modifier = Modifier) {
+    // 官方形状（对照图一/图二）：顶部短横线靠左 + 左侧竖线 + 两条居中短横线。
     Canvas(modifier.size(20.dp)) {
         val stroke = 1.5.dp.toPx()
         drawLine(
             tint, Offset(size.width * 0.08f, size.height * 0.25f),
-            Offset(size.width * 0.92f, size.height * 0.25f),
+            Offset(size.width * 0.45f, size.height * 0.25f),
             strokeWidth = stroke, cap = StrokeCap.Round
         )
         drawLine(
-            tint, Offset(size.width * 0.35f, size.height * 0.5f),
-            Offset(size.width * 0.92f, size.height * 0.5f),
+            tint, Offset(size.width * 0.10f, size.height * 0.42f),
+            Offset(size.width * 0.10f, size.height * 0.78f),
             strokeWidth = stroke, cap = StrokeCap.Round
         )
         drawLine(
-            tint, Offset(size.width * 0.08f, size.height * 0.75f),
-            Offset(size.width * 0.92f, size.height * 0.75f),
+            tint, Offset(size.width * 0.22f, size.height * 0.50f),
+            Offset(size.width * 0.62f, size.height * 0.50f),
+            strokeWidth = stroke, cap = StrokeCap.Round
+        )
+        drawLine(
+            tint, Offset(size.width * 0.22f, size.height * 0.75f),
+            Offset(size.width * 0.62f, size.height * 0.75f),
             strokeWidth = stroke, cap = StrokeCap.Round
         )
     }
