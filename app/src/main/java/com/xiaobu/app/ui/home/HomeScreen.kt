@@ -115,6 +115,13 @@ import com.xiaobu.app.App
 import com.xiaobu.app.MainActivity
 import com.xiaobu.app.R
 import com.xiaobu.app.data.Doc
+import com.xiaobu.app.ui.HouseOutlineGlyph
+import com.xiaobu.app.ui.SmileyFilledGlyph
+import com.xiaobu.app.ui.SmileyOutlineGlyph
+import com.xiaobu.app.ui.PencilOutlineGlyph
+import com.xiaobu.app.ui.FolderMoveGlyph
+import com.xiaobu.app.ui.CopyOutlineGlyph
+import com.xiaobu.app.ui.ShareOutlineGlyph
 import com.xiaobu.app.ui.CheckGlyph
 import com.xiaobu.app.ui.CloseGlyph
 import com.xiaobu.app.ui.nav.NavActions
