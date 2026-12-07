@@ -52,7 +52,6 @@ import androidx.compose.material.icons.filled.SentimentSatisfied
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.AccountTree
-import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.Cloud
@@ -65,8 +64,6 @@ import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.FlashOff
-import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.GridView
@@ -106,7 +103,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -118,6 +117,7 @@ import kotlin.math.sin
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -507,11 +507,9 @@ fun HomeScreen(nav: NavActions) {
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.FlashOn,
-                                    contentDescription = null,
+                                FlashOutlineGlyph(
                                     tint = palette.hint,
-                                    modifier = Modifier.size(14.dp)
+                                    size = 14.dp
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(text = "快速访问", fontSize = 13.sp, color = palette.hint)
@@ -1328,12 +1326,11 @@ private fun DocMenuSheet(
             MenuListRow(
                 label = "快速访问",
                 trailing = {
-                    Icon(
-                        imageVector = if (doc.isShortcut) Icons.Outlined.FlashOff else Icons.Outlined.FlashOn,
-                        contentDescription = null,
-                        tint = palette.icon,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    if (doc.isShortcut) {
+                        FlashOffOutlineGlyph(tint = palette.icon)
+                    } else {
+                        FlashOutlineGlyph(tint = palette.icon)
+                    }
                 },
                 onClick = onToggleShortcut
             )
@@ -1354,12 +1351,7 @@ private fun DocMenuSheet(
             MenuListRow(
                 label = "添加到桌面",
                 trailing = {
-                    Icon(
-                        imageVector = Icons.Outlined.AddToHomeScreen,
-                        contentDescription = null,
-                        tint = palette.hint,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    AddToHomeGlyph(tint = palette.icon)
                 },
                 onClick = onAddToDesktop
             )
@@ -1855,6 +1847,72 @@ private fun HouseFilledGlyph(tint: Color, doorColor: Color, modifier: Modifier =
             strokeWidth = 1.8.dp.toPx(),
             cap = StrokeCap.Round
         )
+    }
+}
+
+/** 闪电折线轮廓路径（Material FlashOn 外形）：供镂空闪电与带斜线闪电共用。 */
+private fun flashBoltPath(w: Float, h: Float): Path {
+    return Path().apply {
+        moveTo(w * 0.18f, h * 0.06f)
+        lineTo(w * 0.18f, h * 0.50f)
+        lineTo(w * 0.36f, h * 0.50f)
+        lineTo(w * 0.36f, h * 0.94f)
+        lineTo(w * 0.82f, h * 0.38f)
+        lineTo(w * 0.58f, h * 0.38f)
+        lineTo(w * 0.82f, h * 0.06f)
+        close()
+    }
+}
+
+/** 镂空闪电（1.5dp 细线自绘）：Material 的 Outlined.FlashOn 画出来仍是实心，改自绘描边版。公开给 HomeComponents 的 DocRow 复用（快速访问标记）。 */
+@Composable
+fun FlashOutlineGlyph(tint: Color, modifier: Modifier = Modifier, size: Dp = 18.dp) {
+    Canvas(modifier.size(size)) {
+        drawPath(
+            flashBoltPath(size.width, size.height), tint,
+            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+/** 带斜线的镂空闪电（1.5dp 细线自绘）：已加入快速访问时用，同一闪电轮廓 + 一条左上到右下的斜线。 */
+@Composable
+private fun FlashOffOutlineGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(18.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = 1.5.dp.toPx()
+        drawPath(
+            flashBoltPath(w, h), tint,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        drawLine(
+            tint,
+            Offset(w * 0.18f, h * 0.10f),
+            Offset(w * 0.82f, h * 0.90f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+/** 方屏 + 屏内加号 + 下方横线（1.5dp 细线自绘，添加到桌面）：Material 的 Outlined.AddToHomeScreen 在装出的包里会变成手机带箭头图标，改自绘保证效果。 */
+@Composable
+private fun AddToHomeGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(18.dp)) {
+        val stroke = 1.5.dp.toPx()
+        val w = size.width
+        val h = size.height
+        drawRoundRect(
+            tint,
+            Offset(w * 0.08f, h * 0.10f),
+            Size(w * 0.84f, h * 0.56f),
+            CornerRadius(2.dp.toPx()),
+            style = Stroke(width = stroke, cap = StrokeCap.Round)
+        )
+        drawLine(tint, Offset(w * 0.5f, h * 0.27f), Offset(w * 0.5f, h * 0.49f), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.39f, h * 0.38f), Offset(w * 0.61f, h * 0.38f), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.20f, h * 0.86f), Offset(w * 0.80f, h * 0.86f), strokeWidth = stroke, cap = StrokeCap.Round)
     }
 }
 

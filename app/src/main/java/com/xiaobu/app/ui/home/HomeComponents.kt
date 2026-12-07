@@ -191,12 +191,18 @@ fun DocRow(
                 }
             }
         } else {
-            IconButton(onClick = onMoreClick, modifier = Modifier.size(28.dp)) {
-                Icon(
-                    imageVector = Icons.Outlined.MoreHoriz,
-                    contentDescription = "更多操作",
-                    tint = palette.hint
-                )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(onClick = onMoreClick, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.MoreHoriz,
+                        contentDescription = "更多操作",
+                        tint = palette.hint
+                    )
+                }
+                if (doc.isShortcut) {
+                    Spacer(Modifier.height(4.dp))
+                    FlashOutlineGlyph(tint = palette.hint, size = 12.dp)
+                }
             }
         }
     }
