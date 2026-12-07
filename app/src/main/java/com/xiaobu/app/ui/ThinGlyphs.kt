@@ -278,3 +278,68 @@ fun CollapseTriangleGlyph(expanded: Boolean, tint: Color, modifier: Modifier = M
         drawPath(path, tint)
     }
 }
+
+/**
+ * 笑脸未选中态（对照官方图 152808 裁图，全部页）：1.5dp 深色细线圆圈 + 两条深色圆头竖条眼
+ * + 右下角深色笑弧。眼睛中心在圆盘的 (0.31, 0.40) 与 (0.49, 0.40)，竖条约 1.7dp 宽、5dp 高；
+ * 笑弧从 (0.30, 0.70) 经 (0.52, 0.82) 弯到 (0.72, 0.45)，线宽约 2dp。
+ * Material 的 SentimentSatisfied 是圆点眼 + 对称小微笑，与官方的竖条眼 + 不对称大笑弧不同，故自绘。
+ */
+@Composable
+fun SmileyOutlineGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 28.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val w = size.width
+        val h = size.height
+        val s = 1.5.dp.toPx()
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val r = w * 0.43f
+        drawCircle(tint, r, Offset(cx, cy), style = Stroke(width = s))
+        drawSmileyFeatures(tint, cx, cy, r)
+    }
+}
+
+/**
+ * 笑脸选中态（对照官方图 152658 裁图，我的页）：实心黑圆盘 + 两条白色圆头竖条眼
+ * + 右下角白色笑弧，五官位置与未选中态相同，只做填充与反色，来回切换用。
+ * featureColor 传胶囊底色（palette.capsuleBg），深色模式下也正常反色。
+ */
+@Composable
+fun SmileyFilledGlyph(featureColor: Color, modifier: Modifier = Modifier, glyphSize: Dp = 28.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val r = w * 0.43f
+        drawCircle(Color.Black, r, Offset(cx, cy))
+        drawSmileyFeatures(featureColor, cx, cy, r)
+    }
+}
+
+/** 笑脸五官：两条竖条眼 + 右下角笑弧，位置按圆盘相对坐标（见 SmileyOutlineGlyph 注释）。 */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSmileyFeatures(
+    color: Color,
+    cx: Float,
+    cy: Float,
+    r: Float
+) {
+    val barW = 1.7.dp.toPx()
+    val barHalf = (5.dp.toPx() - barW) / 2f
+    for (relX in listOf(0.31f, 0.49f)) {
+        val ex = cx + (relX - 0.5f) * 2f * r
+        val ey = cy + (0.40f - 0.5f) * 2f * r
+        drawLine(color, Offset(ex, ey - barHalf), Offset(ex, ey + barHalf), barW, StrokeCap.Round)
+    }
+    val path = Path().apply {
+        val startX = cx + (0.30f - 0.5f) * 2f * r
+        val startY = cy + (0.70f - 0.5f) * 2f * r
+        val ctrlX = cx + (0.52f - 0.5f) * 2f * r
+        val ctrlY = cy + (0.82f - 0.5f) * 2f * r
+        val endX = cx + (0.72f - 0.5f) * 2f * r
+        val endY = cy + (0.45f - 0.5f) * 2f * r
+        moveTo(startX, startY)
+        quadraticBezierTo(ctrlX, ctrlY, endX, endY)
+    }
+    drawPath(path, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+}

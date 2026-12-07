@@ -44,8 +44,6 @@ import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.SentimentSatisfied
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Article
@@ -73,7 +71,6 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapHoriz
@@ -1124,12 +1121,11 @@ private fun BottomCapsuleNav(
             )
         }
         IconButton(onClick = onMineClick, modifier = Modifier.size(44.dp)) {
-            Icon(
-                imageVector = if (bottomTab == 1) Icons.Filled.SentimentSatisfied else Icons.Outlined.SentimentSatisfied,
-                contentDescription = "我的",
-                tint = if (bottomTab == 1) palette.icon else palette.hint,
-                modifier = Modifier.size(28.dp)
-            )
+            if (bottomTab == 1) {
+                SmileyFilledGlyph(featureColor = palette.capsuleBg)
+            } else {
+                SmileyOutlineGlyph(tint = palette.icon)
+            }
         }
     }
 }
