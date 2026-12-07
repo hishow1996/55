@@ -483,3 +483,54 @@ fun ShareOutlineGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp 
         drawCircle(tint, cr, bottomRight, style = circleStroke)
     }
 }
+
+/**
+ * 文档行文件夹图标（对照官方图二 191124，逐像素复核 2026-12-07）：
+ * 1.5dp 描边镂空文件夹，字形撑满 26×24dp 框（官方约 27×25dp）。
+ * 旧版用 20dp Material Outlined.Folder，字形实际只占约 17×13dp，看着又小又偏上。
+ * 保持灰色描边、不改实心（全应用细线风格）；顶部小舌 + 四角圆角。
+ */
+@Composable
+fun FolderOutlineGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(26.dp, 24.dp)) {
+        val w = size.width
+        val h = size.height
+        val s = 1.5.dp.toPx()
+        val stroke = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val folder = Path().apply {
+            moveTo(w * 0.06f, h * 0.80f)
+            lineTo(w * 0.06f, h * 0.20f)
+            quadraticBezierTo(w * 0.06f, h * 0.13f, w * 0.13f, h * 0.13f)
+            lineTo(w * 0.36f, h * 0.13f)
+            lineTo(w * 0.44f, h * 0.28f)
+            lineTo(w * 0.87f, h * 0.28f)
+            quadraticBezierTo(w * 0.94f, h * 0.28f, w * 0.94f, h * 0.35f)
+            lineTo(w * 0.94f, h * 0.79f)
+            quadraticBezierTo(w * 0.94f, h * 0.86f, w * 0.87f, h * 0.86f)
+            lineTo(w * 0.13f, h * 0.86f)
+            quadraticBezierTo(w * 0.06f, h * 0.86f, w * 0.06f, h * 0.79f)
+            close()
+        }
+        drawPath(folder, tint, style = stroke)
+    }
+}
+
+/**
+ * 文档行默认图标（对照官方图二 191124，逐像素复核 2026-12-07）：
+ * 白底圆角框内的迷你列表，4 行“圆点+横线”（官方约 21×26dp，4 行）。
+ * 旧版用 16dp Material FormatListBulleted，只有 3 行、字形小，看着偏上。
+ * 圆点实心小点 + 1.2dp 横线，行距撑满 26dp 框高。
+ */
+@Composable
+fun DocListGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(20.dp, 26.dp)) {
+        val s = 1.2.dp.toPx()
+        val w = size.width
+        val h = size.height
+        for (i in 0 until 4) {
+            val cy = h * (0.17f + i * 0.22f)
+            drawCircle(tint, radius = s * 0.9f, center = Offset(w * 0.22f, cy))
+            drawLine(tint, Offset(w * 0.36f, cy), Offset(w * 0.80f, cy), s, StrokeCap.Round)
+        }
+    }
+}

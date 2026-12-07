@@ -23,8 +23,6 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.FormatListBulleted
-import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Divider
@@ -41,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +51,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.xiaobu.app.data.Doc
 import com.xiaobu.app.ui.CheckGlyph
+import com.xiaobu.app.ui.DocListGlyph
+import com.xiaobu.app.ui.FolderOutlineGlyph
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
 import com.xiaobu.app.util.formatEditTime
@@ -71,7 +72,8 @@ val CoverColors: List<Int> = listOf(
 )
 
 /** 文档封面色块：coverColor=0 时显示默认文档图标，否则显示纯色块。
- * 对照 G0：文件夹约 32×30dp 横向、文档为迷你描边列表图标（圆点+横线）。 */
+ * 对照官方图二 191124（逐像素复核 2026-12-07）：文件夹描边框 26×24dp、字形撑满框；
+ * 文档为白底圆角框 20×26dp 内 4 行圆点+横线。图标在 DocRow 里垂直居中于标题+日期块。 */
 @Composable
 fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
@@ -87,28 +89,19 @@ fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
             modifier = modifier.size(26.dp, 24.dp),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Folder,
-                contentDescription = null,
-                tint = Color(0xFF8E8E93),
-                modifier = Modifier.size(20.dp)
-            )
+            FolderOutlineGlyph(tint = Color(0xFF8E8E93))
         }
     } else {
         Box(
             modifier = modifier
                 .size(20.dp, 26.dp)
+                .shadow(2.dp, RoundedCornerShape(4.dp))
                 .clip(RoundedCornerShape(4.dp))
                 .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
                 .border(1.dp, palette.divider, RoundedCornerShape(4.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Outlined.FormatListBulleted,
-                contentDescription = null,
-                tint = palette.hint,
-                modifier = Modifier.size(16.dp)
-            )
+            DocListGlyph(tint = palette.hint)
         }
     }
 }
@@ -136,7 +129,9 @@ fun DocRow(
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Top
     ) {
-        DocCover(doc)
+        // 图标垂直居中于“标题+日期”整块（对照官方图二：图标中心与行中心重合）。
+        // 外层 Row 保持 Top 不动，右侧 ··· 仍偏上对齐标题行，不跟着下来。
+        DocCover(doc, Modifier.align(Alignment.CenterVertically))
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
