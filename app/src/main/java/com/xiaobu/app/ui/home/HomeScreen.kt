@@ -129,7 +129,6 @@ import com.xiaobu.app.ui.CheckGlyph
 import com.xiaobu.app.ui.CloseGlyph
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.settings.SettingsTextDialog
-import com.xiaobu.app.ui.settings.SettingsTopBar
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
 import com.xiaobu.app.util.ExportUtil
@@ -295,9 +294,45 @@ fun HomeScreen(nav: NavActions) {
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (showAllShortcuts) {
-                // ---- 快速访问“全部 >”：全部快捷文档列表（对照官方捷径页右上角“全部 >”） ----
-                SettingsTopBar(title = "快速访问", onBack = { showAllShortcuts = false })
-                if (shortcutDocs.isEmpty()) {
+                // ---- 快速访问“全部 >”：全部快捷文档列表（对照官方图 054909） ----
+                // 官方整页底色 #F9F9F9（含顶栏），底部胶囊仍显示。
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(if (palette.isDark) palette.bg else Color(0xFFF9F9F9))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clickable { showAllShortcuts = false },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ArrowBackGlyph(tint = palette.icon, glyphSize = 16.dp)
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "快速访问",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.text,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { nav.openSearch() }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = "搜索",
+                                tint = palette.icon,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    if (shortcutDocs.isEmpty()) {
                     EmptyState(text = "暂无快速访问", icon = Icons.Outlined.Description)
                 } else {
                     LazyColumn(
@@ -330,6 +365,7 @@ fun HomeScreen(nav: NavActions) {
                             RowDivider()
                         }
                     }
+                }
                 }
             } else if (bottomTab == 0) {
                 // ---- 顶部栏：全部 / 捷径 + 搜索 ----
@@ -688,12 +724,12 @@ fun HomeScreen(nav: NavActions) {
             )
         }
 
-        // ---- 底部悬浮胶囊导航 ----
-        if (!selecting && !showAllShortcuts) {
+        // ---- 底部悬浮胶囊导航（快速访问全部页也显示，对照官方图 054909；点房子/笑脸先退回标签页） ----
+        if (!selecting) {
             BottomCapsuleNav(
                 bottomTab = bottomTab,
-                onHomeClick = { bottomTab = 0 },
-                onMineClick = { bottomTab = 1 },
+                onHomeClick = { bottomTab = 0; showAllShortcuts = false },
+                onMineClick = { bottomTab = 1; showAllShortcuts = false },
                 onAddClick = { showNewSheet = true },
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
