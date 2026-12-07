@@ -1071,7 +1071,11 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    for (key in toolbarKeys) {
+                                    for ((index, key) in toolbarKeys.withIndex()) {
+                                        // 撤销/重做间距按官方加宽（官方中心距约 41dp，我方原 34dp）。
+                                        if (key == "redo" && index > 0 && toolbarKeys[index - 1] == "undo") {
+                                            Spacer(Modifier.width(5.dp))
+                                        }
                                         val disabled = when (key) {
                                             "image", "todo" -> inTable || emptyNode
                                             "cloze" -> inTable
@@ -1143,6 +1147,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 ) {
                                     IndentGlyph(decrease = true, tint = if (canOutdent) palette.icon else palette.hint)
                                 }
+                                // 升级/降级间距按官方加宽（官方中心距约 43dp，我方原 32dp）。
+                                Spacer(Modifier.width(11.dp))
                                 Box(
                                     Modifier
                                         .size(32.dp)
