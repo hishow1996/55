@@ -175,7 +175,7 @@ import java.util.Calendar
  * - 文本变化防抖 500ms 写库；离开时保存一个历史版本。
  * - 图片/表格/挖空/待办/提醒/样式/标签/链接/图标/描述均按 Node 字段实现。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun EditorScreen(nav: NavActions, docId: String) {
     val repo = App.repo

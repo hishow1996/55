@@ -495,7 +495,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                         if (focusNode?.imagePath != null) {
                             item {
                                 NodeImage(
-                                    imagePath = focusNode.imagePath,
+                                    imagePath = focusNode.imagePath!!,
                                     imageSize = imageSize,
                                     modifier = Modifier.padding(
                                         start = 16.dp, end = 16.dp, bottom = 8.dp
@@ -1270,7 +1270,7 @@ private fun MindMapOutlineRow(
         if (node.imagePath != null) {
             Spacer(Modifier.height(8.dp))
             NodeImage(
-                imagePath = node.imagePath,
+                imagePath = node.imagePath!!,
                 imageSize = imageSize,
                 modifier = Modifier.padding(start = 20.dp)
             )
