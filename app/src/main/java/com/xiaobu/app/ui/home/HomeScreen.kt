@@ -129,6 +129,7 @@ import com.xiaobu.app.ui.CheckGlyph
 import com.xiaobu.app.ui.CloseGlyph
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.settings.SettingsTextDialog
+import com.xiaobu.app.ui.settings.SettingsTopBar
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
 import com.xiaobu.app.util.ExportUtil
@@ -158,6 +159,7 @@ fun HomeScreen(nav: NavActions) {
     var bottomTab by remember { mutableStateOf(0) } // 0=首页 1=我的
     var topTab by remember { mutableStateOf(0) } // 0=全部 1=捷径
     var folderStack by remember { mutableStateOf(listOf<Doc>()) }
+    var showAllShortcuts by remember { mutableStateOf(false) } // 快速访问“全部 >”打开的全部快捷文档列表
     var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var menuDoc by remember { mutableStateOf<Doc?>(null) }
@@ -279,9 +281,10 @@ fun HomeScreen(nav: NavActions) {
         selectedIds = emptySet()
     }
 
-    // 系统返回键：多选模式先退出多选，其次退文件夹。
-    BackHandler(enabled = selecting || folderStack.isNotEmpty()) {
+    // 系统返回键：多选模式先退出多选，其次退“快速访问全部”页，再退文件夹。
+    BackHandler(enabled = selecting || folderStack.isNotEmpty() || showAllShortcuts) {
         if (selecting) exitSelecting()
+        else if (showAllShortcuts) showAllShortcuts = false
         else if (folderStack.isNotEmpty()) folderStack = folderStack.dropLast(1)
     }
 
@@ -291,7 +294,44 @@ fun HomeScreen(nav: NavActions) {
             .background(palette.bg)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            if (bottomTab == 0) {
+            if (showAllShortcuts) {
+                // ---- 快速访问“全部 >”：全部快捷文档列表（对照官方捷径页右上角“全部 >”） ----
+                SettingsTopBar(title = "快速访问", onBack = { showAllShortcuts = false })
+                if (shortcutDocs.isEmpty()) {
+                    EmptyState(text = "暂无快速访问", icon = Icons.Outlined.Description)
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(bottom = 110.dp)
+                    ) {
+                        items(shortcutDocs, key = { it.id }) { doc ->
+                            DocRow(
+                                doc = doc,
+                                selecting = selecting,
+                                selected = doc.id in selectedIds,
+                                showEditPrefix = false,
+                                onClick = {
+                                    if (selecting) {
+                                        selectedIds =
+                                            if (doc.id in selectedIds) selectedIds - doc.id
+                                            else selectedIds + doc.id
+                                    } else {
+                                        openDoc(doc)
+                                    }
+                                },
+                                onLongClick = {
+                                    if (!selecting) {
+                                        selecting = true
+                                        selectedIds = setOf(doc.id)
+                                    }
+                                },
+                                onMoreClick = { menuDoc = doc }
+                            )
+                            RowDivider()
+                        }
+                    }
+                }
+            } else if (bottomTab == 0) {
                 // ---- 顶部栏：全部 / 捷径 + 搜索 ----
                 Row(
                     modifier = Modifier
@@ -509,7 +549,9 @@ fun HomeScreen(nav: NavActions) {
                     ) {
                         item {
                             Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 FlashOutlineGlyph(
@@ -518,6 +560,22 @@ fun HomeScreen(nav: NavActions) {
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(text = "快速访问", fontSize = 13.sp, color = palette.hint)
+                                // 官方右上角“全部 >”（有快捷文档时才显示，无文档时不显示，对照官方图 191927）。
+                                if (shortcutDocs.isNotEmpty()) {
+                                    Spacer(Modifier.weight(1f))
+                                    Row(
+                                        modifier = Modifier.clickable { showAllShortcuts = true },
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(text = "全部", fontSize = 14.sp, color = palette.hint)
+                                        Icon(
+                                            imageVector = Icons.Outlined.ChevronRight,
+                                            contentDescription = null,
+                                            tint = palette.hint,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                         if (shortcutDocs.isEmpty()) {
@@ -631,7 +689,7 @@ fun HomeScreen(nav: NavActions) {
         }
 
         // ---- 底部悬浮胶囊导航 ----
-        if (!selecting) {
+        if (!selecting && !showAllShortcuts) {
             BottomCapsuleNav(
                 bottomTab = bottomTab,
                 onHomeClick = { bottomTab = 0 },
