@@ -1033,14 +1033,14 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 )
                                 IconButton(onClick = {
                                     scope.launch {
-                                        allNodes.filter { it.id in multiSelected }.forEach { indentNode(it) }
+                                        allNodes.filter { it.id in multiSelected }.forEach { outdentNode(it) }
                                     }
                                 }) {
                                     IndentGlyph(decrease = true, tint = palette.icon)
                                 }
                                 IconButton(onClick = {
                                     scope.launch {
-                                        allNodes.filter { it.id in multiSelected }.forEach { outdentNode(it) }
+                                        allNodes.filter { it.id in multiSelected }.forEach { indentNode(it) }
                                     }
                                 }) {
                                     IndentGlyph(decrease = false, tint = palette.icon)
@@ -1119,8 +1119,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                                 "icon" -> Icon(Icons.Outlined.InsertEmoticon, contentDescription = "主题图标", tint = tint, modifier = Modifier.size(20.dp))
                                                 "delete" -> Icon(Icons.Outlined.Delete, contentDescription = "删除", tint = tint, modifier = Modifier.size(20.dp))
                                                 "copy" -> Icon(Icons.Outlined.ContentCopy, contentDescription = "复制", tint = tint, modifier = Modifier.size(20.dp))
-                                                "indent" -> IndentGlyph(decrease = true, tint = tint)
-                                                "outdent" -> IndentGlyph(decrease = false, tint = tint)
+                                                "indent" -> IndentGlyph(decrease = false, tint = tint)
+                                                "outdent" -> IndentGlyph(decrease = true, tint = tint)
                                                 "undo" -> Icon(Icons.Outlined.Undo, contentDescription = "撤销", tint = if (undoStack.isEmpty()) palette.hint else tint, modifier = Modifier.size(20.dp))
                                                 "redo" -> Icon(Icons.Outlined.Redo, contentDescription = "重做", tint = if (redoStack.isEmpty()) palette.hint else tint, modifier = Modifier.size(20.dp))
                                             }

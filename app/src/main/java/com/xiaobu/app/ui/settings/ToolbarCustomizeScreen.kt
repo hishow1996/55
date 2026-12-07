@@ -72,7 +72,7 @@ import com.xiaobu.app.ui.theme.XiaobuColors
 // 这里用每行的上移/下移按钮实现同样的排序结果（见 CONTRACT 硬约束：拿不准时选最简单可用的实现）。
 val ToolbarDefaultOrder: List<String> = listOf(
     "font", "desc", "image", "todo", "remind", "table", "cloze",
-    "quote", "tag", "link", "icon", "delete", "copy", "indent", "outdent"
+    "quote", "tag", "link", "icon", "delete", "copy", "outdent", "indent"
 )
 
 /** 编辑器工具条默认隐藏项：日期提醒默认不在条上（对照 G9/G27）。 */
@@ -400,8 +400,8 @@ private fun ToolbarItemIcon(key: String) {
         "icon" -> Icon(Icons.Outlined.EmojiEmotions, null, tint = palette.icon, modifier = size)
         "delete" -> Icon(Icons.Outlined.Delete, null, tint = palette.icon, modifier = size)
         "copy" -> Icon(Icons.Outlined.ContentCopy, null, tint = palette.icon, modifier = size)
-        "indent" -> Icon(Icons.Outlined.FormatIndentDecrease, null, tint = palette.icon, modifier = size)
-        "outdent" -> Icon(Icons.Outlined.FormatIndentIncrease, null, tint = palette.icon, modifier = size)
+        "indent" -> Icon(Icons.Outlined.FormatIndentIncrease, null, tint = palette.icon, modifier = size)
+        "outdent" -> Icon(Icons.Outlined.FormatIndentDecrease, null, tint = palette.icon, modifier = size)
         "undo" -> Icon(Icons.Outlined.Undo, null, tint = palette.icon, modifier = size)
         "redo" -> Icon(Icons.Outlined.Redo, null, tint = palette.icon, modifier = size)
         else -> Icon(Icons.Outlined.FormatListBulleted, null, tint = palette.icon, modifier = size)
