@@ -50,13 +50,10 @@ import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Cloud
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DesktopWindows
-import androidx.compose.material.icons.outlined.DriveFileMove
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Folder
@@ -72,7 +69,6 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.ViewList
@@ -668,6 +664,7 @@ fun HomeScreen(nav: NavActions) {
                     menuDoc = null
                     if (doc.isEncrypted) decryptTarget = doc else encryptTarget = doc
                 },
+                onMultiSelect = { menuDoc = null; selecting = true; selectedIds = setOf(doc.id) },
                 onAddToDesktop = { menuDoc = null; addToDesktop(doc) },
                 onDelete = {
                     menuDoc = null
@@ -1211,11 +1208,13 @@ private fun NewDocSheet(
 /** 新建 / 文档菜单的图标入口；card=true 时为白色圆角卡（对照 G3/G5）。 */
 @Composable
 private fun NewSheetItem(
-    icon: ImageVector,
+    icon: ImageVector? = null,
     label: String,
     tint: Color,
     onClick: () -> Unit,
-    card: Boolean = false
+    card: Boolean = false,
+    modifier: Modifier = Modifier,
+    iconContent: (@Composable () -> Unit)? = null
 ) {
     val palette = LocalPalette.current
     val base = if (card) {
@@ -1228,17 +1227,22 @@ private fun NewSheetItem(
     }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = base
+        modifier = modifier
+            .then(base)
             .clickable { onClick() }
-            .padding(horizontal = if (card) 14.dp else 8.dp, vertical = if (card) 12.dp else 4.dp)
+            .padding(horizontal = if (card) 4.dp else 8.dp, vertical = if (card) 16.dp else 4.dp)
     ) {
-        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(24.dp))
+        if (iconContent != null) {
+            iconContent()
+        } else if (icon != null) {
+            Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(24.dp))
+        }
         Spacer(Modifier.height(6.dp))
-        Text(text = label, fontSize = 13.sp, color = palette.text)
+        Text(text = label, fontSize = 13.sp, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** 文档 … 菜单 BottomSheet（对照 G3）：重命名 / 移动 / 复制 / 分享与协作 + 快速访问 / 加密 / 添加到桌面 / 删除。 */
+/** 文档 … 菜单 BottomSheet（对照 G3）：重命名 / 移动 / 复制 / 分享与协作 + 快速访问 / 加密 / 多选 / 添加到桌面 / 删除。 */
 @Composable
 private fun DocMenuSheet(
     doc: Doc,
@@ -1249,6 +1253,7 @@ private fun DocMenuSheet(
     onShare: () -> Unit,
     onToggleShortcut: () -> Unit,
     onEncrypt: () -> Unit,
+    onMultiSelect: () -> Unit,
     onAddToDesktop: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -1281,13 +1286,13 @@ private fun DocMenuSheet(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            NewSheetItem(icon = Icons.Outlined.Edit, label = "重命名", tint = palette.icon, onClick = onRename, card = true)
-            NewSheetItem(icon = Icons.Outlined.DriveFileMove, label = "移动", tint = palette.icon, onClick = onMove, card = true)
-            NewSheetItem(icon = Icons.Outlined.ContentCopy, label = "复制", tint = palette.icon, onClick = onDuplicate, card = true)
-            NewSheetItem(icon = Icons.Outlined.Share, label = "分享与协作", tint = palette.icon, onClick = onShare, card = true)
+            NewSheetItem(label = "重命名", tint = palette.icon, onClick = onRename, card = true, modifier = Modifier.weight(1f), iconContent = { PencilOutlineGlyph(tint = palette.icon) })
+            NewSheetItem(label = "移动", tint = palette.icon, onClick = onMove, card = true, modifier = Modifier.weight(1f), iconContent = { FolderMoveGlyph(tint = palette.icon) })
+            NewSheetItem(label = "复制", tint = palette.icon, onClick = onDuplicate, card = true, modifier = Modifier.weight(1f), iconContent = { CopyOutlineGlyph(tint = palette.icon) })
+            NewSheetItem(label = "分享与协作", tint = palette.icon, onClick = onShare, card = true, modifier = Modifier.weight(1f), iconContent = { ShareOutlineGlyph(tint = palette.icon) })
         }
         Spacer(Modifier.height(12.dp))
         // 列表在一个白色圆角容器内、行间细分隔线；各行左侧无图标（对照 G3）。
@@ -1321,6 +1326,19 @@ private fun DocMenuSheet(
                     )
                 },
                 onClick = onEncrypt
+            )
+            Divider(color = palette.divider, modifier = Modifier.padding(start = 16.dp))
+            MenuListRow(
+                label = "多选",
+                trailing = {
+                    Icon(
+                        imageVector = Icons.Outlined.CheckCircleOutline,
+                        contentDescription = null,
+                        tint = palette.icon,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                onClick = onMultiSelect
             )
             Divider(color = palette.divider, modifier = Modifier.padding(start = 16.dp))
             MenuListRow(

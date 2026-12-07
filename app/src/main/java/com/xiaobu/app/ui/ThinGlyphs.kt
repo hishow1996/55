@@ -343,3 +343,139 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSmileyFeatures(
     }
     drawPath(path, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
 }
+
+/**
+ * 文档菜单卡片：重命名铅笔（对照官方图 153525）。1.5dp 描边镂空：斜向笔身平行四边形轮廓
+ * + 笔尖两笔 + 底部短横线，不用 Material Outlined.Edit（实心笔身）。
+ */
+@Composable
+fun PencilOutlineGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val w = size.width
+        val h = size.height
+        val s = 1.5.dp.toPx()
+        val stroke = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // 笔身：中心线 (0.30,0.70)→(0.68,0.32)，半宽 0.075（沿垂直方向）。
+        val p0 = Offset(w * 0.30f, h * 0.70f)
+        val p1 = Offset(w * 0.68f, h * 0.32f)
+        val vx = w * 0.053f
+        val vy = h * 0.053f
+        val body = Path().apply {
+            moveTo(p0.x + vx, p0.y + vy)
+            lineTo(p1.x + vx, p1.y + vy)
+            lineTo(p1.x - vx, p1.y - vy)
+            lineTo(p0.x - vx, p0.y - vy)
+            close()
+        }
+        drawPath(body, tint, style = stroke)
+        // 笔尖：笔身下端两角收向 (0.17, 0.83)。
+        val tip = Offset(w * 0.17f, h * 0.83f)
+        drawLine(tint, Offset(p0.x + vx, p0.y + vy), tip, s, StrokeCap.Round)
+        drawLine(tint, Offset(p0.x - vx, p0.y - vy), tip, s, StrokeCap.Round)
+        // 底部短横线。
+        drawLine(tint, Offset(w * 0.14f, h * 0.90f), Offset(w * 0.36f, h * 0.90f), s, StrokeCap.Round)
+    }
+}
+
+/**
+ * 文档菜单卡片：移动（文件夹 + 细线右箭头）。形状沿用原 DriveFileMove（用户说过移动图标不改），
+ * 只把实心箭头改成 1.5dp 描边空心箭头，文件夹描边 1.5dp 镂空。
+ */
+@Composable
+fun FolderMoveGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val w = size.width
+        val h = size.height
+        val s = 1.5.dp.toPx()
+        val stroke = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val folder = Path().apply {
+            moveTo(w * 0.16f, h * 0.72f)
+            lineTo(w * 0.16f, h * 0.32f)
+            quadraticBezierTo(w * 0.16f, h * 0.26f, w * 0.22f, h * 0.26f)
+            lineTo(w * 0.34f, h * 0.26f)
+            lineTo(w * 0.40f, h * 0.34f)
+            lineTo(w * 0.78f, h * 0.34f)
+            quadraticBezierTo(w * 0.84f, h * 0.34f, w * 0.84f, h * 0.40f)
+            lineTo(w * 0.84f, h * 0.72f)
+            quadraticBezierTo(w * 0.84f, h * 0.78f, w * 0.78f, h * 0.78f)
+            lineTo(w * 0.22f, h * 0.78f)
+            quadraticBezierTo(w * 0.16f, h * 0.78f, w * 0.16f, h * 0.72f)
+            close()
+        }
+        drawPath(folder, tint, style = stroke)
+        // 文件夹内的右箭头：横线 + 开口箭头，全部细线。
+        drawLine(tint, Offset(w * 0.32f, h * 0.56f), Offset(w * 0.66f, h * 0.56f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.66f, h * 0.56f), Offset(w * 0.56f, h * 0.46f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.66f, h * 0.56f), Offset(w * 0.56f, h * 0.66f), s, StrokeCap.Round)
+    }
+}
+
+/**
+ * 文档菜单卡片：复制（两张重叠圆角矩形，全部 1.5dp 描边镂空）。
+ * 后框只画露在前框外的部分（顶边、左边、右上边、下边左段），不填色，避免前框内透出线条。
+ */
+@Composable
+fun CopyOutlineGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val w = size.width
+        val h = size.height
+        val s = 1.5.dp.toPx()
+        val stroke = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val r = 1.5.dp.toPx()
+        val back = Path().apply {
+            moveTo(w * 0.64f, h * 0.40f)
+            lineTo(w * 0.64f, h * 0.20f)
+            quadraticBezierTo(w * 0.64f, h * 0.14f, w * 0.58f, h * 0.14f)
+            lineTo(w * 0.24f, h * 0.14f)
+            quadraticBezierTo(w * 0.18f, h * 0.14f, w * 0.18f, h * 0.20f)
+            lineTo(w * 0.18f, h * 0.60f)
+            lineTo(w * 0.36f, h * 0.60f)
+        }
+        drawPath(back, tint, style = stroke)
+        val front = Path().apply {
+            val left = w * 0.36f
+            val top = h * 0.40f
+            val right = w * 0.82f
+            val bottom = h * 0.86f
+            moveTo(left + r, top)
+            lineTo(right - r, top)
+            quadraticBezierTo(right, top, right, top + r)
+            lineTo(right, bottom - r)
+            quadraticBezierTo(right, bottom, right - r, bottom)
+            lineTo(left + r, bottom)
+            quadraticBezierTo(left, bottom, left, bottom - r)
+            lineTo(left, top + r)
+            quadraticBezierTo(left, top, left + r, top)
+            close()
+        }
+        drawPath(front, tint, style = stroke)
+    }
+}
+
+/**
+ * 文档菜单卡片：分享与协作（三个镂空圆圈 + 两条连线，全部 1.5dp 描边）。
+ * 形状沿用原 Share（三点连线），只把实心圆点改成镂空圆圈，连线两端收到圆圈边缘不穿进圈内。
+ */
+@Composable
+fun ShareOutlineGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val w = size.width
+        val h = size.height
+        val s = 1.5.dp.toPx()
+        val cr = w * 0.11f
+        val left = Offset(w * 0.28f, h * 0.50f)
+        val topRight = Offset(w * 0.72f, h * 0.26f)
+        val bottomRight = Offset(w * 0.72f, h * 0.74f)
+        val gap = cr + 1.dp.toPx()
+        for ((from, to) in listOf(left to topRight, left to bottomRight)) {
+            val d = to - from
+            val len = d.getDistance()
+            val unit = d / len
+            drawLine(tint, from + unit * gap, to - unit * gap, s, StrokeCap.Round)
+        }
+        val circleStroke = Stroke(width = s)
+        drawCircle(tint, cr, left, style = circleStroke)
+        drawCircle(tint, cr, topRight, style = circleStroke)
+        drawCircle(tint, cr, bottomRight, style = circleStroke)
+    }
+}
