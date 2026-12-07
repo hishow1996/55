@@ -1130,7 +1130,7 @@ private fun BottomCapsuleNav(
             if (bottomTab == 1) {
                 SmileyFilledGlyph(featureColor = palette.capsuleBg)
             } else {
-                SmileyOutlineGlyph(tint = palette.icon)
+                SmileyOutlineGlyph(tint = palette.text)
             }
         }
     }
