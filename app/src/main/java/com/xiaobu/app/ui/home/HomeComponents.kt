@@ -78,26 +78,26 @@ fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
     if (doc.coverColor != 0) {
         Box(
             modifier = modifier
-                .size(36.dp, 42.dp)
+                .size(32.dp, 38.dp)
                 .clip(RoundedCornerShape(4.dp))
                 .background(Color(doc.coverColor))
         )
     } else if (doc.isFolder) {
         Box(
-            modifier = modifier.size(30.dp, 28.dp),
+            modifier = modifier.size(26.dp, 24.dp),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Outlined.Folder,
                 contentDescription = null,
                 tint = Color(0xFF8E8E93),
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(20.dp)
             )
         }
     } else {
         Box(
             modifier = modifier
-                .size(24.dp, 32.dp)
+                .size(20.dp, 26.dp)
                 .clip(RoundedCornerShape(4.dp))
                 .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
                 .border(1.dp, palette.divider, RoundedCornerShape(4.dp)),
@@ -133,8 +133,8 @@ fun DocRow(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickableForDoc(onClick, onLongClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.Top
     ) {
         DocCover(doc)
         Spacer(Modifier.width(12.dp))

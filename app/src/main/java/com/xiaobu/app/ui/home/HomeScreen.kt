@@ -887,11 +887,11 @@ private fun ShortcutCard(doc: Doc, modifier: Modifier = Modifier, onClick: () ->
             .clip(RoundedCornerShape(8.dp))
             .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
             .clickable { onClick() }
-            .padding(10.dp)
+            .padding(8.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(32.dp, 40.dp)
+                .size(28.dp, 36.dp)
                 .clip(RoundedCornerShape(4.dp))
                 .background(palette.surface)
                 .border(1.dp, palette.divider, RoundedCornerShape(4.dp)),
@@ -901,13 +901,13 @@ private fun ShortcutCard(doc: Doc, modifier: Modifier = Modifier, onClick: () ->
                 imageVector = Icons.Outlined.FormatListBulleted,
                 contentDescription = null,
                 tint = palette.hint,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
         Spacer(Modifier.height(8.dp))
         Text(
             text = if (doc.title.isBlank()) "无标题" else doc.title,
-            fontSize = 18.sp,
+            fontSize = 16.sp,
             color = palette.text,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -1105,26 +1105,30 @@ private fun BottomCapsuleNav(
     val palette = LocalPalette.current
     Row(
         modifier = modifier
-            .padding(bottom = 6.dp)
+            .padding(bottom = 15.dp)
             .shadow(4.dp, RoundedCornerShape(28.dp))
             .clip(RoundedCornerShape(28.dp))
             .background(palette.capsuleBg)
-            .padding(horizontal = 30.dp, vertical = 4.dp),
+            .padding(horizontal = 30.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(48.dp)
     ) {
         IconButton(onClick = onHomeClick, modifier = Modifier.size(36.dp)) {
-            Icon(
-                imageVector = if (bottomTab == 0) Icons.Filled.Home else Icons.Outlined.Home,
-                contentDescription = "首页",
-                tint = if (bottomTab == 0) palette.icon else palette.hint,
-                modifier = Modifier.size(20.dp)
-            )
+            if (bottomTab == 0) {
+                HouseFilledGlyph(tint = palette.icon, doorColor = palette.capsuleBg)
+            } else {
+                Icon(
+                    imageVector = Icons.Outlined.Home,
+                    contentDescription = "首页",
+                    tint = palette.hint,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
         Box(
             modifier = Modifier
-                .size(width = 68.dp, height = 34.dp)
-                .clip(RoundedCornerShape(17.dp))
+                .size(width = 72.dp, height = 40.dp)
+                .clip(RoundedCornerShape(20.dp))
                 .background(Color.Black)
                 .clickable { onAddClick() },
             contentAlignment = Alignment.Center
@@ -1136,12 +1140,12 @@ private fun BottomCapsuleNav(
                 modifier = Modifier.size(22.dp)
             )
         }
-        IconButton(onClick = onMineClick, modifier = Modifier.size(36.dp)) {
+        IconButton(onClick = onMineClick, modifier = Modifier.size(44.dp)) {
             Icon(
                 imageVector = if (bottomTab == 1) Icons.Filled.SentimentSatisfied else Icons.Outlined.SentimentSatisfied,
                 contentDescription = "我的",
                 tint = if (bottomTab == 1) palette.icon else palette.hint,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(28.dp)
             )
         }
     }
@@ -1813,6 +1817,44 @@ private fun BookOutlineGlyph(tint: Color, modifier: Modifier = Modifier) {
         drawLine(tint, Offset(w * 0.60f, h * 0.33f), Offset(w * 0.83f, h * 0.38f), strokeWidth = stroke, cap = StrokeCap.Round)
         drawLine(tint, Offset(w * 0.17f, h * 0.52f), Offset(w * 0.40f, h * 0.47f), strokeWidth = stroke, cap = StrokeCap.Round)
         drawLine(tint, Offset(w * 0.60f, h * 0.47f), Offset(w * 0.83f, h * 0.52f), strokeWidth = stroke, cap = StrokeCap.Round)
+    }
+}
+
+/** 实心圆角五边形房子（自绘，选中态首页图标）：五个角倒圆约 2dp，下部 3/4 处一条胶囊底色横线当门。 */
+@Composable
+private fun HouseFilledGlyph(tint: Color, doorColor: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(24.dp)) {
+        val w = size.width
+        val h = size.height
+        val pts = listOf(
+            Offset(w * 0.5f, h * 0.125f),
+            Offset(w * 0.875f, h * 0.4375f),
+            Offset(w * 0.875f, h * 0.875f),
+            Offset(w * 0.125f, h * 0.875f),
+            Offset(w * 0.125f, h * 0.4375f)
+        )
+        val r = 2.dp.toPx()
+        val path = Path()
+        for (i in pts.indices) {
+            val prev = pts[(i + pts.size - 1) % pts.size]
+            val curr = pts[i]
+            val next = pts[(i + 1) % pts.size]
+            val d1 = (curr - prev).getDistance()
+            val d2 = (next - curr).getDistance()
+            val p1 = curr + (prev - curr) * (minOf(r, d1 / 2f) / d1)
+            val p2 = curr + (next - curr) * (minOf(r, d2 / 2f) / d2)
+            if (i == 0) path.moveTo(p1.x, p1.y) else path.lineTo(p1.x, p1.y)
+            path.quadraticBezierTo(curr.x, curr.y, p2.x, p2.y)
+        }
+        path.close()
+        drawPath(path, tint)
+        drawLine(
+            doorColor,
+            Offset(w * 0.36f, h * 0.75f),
+            Offset(w * 0.64f, h * 0.75f),
+            strokeWidth = 1.8.dp.toPx(),
+            cap = StrokeCap.Round
+        )
     }
 }
 
