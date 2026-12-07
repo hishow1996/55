@@ -638,7 +638,9 @@ fun HomeScreen(nav: NavActions) {
         ModalBottomSheet(
             onDismissRequest = { menuDoc = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = palette.bg
+            containerColor = palette.bg,
+            // 官方菜单顶部没有拖动横杠；去掉后内容上移约 22dp，标题离顶约 28dp，与官方一致。
+            dragHandle = null
         ) {
             DocMenuSheet(
                 doc = doc,
@@ -1258,7 +1260,7 @@ private fun DocMenuSheet(
     onDelete: () -> Unit
 ) {
     val palette = LocalPalette.current
-    Column(modifier = Modifier.padding(bottom = 24.dp)) {
+    Column(modifier = Modifier.padding(top = 4.dp, bottom = 24.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1274,13 +1276,17 @@ private fun DocMenuSheet(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(
-                onClick = onDismiss,
+            // 关闭钮按官方：36dp 浅灰圆 + 20dp 深色细线 ✕。原 IconButton 会被强制撑到 48dp 触摸区，
+            // 圆过大、✕ 显得小；改用 Box 固定 36dp。
+            Box(
                 modifier = Modifier
-                    .size(28.dp)
-                    .background(palette.capsuleBg, CircleShape)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(palette.capsuleBg)
+                    .clickable { onDismiss() },
+                contentAlignment = Alignment.Center
             ) {
-                CloseGlyph(tint = palette.hint, glyphSize = 18.dp)
+                CloseGlyph(tint = palette.icon, glyphSize = 20.dp)
             }
         }
         Row(
