@@ -165,3 +165,76 @@ fun FingerprintGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp =
         drawLine(tint, Offset(w * 0.83f, cy), Offset(w * 0.83f, h * 0.86f), s, StrokeCap.Round)
     }
 }
+
+/**
+ * 底部胶囊第 3 个图标：展开/折叠（对照官方图2）。
+ * 左侧三横线，右侧上 ∨ 下 ∧，1.5dp 描边。
+ */
+@Composable
+fun ExpandCollapseGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 20.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val s = 1.5.dp.toPx()
+        val w = size.width
+        val h = size.height
+        drawLine(tint, Offset(w * 0.05f, h * 0.27f), Offset(w * 0.48f, h * 0.27f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.05f, h * 0.50f), Offset(w * 0.48f, h * 0.50f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.05f, h * 0.73f), Offset(w * 0.48f, h * 0.73f), s, StrokeCap.Round)
+        val down = Path().apply {
+            moveTo(w * 0.63f, h * 0.17f)
+            lineTo(w * 0.80f, h * 0.37f)
+            lineTo(w * 0.97f, h * 0.17f)
+        }
+        drawPath(down, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val up = Path().apply {
+            moveTo(w * 0.63f, h * 0.83f)
+            lineTo(w * 0.80f, h * 0.63f)
+            lineTo(w * 0.97f, h * 0.83f)
+        }
+        drawPath(up, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/**
+ * 底部胶囊第 4 个图标：查找（对照官方图2）。
+ * 首行满宽横线，后两行半宽横线，右下放大镜（圆 + 手柄），1.5dp 描边。
+ */
+@Composable
+fun SearchGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 20.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val s = 1.5.dp.toPx()
+        val w = size.width
+        val h = size.height
+        drawLine(tint, Offset(w * 0.03f, h * 0.14f), Offset(w * 0.97f, h * 0.14f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.03f, h * 0.49f), Offset(w * 0.48f, h * 0.49f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.03f, h * 0.83f), Offset(w * 0.48f, h * 0.83f), s, StrokeCap.Round)
+        drawCircle(tint, radius = w * 0.18f, center = Offset(w * 0.73f, h * 0.65f), style = Stroke(width = s))
+        drawLine(tint, Offset(w * 0.85f, h * 0.77f), Offset(w * 0.97f, h * 0.89f), s, StrokeCap.Round)
+    }
+}
+
+/**
+ * 行尾折叠三角（对照官方图7–图10）：有子节点的行右缘，▾ 已展开 / ▸ 已折叠，实心小三角。
+ */
+@Composable
+fun CollapseTriangleGlyph(expanded: Boolean, tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 18.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val w = size.width
+        val h = size.height
+        val path = if (expanded) {
+            Path().apply {
+                moveTo(w * 0.22f, h * 0.34f)
+                lineTo(w * 0.78f, h * 0.34f)
+                lineTo(w * 0.50f, h * 0.68f)
+                close()
+            }
+        } else {
+            Path().apply {
+                moveTo(w * 0.34f, h * 0.22f)
+                lineTo(w * 0.34f, h * 0.78f)
+                lineTo(w * 0.68f, h * 0.50f)
+                close()
+            }
+        }
+        drawPath(path, tint)
+    }
+}

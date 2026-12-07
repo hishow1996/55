@@ -59,6 +59,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.AddCircleOutline
@@ -80,18 +81,14 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.Redo
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Undo
-import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Divider
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -122,6 +119,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.Key
@@ -130,6 +128,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
@@ -138,10 +138,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -159,7 +165,10 @@ import com.xiaobu.app.ui.ArrowBackGlyph
 import com.xiaobu.app.ui.CheckGlyph
 import com.xiaobu.app.ui.ChevronUpGlyph
 import com.xiaobu.app.ui.CloseGlyph
+import com.xiaobu.app.ui.CollapseTriangleGlyph
 import com.xiaobu.app.ui.DragGripGlyph
+import com.xiaobu.app.ui.ExpandCollapseGlyph
+import com.xiaobu.app.ui.SearchGlyph
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.settings.ToolbarDefaultHidden
 import com.xiaobu.app.ui.settings.ToolbarDefaultOrder
@@ -173,6 +182,7 @@ import com.xiaobu.app.util.formatDate
 import com.xiaobu.app.util.formatEditTime
 import com.xiaobu.app.util.privateImageFile
 import com.xiaobu.app.util.shareFile
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -196,6 +206,44 @@ import java.util.Calendar
  * - 图片/表格/挖空/待办/提醒/样式/标签/链接/图标/描述均按 Node 字段实现。
  */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** 查找匹配：节点 id + 是否在描述里 + 匹配起始下标（对照官方图11/图12）。 */
+private data class SearchMatch(val nodeId: String, val inDesc: Boolean, val start: Int)
+
+/** 查找匹配高亮色：官方实测约 #F8CEA2（淡橙底）。 */
+private val SearchHighlightColor = Color(0xFFF8CEA2)
+
+/** 查找全部匹配（标题与描述内每个出现位置各记一条）。 */
+private fun findMatches(nodes: List<Node>, query: String): List<SearchMatch> {
+    if (query.isEmpty()) return emptyList()
+    val out = mutableListOf<SearchMatch>()
+    for (n in nodes) {
+        var i = n.text.indexOf(query)
+        while (i >= 0) {
+            out.add(SearchMatch(n.id, false, i))
+            i = n.text.indexOf(query, i + query.length)
+        }
+        var j = n.desc.indexOf(query)
+        while (j >= 0) {
+            out.add(SearchMatch(n.id, true, j))
+            j = n.desc.indexOf(query, j + query.length)
+        }
+    }
+    return out
+}
+
+/** 给一段文字加查找高亮：每个匹配处淡橙底（VisualTransformation 用，不改原文）。 */
+private fun highlightSearchMatches(text: AnnotatedString, query: String): AnnotatedString {
+    if (query.isEmpty()) return text
+    return buildAnnotatedString {
+        append(text.text)
+        var idx = text.text.indexOf(query)
+        while (idx >= 0) {
+            addStyle(SpanStyle(background = SearchHighlightColor), idx, idx + query.length)
+            idx = text.text.indexOf(query, idx + query.length)
+        }
+    }
+}
+
 @Composable
 fun EditorScreen(nav: NavActions, docId: String) {
     val repo = App.repo
@@ -226,7 +274,6 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var readOnly by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showExportMenu by remember { mutableStateOf(false) }
-    var showSearchScopeMenu by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
     // 二级菜单（Aa）隐藏项：与自定义工具栏页共用 SharedPreferences 键。
     val subHidden = remember {
@@ -239,11 +286,16 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var replaceText by remember { mutableStateOf("") }
+    // 查找匹配列表与当前匹配下标（对照官方图11/图12：继续/上下切换、替换当前）。
+    var searchMatches by remember { mutableStateOf<List<SearchMatch>>(emptyList()) }
+    var searchMatchIndex by remember { mutableStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(false) }
     var showTemplateDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showExpandMenu by remember { mutableStateOf(false) }
+    // 展开/折叠菜单的锚点：胶囊第 3 个按钮在窗口中的位置（对照官方图6，菜单底贴其上方）。
+    var expandButtonBounds by remember { mutableStateOf<Rect?>(null) }
     var multiSelecting by remember { mutableStateOf(false) }
     var multiSelected by remember { mutableStateOf(setOf<String>()) }
     var searchReplaceMode by remember { mutableStateOf(false) }
@@ -793,12 +845,155 @@ fun EditorScreen(nav: NavActions, docId: String) {
         multiSelected = if (nodeId in multiSelected) multiSelected - nodeId else multiSelected + nodeId
     }
 
-    /** 展开/折叠菜单（对照 G31）：全部主题=展开全部；N 级主题=折叠 depth = N-1 的有子节点。 */
-    fun collapseToLevel(level: Int) {
+    /** 节点在大纲中的深度（根级 0）：沿 parentId 上溯，带环保护。 */
+    fun depthOf(node: Node): Int {
+        var depth = 0
+        var pid = node.parentId
+        val seen = mutableSetOf<String>()
+        while (pid != null && seen.add(pid)) {
+            depth++
+            pid = allNodes.firstOrNull { it.id == pid }?.parentId
+        }
+        return depth
+    }
+
+    /** 展开/折叠菜单（对照官方图6–图10）：菜单项是切换开关，toast 反映实际执行的动作。 */
+    fun toggleExpandAll() {
         scope.launch {
-            val flat = flattenNodes(allNodes, null)
-            flat.filter { it.depth == level - 1 && it.hasChildren }
-                .forEach { repo.updateNode(it.node.copy(collapsed = true)) }
+            val withChildren = allNodes.filter { n -> allNodes.any { it.parentId == n.id } }
+            if (withChildren.any { it.collapsed }) {
+                withChildren.filter { it.collapsed }.forEach { repo.updateNode(it.copy(collapsed = false)) }
+                toast("『展开』所有主题")
+            } else {
+                withChildren.forEach { repo.updateNode(it.copy(collapsed = true)) }
+                toast("『收缩』所有主题")
+            }
+            repo.refreshDocStats(docId)
+        }
+    }
+
+    /** N 级主题（用户补充：1 级 = 根节点 depth 0，2 级 = depth 1，3 级 = depth 2）。
+     *  展开：把深度 < N 的有子节点全部展开（链式展开，使第 N 级内容可见，如图 9）；
+     *  收起：只收起深度 == N-1 的节点（第 N 级主题本身），第 N 级内容隐藏、上级仍可见（如图 10，2/3 级同理）。 */
+    fun toggleExpandLevel(level: Int) {
+        scope.launch {
+            val targets = allNodes.filter { depthOf(it) < level && allNodes.any { c -> c.parentId == it.id } }
+            if (targets.any { it.collapsed }) {
+                targets.filter { it.collapsed }.forEach { repo.updateNode(it.copy(collapsed = false)) }
+                toast("『展开』第 $level 级的所有主题")
+            } else {
+                targets.filter { depthOf(it) == level - 1 }.forEach { repo.updateNode(it.copy(collapsed = true)) }
+                toast("『收缩』第 $level 级的所有主题")
+            }
+            repo.refreshDocStats(docId)
+        }
+    }
+
+    /** 跳到指定匹配：先展开全部祖先节点，再滚动到该行。 */
+    fun jumpToMatch(match: SearchMatch) {
+        scope.launch {
+            var pid = allNodes.firstOrNull { it.id == match.nodeId }?.parentId
+            val seen = mutableSetOf<String>()
+            while (pid != null && seen.add(pid)) {
+                val parent = allNodes.firstOrNull { it.id == pid }
+                if (parent == null) break
+                if (parent.collapsed) repo.updateNode(parent.copy(collapsed = false))
+                pid = parent.parentId
+            }
+            delay(150)
+            val flat = flattenNodes(repo.nodesOfNow(docId), focusRootId)
+            val vi = flat.indexOfFirst { it.node.id == match.nodeId }
+            if (vi >= 0) runCatching { listState.scrollToItem(vi + 1) }
+        }
+    }
+
+    fun goToNextMatch() {
+        if (searchMatches.isEmpty()) return
+        val next = (searchMatchIndex + 1) % searchMatches.size
+        searchMatchIndex = next
+        jumpToMatch(searchMatches[next])
+    }
+
+    fun goToPrevMatch() {
+        if (searchMatches.isEmpty()) return
+        val prev = (searchMatchIndex - 1 + searchMatches.size) % searchMatches.size
+        searchMatchIndex = prev
+        jumpToMatch(searchMatches[prev])
+    }
+
+    /** 替换当前匹配（只替换这一处），随后跳到下一处匹配。 */
+    fun replaceCurrentMatch() {
+        val match = searchMatches.getOrNull(searchMatchIndex) ?: return
+        if (searchQuery.isEmpty()) return
+        scope.launch {
+            pushSnapshot()
+            val node = allNodes.firstOrNull { it.id == match.nodeId } ?: return@launch
+            if (match.inDesc) {
+                repo.updateNode(node.copy(desc = node.desc.replaceRange(match.start, match.start + searchQuery.length, replaceText)))
+            } else {
+                repo.updateNode(node.copy(text = node.text.replaceRange(match.start, match.start + searchQuery.length, replaceText)))
+            }
+            repo.refreshDocStats(docId)
+            delay(150)
+            val fresh = findMatches(repo.nodesOfNow(docId), searchQuery)
+            searchMatches = fresh
+            if (fresh.isEmpty()) {
+                searchMatchIndex = 0
+            } else {
+                searchMatchIndex = searchMatchIndex.coerceAtMost(fresh.size - 1)
+                jumpToMatch(fresh[searchMatchIndex])
+            }
+        }
+    }
+
+    /** 全部替换：所有节点标题与描述内的全部出现位置。 */
+    fun replaceAllMatches() {
+        if (searchQuery.isEmpty()) return
+        scope.launch {
+            pushSnapshot()
+            for (n in allNodes) {
+                if (n.text.contains(searchQuery) || n.desc.contains(searchQuery)) {
+                    repo.updateNode(
+                        n.copy(
+                            text = n.text.replace(searchQuery, replaceText),
+                            desc = n.desc.replace(searchQuery, replaceText)
+                        )
+                    )
+                }
+            }
+            repo.refreshDocStats(docId)
+            searchMatches = emptyList()
+            searchMatchIndex = 0
+        }
+    }
+
+    /** 搜索输入变化：重算匹配并跳到第一处。 */
+    fun onSearchQueryChange(query: String) {
+        searchQuery = query
+        if (query.isBlank()) {
+            searchMatches = emptyList()
+            searchMatchIndex = 0
+        } else {
+            val matches = findMatches(allNodes, query)
+            searchMatches = matches
+            searchMatchIndex = 0
+            if (matches.isNotEmpty()) jumpToMatch(matches[0])
+        }
+    }
+
+    // 搜索态与节点内容变化时重算匹配（替换/改写后保持列表最新），下标越界时收敛。
+    LaunchedEffect(allNodes, searchQuery) {
+        if (searchQuery.isBlank()) {
+            if (searchMatches.isNotEmpty()) searchMatches = emptyList()
+            if (searchMatchIndex != 0) searchMatchIndex = 0
+        } else {
+            val fresh = findMatches(allNodes, searchQuery)
+            if (fresh != searchMatches) searchMatches = fresh
+            if (fresh.isEmpty()) {
+                if (searchMatchIndex != 0) searchMatchIndex = 0
+            } else if (searchMatchIndex >= fresh.size) {
+                searchMatchIndex = fresh.size - 1
+            }
         }
     }
 
@@ -818,45 +1013,33 @@ fun EditorScreen(nav: NavActions, docId: String) {
         Scaffold(
             topBar = {
                 if (showSearch) {
-                    // 文内查找：搜索框取代顶栏（对照 G13/083326）。
+                    // 文内查找（对照官方图11/图12）：浅灰圆角条置顶，X 在条外右侧。
                     Column(Modifier.background(palette.surface)) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 Modifier
                                     .weight(1f)
+                                    .height(46.dp)
                                     .background(palette.capsuleBg, RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box {
-                                    Row(
-                                        Modifier.clickable { showSearchScopeMenu = true },
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("查找", fontSize = 15.sp, color = palette.text)
-                                        Icon(
-                                            Icons.Outlined.KeyboardArrowDown, contentDescription = null,
-                                            tint = palette.hint, modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = showSearchScopeMenu,
-                                        onDismissRequest = { showSearchScopeMenu = false }
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text("查找") },
-                                            onClick = { searchReplaceMode = false; showSearchScopeMenu = false }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("查找与替换") },
-                                            onClick = { searchReplaceMode = true; showSearchScopeMenu = false }
-                                        )
-                                    }
+                                // “查找 ⌄”：点按直接切换替换行（官方图12），箭头随之翻转。
+                                Row(
+                                    Modifier.clickable { searchReplaceMode = !searchReplaceMode },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("查找", fontSize = 16.sp, color = palette.hint)
+                                    Icon(
+                                        if (searchReplaceMode) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        tint = palette.hint, modifier = Modifier.size(18.dp)
+                                    )
                                 }
                                 Box(
                                     Modifier
@@ -867,64 +1050,88 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 )
                                 BasicTextField(
                                     value = searchQuery,
-                                    onValueChange = { searchQuery = it },
+                                    onValueChange = { onSearchQueryChange(it) },
                                     singleLine = true,
-                                    textStyle = TextStyle(color = palette.text, fontSize = 15.sp),
+                                    textStyle = TextStyle(color = palette.text, fontSize = 16.sp),
+                                    // 键盘右下角显示绿色“继续”，按“继续”跳到下一处匹配（循环）。
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                    keyboardActions = KeyboardActions(onNext = { goToNextMatch() }),
                                     modifier = Modifier
                                         .weight(1f)
                                         .focusRequester(searchFocusRequester),
                                     decorationBox = { inner ->
-                                        if (searchQuery.isEmpty()) Text("输入关键词", color = palette.hint, fontSize = 15.sp)
+                                        if (searchQuery.isEmpty()) Text("输入关键词", color = palette.hint, fontSize = 16.sp)
                                         inner()
                                     }
                                 )
                             }
-                            IconButton(onClick = { showSearch = false; searchQuery = "" }) {
+                            IconButton(onClick = {
+                                showSearch = false
+                                searchQuery = ""
+                                searchMatches = emptyList()
+                                searchMatchIndex = 0
+                                searchReplaceMode = false
+                            }) {
                                 CloseGlyph(tint = palette.icon, glyphSize = 20.dp)
                             }
                         }
-                        if (searchReplaceMode && searchQuery.isNotBlank()) {
+                        if (searchReplaceMode) {
+                            // 第二行（官方图12）：“替换为 | 输入框 | ⌄ ^”，下方右对齐紫色替换按钮。
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    .padding(start = 18.dp, end = 12.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val hits = allNodes.count { it.text.contains(searchQuery) || it.desc.contains(searchQuery) }
-                                Text("共 $hits 处匹配", color = palette.hint, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                BasicTextField(
-                                    value = replaceText,
-                                    onValueChange = { replaceText = it },
-                                    singleLine = true,
-                                    textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
-                                    modifier = Modifier
-                                        .width(120.dp)
-                                        .background(palette.capsuleBg, RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                                    decorationBox = { inner ->
-                                        if (replaceText.isEmpty()) Text("替换为…", color = palette.hint, fontSize = 14.sp)
-                                        inner()
-                                    }
-                                )
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        pushSnapshot()
-                                        var count = 0
-                                        for (n in allNodes) {
-                                            if (n.text.contains(searchQuery) || n.desc.contains(searchQuery)) {
-                                                repo.updateNode(
-                                                    n.copy(
-                                                        text = n.text.replace(searchQuery, replaceText),
-                                                        desc = n.desc.replace(searchQuery, replaceText)
-                                                    )
-                                                )
-                                                count++
-                                            }
+                                Row(
+                                    Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .background(palette.capsuleBg, RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("替换为", fontSize = 16.sp, color = palette.hint)
+                                    Box(
+                                        Modifier
+                                            .padding(horizontal = 8.dp)
+                                            .width(1.dp)
+                                            .height(18.dp)
+                                            .background(palette.divider)
+                                    )
+                                    BasicTextField(
+                                        value = replaceText,
+                                        onValueChange = { replaceText = it },
+                                        singleLine = true,
+                                        textStyle = TextStyle(color = palette.text, fontSize = 16.sp),
+                                        modifier = Modifier.weight(1f),
+                                        decorationBox = { inner ->
+                                            if (replaceText.isEmpty()) Text("输入替换内容", color = palette.hint, fontSize = 16.sp)
+                                            inner()
                                         }
-                                        repo.refreshDocStats(docId)
-                                        toast("已替换 $count 个节点")
+                                    )
+                                    IconButton(onClick = { goToNextMatch() }) {
+                                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "下一个", tint = palette.hint, modifier = Modifier.size(20.dp))
                                     }
-                                }) { Text("替换全部", color = XiaobuColors.Primary) }
+                                    IconButton(onClick = { goToPrevMatch() }) {
+                                        Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "上一个", tint = palette.hint, modifier = Modifier.size(20.dp))
+                                    }
+                                }
+                            }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = 12.dp, bottom = 8.dp),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(
+                                    onClick = { replaceCurrentMatch() },
+                                    enabled = searchMatches.isNotEmpty()
+                                ) { Text("替换", color = XiaobuColors.Primary) }
+                                TextButton(
+                                    onClick = { replaceAllMatches() },
+                                    enabled = searchMatches.isNotEmpty()
+                                ) { Text("全部替换", color = XiaobuColors.Primary) }
                             }
                         }
                     }
@@ -1275,40 +1482,64 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             Divider(color = palette.divider)
                         }
                         else -> {
-                            // 键盘关闭：白色胶囊（对照 G9）：⊕ / 锁 / 展开折叠 / 查找。
+                            // 键盘关闭：白色胶囊（对照官方图2实测：宽约 252dp、高约 52dp、离底 16dp，
+                            // 4 个 48dp 按钮、中心距 60dp、图标 20dp）。
                             Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = 12.dp, top = 4.dp),
+                                    .padding(bottom = 16.dp, top = 4.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Row(
                                     Modifier
                                         .shadow(6.dp, RoundedCornerShape(28.dp))
                                         .background(palette.surface, RoundedCornerShape(28.dp))
-                                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
+                                    // ① ⊕：在当前节点下方插入空的同级节点（换行），新节点获焦、键盘弹起。
                                     IconButton(onClick = {
-                                        if (readOnly) toast("只读模式下不能新增主题") else addRootNode()
-                                    }, modifier = Modifier.size(40.dp)) {
+                                        if (readOnly) {
+                                            toast("只读模式下不能新增主题")
+                                        } else {
+                                            val anchor = (focusedNodeId ?: selectedNodeId)
+                                                ?.let { id -> allNodes.firstOrNull { it.id == id } }
+                                                ?: visible.firstOrNull()?.node
+                                            if (anchor != null) addSiblingAfter(anchor) else addRootNode()
+                                        }
+                                    }, modifier = Modifier.size(48.dp)) {
                                         Icon(Icons.Outlined.AddCircleOutline, contentDescription = "新增主题", tint = palette.icon, modifier = Modifier.size(20.dp))
                                     }
+                                    // ② 锁：阅读/书写模式切换。图2/图4 为开（可编辑），图5 为闭（阅读模式）。
                                     IconButton(onClick = {
                                         readOnly = !readOnly
-                                        toast(if (readOnly) "已切换为只读" else "已切换为可编辑")
-                                    }, modifier = Modifier.size(40.dp)) {
+                                        if (readOnly) {
+                                            focusManager.clearFocus()
+                                            focusedNodeId = null
+                                            descEditingNodeId = null
+                                            toast("进入阅读模式")
+                                        } else {
+                                            toast("可编辑")
+                                        }
+                                    }, modifier = Modifier.size(48.dp)) {
                                         Icon(
                                             if (readOnly) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
                                             contentDescription = "锁定", tint = palette.icon, modifier = Modifier.size(20.dp)
                                         )
                                     }
-                                    IconButton(onClick = { showExpandMenu = true }, modifier = Modifier.size(40.dp)) {
-                                        Icon(Icons.Outlined.UnfoldMore, contentDescription = "展开/折叠", tint = palette.icon, modifier = Modifier.size(20.dp))
+                                    // ③ 展开/折叠：菜单锚定在该按钮上方（对照官方图6）。
+                                    IconButton(
+                                        onClick = { showExpandMenu = true },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .onGloballyPositioned { expandButtonBounds = it.boundsInWindow() }
+                                    ) {
+                                        ExpandCollapseGlyph(tint = palette.icon, glyphSize = 20.dp)
                                     }
-                                    IconButton(onClick = { showSearch = true }, modifier = Modifier.size(40.dp)) {
-                                        Icon(Icons.Outlined.ManageSearch, contentDescription = "查找", tint = palette.icon, modifier = Modifier.size(20.dp))
+                                    // ④ 查找：打开顶部搜索栏（对照官方图11）。
+                                    IconButton(onClick = { showSearch = true }, modifier = Modifier.size(48.dp)) {
+                                        SearchGlyph(tint = palette.icon, glyphSize = 20.dp)
                                     }
                                 }
                             }
@@ -1391,62 +1622,77 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             },
                             onBackspaceEmpty = { backspaceEmpty(it) },
                             onFocus = { node ->
-                                selectedNodeId = node.id
-                                focusedNodeId = node.id
-                                // 点标题编辑：退出描述编辑与图片调大小选中态。
-                                descEditingNodeId = null
-                                resizingImageNodeId = null
+                                // 阅读模式：点节点不聚焦、不出光标、不弹键盘。
+                                if (!readOnly) {
+                                    selectedNodeId = node.id
+                                    focusedNodeId = node.id
+                                    // 点标题编辑：退出描述编辑与图片调大小选中态。
+                                    descEditingNodeId = null
+                                    resizingImageNodeId = null
+                                }
                             },
                             onBulletClick = { node ->
-                                descEditingNodeId = null
-                                // 点圆点折叠/展开子节点（幕布样式）。
-                                if (allNodes.any { it.parentId == node.id }) {
-                                    scope.launch { repo.updateNode(node.copy(collapsed = !node.collapsed)) }
+                                if (!readOnly) {
+                                    descEditingNodeId = null
+                                    // 点圆点折叠/展开子节点（幕布样式）。
+                                    if (allNodes.any { it.parentId == node.id }) {
+                                        scope.launch { repo.updateNode(node.copy(collapsed = !node.collapsed)) }
+                                    }
                                 }
                             },
                             onTextClickEnterTopic = { node ->
-                                descEditingNodeId = null
-                                // enterTopicMode=1：点未选中的有子节点文字进入该主题；
-                                // 已选中的节点再次点按则进入编辑（由焦点处理）。
-                                if (node.id != selectedNodeId) focusRootId = node.id
-                            },
-                            onTodoToggle = { node ->
-                                descEditingNodeId = null
-                                scope.launch { repo.updateNode(node.copy(todoDone = !node.todoDone)) }
-                            },
-                            onImageClick = { node ->
-                                descEditingNodeId = null
-                                // 已在调大小选中态时点图片：退出选中态，不进查看页。
-                                if (resizingImageNodeId == node.id) resizingImageNodeId = null
-                                else {
-                                    resizingImageNodeId = null
-                                    fullscreenImage = node
+                                if (!readOnly) {
+                                    descEditingNodeId = null
+                                    // enterTopicMode=1：点未选中的有子节点文字进入该主题；
+                                    // 已选中的节点再次点按则进入编辑（由焦点处理）。
+                                    if (node.id != selectedNodeId) focusRootId = node.id
                                 }
                             },
-                            onImageLongPress = { descEditingNodeId = null; resizingImageNodeId = it.id },
+                            onTodoToggle = { node ->
+                                if (!readOnly) {
+                                    descEditingNodeId = null
+                                    scope.launch { repo.updateNode(node.copy(todoDone = !node.todoDone)) }
+                                }
+                            },
+                            onImageClick = { node ->
+                                if (!readOnly) {
+                                    descEditingNodeId = null
+                                    // 已在调大小选中态时点图片：退出选中态，不进查看页。
+                                    if (resizingImageNodeId == node.id) resizingImageNodeId = null
+                                    else {
+                                        resizingImageNodeId = null
+                                        fullscreenImage = node
+                                    }
+                                }
+                            },
+                            onImageLongPress = { if (!readOnly) { descEditingNodeId = null; resizingImageNodeId = it.id } },
                             isImageResizing = flat.node.id == resizingImageNodeId,
                             onImageResizeEnd = { node, widthDp ->
                                 scope.launch { repo.updateNode(node.copy(imageWidthDp = widthDp)) }
                             },
-                            onMove = { node, up -> moveNode(node, up) },
+                            onMove = { node, up -> if (!readOnly) moveNode(node, up) },
                             onLinkClick = { url ->
-                                try {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                    )
-                                } catch (e: Exception) {
-                                    toast("无法打开链接")
+                                if (!readOnly) {
+                                    try {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                        )
+                                    } catch (e: Exception) {
+                                        toast("无法打开链接")
+                                    }
                                 }
                             },
                             onClozeToggle = { node ->
-                                revealedCloze = if (revealedCloze.contains(node.id)) {
-                                    revealedCloze - node.id
-                                } else {
-                                    revealedCloze + node.id
+                                if (!readOnly) {
+                                    revealedCloze = if (revealedCloze.contains(node.id)) {
+                                        revealedCloze - node.id
+                                    } else {
+                                        revealedCloze + node.id
+                                    }
                                 }
                             },
-                            onTableClick = { descEditingNodeId = null; tableNode = it },
-                            onDescEdit = { if (!multiSelecting) descEditingNodeId = it.id },
+                            onTableClick = { if (!readOnly) { descEditingNodeId = null; tableNode = it } },
+                            onDescEdit = { if (!readOnly && !multiSelecting) descEditingNodeId = it.id },
                             isDescEditing = flat.node.id == descEditingNodeId,
                             onDescBlur = { node ->
                                 if (descEditingNodeId == node.id) descEditingNodeId = null
@@ -1589,45 +1835,66 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
     }
 
-    // 展开 / 折叠：居中悬浮白卡（对照 G31）。
+    // 展开 / 折叠：浅灰圆角弹窗，锚定在胶囊第 3 个图标上方（对照官方图6实测：宽约 84dp、
+    // 高约 205dp、背景 #EFF0F2、标题居中 17sp、项间为短居中分隔线、菜单底贴按钮顶上方 8dp）。
     if (showExpandMenu) {
+        val density = LocalDensity.current
+        val menuWidth = 84.dp
+        val menuHeight = 208.dp
+        val bounds = expandButtonBounds
+        val menuOffset = if (bounds != null) {
+            with(density) {
+                IntOffset(
+                    x = (bounds.center.x - menuWidth.toPx() / 2).roundToInt(),
+                    y = (bounds.top - 8.dp.toPx() - menuHeight.toPx()).roundToInt()
+                )
+            }
+        } else {
+            IntOffset.Zero
+        }
         Popup(
-            alignment = Alignment.Center,
+            alignment = Alignment.TopStart,
+            offset = menuOffset,
             onDismissRequest = { showExpandMenu = false }
         ) {
             Column(
                 Modifier
-                    .width(220.dp)
-                    .shadow(8.dp, RoundedCornerShape(16.dp))
-                    .background(palette.surface, RoundedCornerShape(16.dp))
-                    .padding(vertical = 8.dp)
+                    .width(menuWidth)
+                    .height(menuHeight)
+                    .shadow(8.dp, RoundedCornerShape(12.dp))
+                    .background(palette.capsuleBg, RoundedCornerShape(12.dp))
             ) {
-                Text(
-                    "展开 / 折叠", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                Box(
+                    Modifier.fillMaxWidth().height(48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("展开 / 折叠", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Normal)
+                }
+                Box(
+                    Modifier.align(Alignment.CenterHorizontally).width(23.dp).height(1.dp)
+                        .background(Color(0xFFD8D8D8))
                 )
-                Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 20.dp))
                 val levels = listOf(
-                    "全部主题" to {
-                        scope.launch {
-                            allNodes.filter { it.collapsed }.forEach { repo.updateNode(it.copy(collapsed = false)) }
-                            showExpandMenu = false
-                        }
-                    },
-                    "1 级主题" to { collapseToLevel(1); showExpandMenu = false },
-                    "2 级主题" to { collapseToLevel(2); showExpandMenu = false },
-                    "3 级主题" to { collapseToLevel(3); showExpandMenu = false }
+                    "全部主题" to { toggleExpandAll() },
+                    "1 级主题" to { toggleExpandLevel(1) },
+                    "2 级主题" to { toggleExpandLevel(2) },
+                    "3 级主题" to { toggleExpandLevel(3) }
                 )
                 levels.forEachIndexed { idx, (label, action) ->
-                    Text(
-                        label, color = palette.text, fontSize = 17.sp,
-                        modifier = Modifier
+                    Box(
+                        Modifier
                             .fillMaxWidth()
-                            .clickable { action() }
-                            .padding(horizontal = 20.dp, vertical = 12.dp)
-                    )
+                            .height(39.dp)
+                            .clickable { showExpandMenu = false; action() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(label, color = palette.text, fontSize = 17.sp)
+                    }
                     if (idx < levels.size - 1) {
-                        Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 20.dp))
+                        Box(
+                            Modifier.align(Alignment.CenterHorizontally).width(23.dp).height(1.dp)
+                                .background(Color(0xFFD8D8D8))
+                        )
                     }
                 }
             }
@@ -2086,9 +2353,7 @@ private fun NodeRow(
         background = if (node.highlight) Color(0xFFFFEB3B).copy(alpha = 0.45f) else Color.Transparent,
         lineHeight = (fontSize * lineMult).sp
     )
-    val rowHighlight = searchQuery.isNotBlank() &&
-        (node.text.contains(searchQuery) || node.desc.contains(searchQuery))
-
+    // 匹配高亮改为文字橙色底（对照官方图12），不再整行浅紫底。
     // 缩进引导线（对照 G9/G12/G13）：子节点左侧竖线，从父圆点连到子圆点；
     // 有子节点且未折叠时，从本行圆点向下画到行底；有描述（或正在编辑描述）时
     // 也从圆点向下画同样的竖线覆盖描述区（对照官方图一/图二）。
@@ -2096,13 +2361,7 @@ private fun NodeRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(
-                when {
-                    multiSelected -> palette.capsuleBg
-                    rowHighlight -> XiaobuColors.Primary.copy(alpha = 0.10f)
-                    else -> Color.Transparent
-                }
-            )
+            .background(if (multiSelected) palette.capsuleBg else Color.Transparent)
             .drawBehind {
                 val lineW = 1.dp.toPx()
                 val bulletY = 17.dp.toPx()
@@ -2130,33 +2389,36 @@ private fun NodeRow(
             Box(
                 Modifier
                     .size(24.dp)
-                    .pointerInput(node.id) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = {
-                                accumulated = 0f
-                                dragActive = true
-                                moved = false
-                            },
-                            onDragEnd = {
-                                dragActive = false
-                                // 长按圆点后未拖动：进入节点多选（对照 G22–G24）。
-                                if (!moved) onBulletLongPress(node)
-                            },
-                            onDragCancel = { dragActive = false },
-                            onDrag = { _, dragAmount ->
-                                accumulated += dragAmount.y
-                                val threshold = 48f * density.density
-                                if (accumulated > threshold) {
-                                    onMove(node, false)
+                    .pointerInput(node.id, readOnly) {
+                        // 阅读模式：圆点拖拽手柄禁用。
+                        if (!readOnly) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
                                     accumulated = 0f
-                                    moved = true
-                                } else if (accumulated < -threshold) {
-                                    onMove(node, true)
-                                    accumulated = 0f
-                                    moved = true
+                                    dragActive = true
+                                    moved = false
+                                },
+                                onDragEnd = {
+                                    dragActive = false
+                                    // 长按圆点后未拖动：进入节点多选（对照 G22–G24）。
+                                    if (!moved) onBulletLongPress(node)
+                                },
+                                onDragCancel = { dragActive = false },
+                                onDrag = { _, dragAmount ->
+                                    accumulated += dragAmount.y
+                                    val threshold = 48f * density.density
+                                    if (accumulated > threshold) {
+                                        onMove(node, false)
+                                        accumulated = 0f
+                                        moved = true
+                                    } else if (accumulated < -threshold) {
+                                        onMove(node, true)
+                                        accumulated = 0f
+                                        moved = true
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                     .clickable { onBulletClick(node) },
                 contentAlignment = Alignment.Center
@@ -2197,6 +2459,15 @@ private fun NodeRow(
                         "挖空内容已隐藏，点按查看",
                         color = palette.hint, fontSize = 12.sp
                     )
+                } else if (readOnly) {
+                    // 阅读模式：只读展示，不聚焦、不出光标、不弹键盘；匹配文字橙色高亮（对照官方图12）。
+                    Text(
+                        text = highlightSearchMatches(AnnotatedString(text), searchQuery),
+                        style = textStyle,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    )
                 } else {
                     // 软键盘删除键拦截：空文本时删节点（硬件键盘走 onKeyEvent；
                     // 软键盘删除不走 KeyEvent，见文件尾 BackspaceInterceptInput）。
@@ -2209,6 +2480,12 @@ private fun NodeRow(
                             onValueChange = { if (!readOnly) text = it },
                             readOnly = readOnly,
                             textStyle = textStyle,
+                            // 匹配文字橙色高亮（对照官方图12），不改原文。
+                            visualTransformation = remember(searchQuery) {
+                                VisualTransformation { input ->
+                                    TransformedText(highlightSearchMatches(input, searchQuery), OffsetMapping.Identity)
+                                }
+                            },
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                             keyboardActions = KeyboardActions(onNext = { onEnter(node, text) }),
                             decorationBox = { inner ->
@@ -2291,7 +2568,7 @@ private fun NodeRow(
                 } else if (node.desc.isNotBlank()) {
                     val descTextShown = if (descStylePref == 0) node.desc.lineSequence().first() else node.desc
                     Text(
-                        descTextShown,
+                        text = highlightSearchMatches(AnnotatedString(descTextShown), searchQuery),
                         color = palette.hint,
                         fontSize = (bodySp - 2f).sp,
                         lineHeight = ((bodySp - 2f) * lineMult).sp,
@@ -2439,7 +2716,8 @@ private fun NodeRow(
                     }
                 }
             }
-            // 行尾：多选模式为复选框；折叠只走点圆点，行尾不再显示折叠三角。
+            // 行尾：多选模式为复选框；有子节点的行右缘显示折叠三角（对照官方图7–图10），
+            // ▾ 已展开 / ▸ 已折叠，点按只切换该节点；无子节点的行不显示。
             if (multiSelecting) {
                 Box(
                     Modifier
@@ -2458,6 +2736,16 @@ private fun NodeRow(
                     if (multiSelected) {
                         CheckGlyph(tint = Color.White, glyphSize = 16.dp)
                     }
+                }
+            } else if (flat.hasChildren) {
+                Box(
+                    Modifier
+                        .padding(top = 2.dp, start = 8.dp)
+                        .size(24.dp)
+                        .clickable { onBulletClick(node) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    CollapseTriangleGlyph(expanded = !node.collapsed, tint = palette.hint, glyphSize = 18.dp)
                 }
             }
         }
