@@ -724,11 +724,12 @@ fun HomeScreen(nav: NavActions) {
             )
         }
 
-        // ---- 底部悬浮胶囊导航（快速访问全部页也显示，对照官方图 054909；点房子/笑脸先退回标签页） ----
+        // ---- 底部悬浮胶囊导航（快速访问全部页也显示，对照官方图 054909） ----
+        // 房子在此页已是选中态（bottomTab == 0），点它不跳页，仍留在此页；笑脸未选中，点它去我的页。
         if (!selecting) {
             BottomCapsuleNav(
                 bottomTab = bottomTab,
-                onHomeClick = { bottomTab = 0; showAllShortcuts = false },
+                onHomeClick = { bottomTab = 0 },
                 onMineClick = { bottomTab = 1; showAllShortcuts = false },
                 onAddClick = { showNewSheet = true },
                 modifier = Modifier.align(Alignment.BottomCenter)
