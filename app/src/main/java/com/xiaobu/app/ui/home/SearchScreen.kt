@@ -1,5 +1,6 @@
 package com.xiaobu.app.ui.home
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -15,7 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -26,7 +28,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,21 +38,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
@@ -129,74 +123,89 @@ fun SearchScreen(nav: NavActions) {
             .fillMaxSize()
             .background(palette.bg)
     ) {
-        // 顶部搜索框（对照 G8：无返回箭头，搜索框 + 筛选图标 + 取消）
+        // 顶部搜索框（对照 G8）：浅灰底圆角框（放大镜 + 占位 + 框内漏斗）+ 黑色“取消”。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("搜索文档、文件夹", color = palette.hint) },
-                leadingIcon = {
-                    Icon(imageVector = Icons.Outlined.Search, contentDescription = null, tint = palette.hint)
-                },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(imageVector = Icons.Filled.Close, contentDescription = "清除", tint = palette.hint)
-                        }
-                    }
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
-                    // 键盘收起由系统处理；检索已由防抖逻辑触发
-                    val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
-                        as android.view.inputmethod.InputMethodManager
-                    imm.hideSoftInputFromWindow(
-                        (context as? android.app.Activity)?.currentFocus?.windowToken, 0
-                    )
-                }),
-                modifier = Modifier
+            Row(
+                Modifier
                     .weight(1f)
-                    .focusRequester(focusRequester)
-            )
-            // 筛选：全部 / 文档 / 文件夹
-            Box {
-                IconButton(onClick = { showFilterMenu = true }) {
-                    Icon(
-                        imageVector = Icons.Outlined.Tune,
-                        contentDescription = "筛选",
-                        tint = if (filter == 0) palette.hint else XiaobuColors.Primary
-                    )
-                }
-                DropdownMenu(
-                    expanded = showFilterMenu,
-                    onDismissRequest = { showFilterMenu = false }
-                ) {
-                    listOf("全部", "文档", "文件夹").forEachIndexed { index, name ->
-                        DropdownMenuItem(
-                            text = { Text(name, color = palette.text) },
-                            trailingIcon = {
-                                if (filter == index) Icon(
-                                    imageVector = Icons.Outlined.Search,
-                                    contentDescription = null,
-                                    tint = XiaobuColors.Primary
-                                )
-                            },
-                            onClick = { filter = index; showFilterMenu = false }
+                    .background(palette.capsuleBg, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search, contentDescription = null,
+                    tint = palette.hint, modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = palette.text, fontSize = 15.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = {
+                        val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                            as android.view.inputmethod.InputMethodManager
+                        imm.hideSoftInputFromWindow(
+                            (context as? android.app.Activity)?.currentFocus?.windowToken, 0
+                        )
+                    }),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester),
+                    decorationBox = { inner ->
+                        if (query.isEmpty()) Text("搜索文档、文件夹", color = palette.hint, fontSize = 15.sp)
+                        inner()
+                    }
+                )
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Close, contentDescription = "清除",
+                            tint = palette.hint, modifier = Modifier.size(18.dp)
                         )
                     }
                 }
+                // 筛选：全部 / 文档 / 文件夹（框内右侧）
+                Box {
+                    IconButton(onClick = { showFilterMenu = true }, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.Tune,
+                            contentDescription = "筛选",
+                            tint = if (filter == 0) palette.hint else XiaobuColors.Primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showFilterMenu,
+                        onDismissRequest = { showFilterMenu = false }
+                    ) {
+                        listOf("全部", "文档", "文件夹").forEachIndexed { index, name ->
+                            DropdownMenuItem(
+                                text = { Text(name, color = palette.text) },
+                                trailingIcon = {
+                                    if (filter == index) Icon(
+                                        imageVector = Icons.Outlined.Search,
+                                        contentDescription = null,
+                                        tint = XiaobuColors.Primary
+                                    )
+                                },
+                                onClick = { filter = index; showFilterMenu = false }
+                            )
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = "取消",
                 fontSize = 15.sp,
-                color = palette.hint,
+                color = palette.text,
                 modifier = Modifier
                     .clickable { nav.back() }
                     .padding(horizontal = 8.dp, vertical = 8.dp)
@@ -285,7 +294,7 @@ private fun snippetAround(text: String, query: String): String {
     return prefix + text.substring(start, end) + suffix
 }
 
-/** 搜索空态（对照 G8）：大号线框放大镜 + “搜索您的文档或文件夹”。 */
+/** 搜索空态（对照 G8）：浅灰文档插画（折角纸 + 两横线）右下叠加大放大镜。 */
 @Composable
 private fun SearchEmptyState() {
     val palette = LocalPalette.current
@@ -295,21 +304,44 @@ private fun SearchEmptyState() {
             .padding(top = 96.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = Modifier
-                .size(120.dp)
-                .clip(CircleShape)
-                .background(palette.capsuleBg),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Search,
-                contentDescription = null,
-                tint = palette.hint,
-                modifier = Modifier.size(56.dp)
+        Canvas(Modifier.size(160.dp)) {
+            val docColor = Color(0xFFEDEDEF)
+            val lineColor = Color(0xFFC7C7CC)
+            val magColor = Color(0xFF9AA0A6)
+            // 文档：圆角矩形 + 右上折角
+            drawRoundRect(
+                color = docColor,
+                topLeft = Offset(28.dp.toPx(), 8.dp.toPx()),
+                size = Size(84.dp.toPx(), 116.dp.toPx()),
+                cornerRadius = CornerRadius(6.dp.toPx())
+            )
+            val fold = Path().apply {
+                moveTo(112.dp.toPx(), 8.dp.toPx())
+                lineTo(112.dp.toPx(), 30.dp.toPx())
+                lineTo(90.dp.toPx(), 8.dp.toPx())
+                close()
+            }
+            drawPath(fold, color = lineColor)
+            // 两横线
+            drawLine(
+                lineColor, Offset(40.dp.toPx(), 56.dp.toPx()), Offset(100.dp.toPx(), 56.dp.toPx()),
+                strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round
+            )
+            drawLine(
+                lineColor, Offset(40.dp.toPx(), 74.dp.toPx()), Offset(100.dp.toPx(), 74.dp.toPx()),
+                strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round
+            )
+            // 放大镜：圆圈 + 手柄（右下叠加）
+            drawCircle(
+                magColor, radius = 24.dp.toPx(), center = Offset(104.dp.toPx(), 108.dp.toPx()),
+                style = Stroke(width = 5.dp.toPx())
+            )
+            drawLine(
+                magColor, Offset(121.dp.toPx(), 125.dp.toPx()), Offset(138.dp.toPx(), 142.dp.toPx()),
+                strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round
             )
         }
         Spacer(Modifier.height(16.dp))
-        Text(text = "搜索您的文档或文件夹", fontSize = 15.sp, color = palette.hint)
+        Text(text = "搜索您的文档或文件夹", fontSize = 16.sp, color = palette.hint)
     }
 }

@@ -20,10 +20,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -76,21 +78,22 @@ fun MovePickerScreen(nav: NavActions, docIds: List<String>) {
         folderStack = folderStack.dropLast(1)
     }
 
+    var menuFolderId by remember { mutableStateOf<String?>(null) }
+    var renameTarget by remember { mutableStateOf<Doc?>(null) }
+    var deleteTarget by remember { mutableStateOf<Doc?>(null) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.bg)
     ) {
-        // 顶栏
+        // 顶栏（对照 G4/083030）：无返回箭头。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { nav.back() }) {
-                Icon(imageVector = Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
-            }
             Text(
                 text = "选择移动位置",
                 fontSize = 18.sp,
@@ -170,11 +173,31 @@ fun MovePickerScreen(nav: NavActions, docIds: List<String>) {
                             maxLines = 1
                         )
                     }
-                    Icon(
-                        imageVector = Icons.Filled.ChevronRight,
-                        contentDescription = "进入",
-                        tint = palette.hint
-                    )
+                    Box {
+                        IconButton(
+                            onClick = { menuFolderId = folder.id },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.MoreHoriz,
+                                contentDescription = "更多操作",
+                                tint = palette.hint
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuFolderId == folder.id,
+                            onDismissRequest = { menuFolderId = null }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("重命名", color = palette.text) },
+                                onClick = { menuFolderId = null; renameTarget = folder }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("删除", color = XiaobuColors.Danger) },
+                                onClick = { menuFolderId = null; deleteTarget = folder }
+                            )
+                        }
+                    }
                 }
                 RowDivider()
             }
@@ -217,5 +240,41 @@ fun MovePickerScreen(nav: NavActions, docIds: List<String>) {
                 Text(text = "放到当前位置", fontSize = 16.sp, color = Color.White)
             }
         }
+    }
+
+    renameTarget?.let { folder ->
+        InputDialog(
+            title = "重命名",
+            initialText = folder.title,
+            placeholder = "文件夹名称",
+            onConfirm = { name ->
+                renameTarget = null
+                if (name.isEmpty()) {
+                    toast("名称不能为空")
+                } else {
+                    scope.launch {
+                        repo.updateDoc(folder.copy(title = name))
+                        toast("已重命名")
+                    }
+                }
+            },
+            onDismiss = { renameTarget = null }
+        )
+    }
+    deleteTarget?.let { folder ->
+        ConfirmDialog(
+            title = "删除文件夹",
+            message = "删除后将移入回收站，7 天内可恢复。确定删除「${folder.title.ifBlank { "无标题" }}」吗？",
+            confirmText = "删除",
+            danger = true,
+            onConfirm = {
+                deleteTarget = null
+                scope.launch {
+                    repo.trashDoc(folder)
+                    toast("已移入回收站")
+                }
+            },
+            onDismiss = { deleteTarget = null }
+        )
     }
 }

@@ -40,14 +40,20 @@ import androidx.compose.material.icons.outlined.AddCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Divider
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,9 +79,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -86,11 +95,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
 import coil.compose.AsyncImage
 import com.xiaobu.app.App
 import com.xiaobu.app.MainActivity
@@ -177,6 +189,8 @@ fun MindMapScreen(nav: NavActions, docId: String) {
     var searchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showExpandMenu by remember { mutableStateOf(false) }
+    var selectedNodeId by remember { mutableStateOf<String?>(null) }
+    var addParentId by remember { mutableStateOf<String?>(null) }
     var showExportSheet by remember { mutableStateOf(false) }
     var showDisplaySheet by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -261,6 +275,28 @@ fun MindMapScreen(nav: NavActions, docId: String) {
         }
     }
 
+    /** 在节点后新建同级节点（画布工具条 ⌐⊕）。 */
+    fun addSiblingAfter(node: Node) {
+        scope.launch {
+            val siblings = childrenOf(nodes, node.parentId)
+            val idx = siblings.indexOfFirst { it.id == node.id }.coerceAtLeast(0)
+            siblings.drop(idx + 1).forEach { repo.updateNode(it.copy(order = it.order + 1)) }
+            val created = repo.addNode(docId, node.parentId, idx + 1, "")
+            repo.refreshDocStats(docId)
+            selectedNodeId = created.id
+        }
+    }
+
+    /** 在节点上方插入一个父节点（画布工具条 •—⊕）：新节点占原位置，原节点变为其子节点。 */
+    fun insertParent(node: Node) {
+        scope.launch {
+            val created = repo.addNode(docId, node.parentId, node.order, "")
+            repo.updateNode(node.copy(parentId = created.id, order = 0))
+            repo.refreshDocStats(docId)
+            selectedNodeId = created.id
+        }
+    }
+
     fun exportPdf() {
         val d = doc ?: return
         scope.launch {
@@ -303,21 +339,55 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { setView(0); focusId = null }) {
-                    Icon(
-                        imageVector = Icons.Outlined.Menu,
-                        contentDescription = "目录",
-                        tint = palette.text
-                    )
+                if (effectiveView == 0 && focusId != null) {
+                    // 聚焦时顶栏内为 ← + 面包屑（对照 G32）：首页（下划线）/ 祖先 / 当前。
+                    IconButton(onClick = { focusId = null }) {
+                        Icon(
+                            imageVector = Icons.Filled.ArrowBack,
+                            contentDescription = "返回",
+                            tint = palette.text
+                        )
+                    }
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "首页", color = palette.text, fontSize = 16.sp,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier.clickable { focusId = null }
+                        )
+                        focusChain.forEach { node ->
+                            Text(" / ", color = palette.hint, fontSize = 16.sp)
+                            Text(
+                                text = if (node.text.isBlank()) "无标题" else node.text,
+                                fontSize = 16.sp,
+                                color = if (node.id == focusId) palette.text else palette.textSecond,
+                                fontWeight = if (node.id == focusId) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                modifier = Modifier.clickable { focusId = node.id }
+                            )
+                        }
+                    }
+                } else {
+                    IconButton(onClick = { setView(0); focusId = null }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Menu,
+                            contentDescription = "目录",
+                            tint = palette.text
+                        )
+                    }
+                    IconButton(onClick = { nav.back() }) {
+                        Icon(
+                            imageVector = Icons.Filled.ArrowBack,
+                            contentDescription = "返回",
+                            tint = palette.text
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
                 }
-                IconButton(onClick = { nav.back() }) {
-                    Icon(
-                        imageVector = Icons.Filled.ArrowBack,
-                        contentDescription = "返回",
-                        tint = palette.text
-                    )
-                }
-                Spacer(Modifier.weight(1f))
                 IconButton(onClick = { setView(1 - effectiveView) }) {
                     Icon(
                         imageVector = if (effectiveView == 0) Icons.Outlined.AccountTree else Icons.Outlined.List,
@@ -375,34 +445,6 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                     .background(palette.divider)
             )
 
-            // ---- 聚焦面包屑（对照 G32/G33）：← 首页 / 祖先 / 当前 ----
-            if (effectiveView == 0 && focusId != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "← 首页",
-                        fontSize = 14.sp,
-                        color = XiaobuColors.Primary,
-                        modifier = Modifier.clickable { focusId = null }
-                    )
-                    focusChain.forEach { node ->
-                        Text(text = " / ", fontSize = 14.sp, color = palette.hint)
-                        Text(
-                            text = if (node.text.isBlank()) "无标题" else node.text,
-                            fontSize = 14.sp,
-                            color = if (node.id == focusId) palette.text else XiaobuColors.Primary,
-                            maxLines = 1,
-                            modifier = Modifier.clickable { focusId = node.id }
-                        )
-                    }
-                }
-            }
-
             // ---- 文档内搜索框（胶囊 🔍 打开） ----
             if (searchActive) {
                 Row(
@@ -441,7 +483,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                             } else {
                                 docTitle.ifBlank { "无标题" }
                             },
-                            fontSize = 20.sp,
+                            fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
                             color = palette.text,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -535,19 +577,41 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                                     translationX = offset.x, translationY = offset.y
                                 )
                                 .transformable(transformState)
-                                .pointerInput(boxes, scale, offset) {
+                                .pointerInput(boxes, scale, offset, selectedNodeId) {
                                     detectTapGestures { tap ->
                                         // 把屏幕坐标换算回布局坐标（dp），做命中检测。
                                         val lx = (tap.x / density.density - offset.x / density.density) / scale
                                         val ly = (tap.y / density.density - offset.y / density.density) / scale
+                                        // 先判断是否点中已选节点的 ⊕ 徽章（右侧小圆）：新增子级。
+                                        val selectedBox = selectedNodeId?.let { id ->
+                                            boxes.firstOrNull { it.id == id }
+                                        }
+                                        if (selectedBox != null) {
+                                            val badgeCx = selectedBox.x + selectedBox.w + 14f
+                                            val badgeCy = selectedBox.y + selectedBox.h / 2f
+                                            val dx = lx - badgeCx
+                                            val dy = ly - badgeCy
+                                            if (dx * dx + dy * dy <= 16f * 16f) {
+                                                addParentId = selectedBox.node?.id
+                                                showAddNode = true
+                                                return@detectTapGestures
+                                            }
+                                        }
                                         val hit = boxes.firstOrNull {
                                             !it.isRoot && lx in it.x..(it.x + it.w) && ly in it.y..(it.y + it.h)
                                         }
                                         val node: Node? = hit?.node
-                                        if (node != null && hit.hasChildren) {
-                                            scope.launch {
-                                                repo.updateNode(node.copy(collapsed = !node.collapsed))
+                                        if (node != null) {
+                                            if (selectedNodeId == node.id && hit.hasChildren) {
+                                                // 已选中的节点再点一次：折叠/展开。
+                                                scope.launch {
+                                                    repo.updateNode(node.copy(collapsed = !node.collapsed))
+                                                }
+                                            } else {
+                                                selectedNodeId = node.id
                                             }
+                                        } else {
+                                            selectedNodeId = null
                                         }
                                     }
                                 }
@@ -587,6 +651,36 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                                     topLeft = topLeft, size = sizePx,
                                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx())
                                 )
+                                if (box.id == selectedNodeId) {
+                                    // 选中节点：紫色边框 + 右侧 ⊕ 徽章（对照 G11/083211）。
+                                    drawRoundRect(
+                                        color = XiaobuColors.Primary,
+                                        topLeft = topLeft, size = sizePx,
+                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
+                                        style = Stroke(width = 2.dp.toPx())
+                                    )
+                                    val badgeCenter = Offset(
+                                        topLeft.x + sizePx.width + 14.dp.toPx(),
+                                        topLeft.y + sizePx.height / 2f
+                                    )
+                                    drawCircle(color = Color.White, radius = 12.dp.toPx(), center = badgeCenter)
+                                    drawCircle(
+                                        color = XiaobuColors.Primary, radius = 12.dp.toPx(),
+                                        center = badgeCenter, style = Stroke(width = 1.5.dp.toPx())
+                                    )
+                                    drawLine(
+                                        color = XiaobuColors.Primary,
+                                        start = Offset(badgeCenter.x - 6.dp.toPx(), badgeCenter.y),
+                                        end = Offset(badgeCenter.x + 6.dp.toPx(), badgeCenter.y),
+                                        strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round
+                                    )
+                                    drawLine(
+                                        color = XiaobuColors.Primary,
+                                        start = Offset(badgeCenter.x, badgeCenter.y - 6.dp.toPx()),
+                                        end = Offset(badgeCenter.x, badgeCenter.y + 6.dp.toPx()),
+                                        strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round
+                                    )
+                                }
                                 if (box.hasChildren) {
                                     // 折叠指示：右下角小圆点（收起时为空心）
                                     val collapsed = box.node?.collapsed == true
@@ -644,76 +738,128 @@ fun MindMapScreen(nav: NavActions, docId: String) {
             }
         }
 
-        // ---- 底部悬浮胶囊（对照 G9/G11）：新增 / 加密 / 展开折叠 / 搜索 ----
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 20.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(palette.capsuleBg)
-                .padding(horizontal = 20.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            IconButton(onClick = { showAddNode = true }, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    imageVector = Icons.Outlined.AddCircle,
-                    contentDescription = "新增主题",
-                    tint = palette.text,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
-            IconButton(
-                onClick = {
-                    lockError = null
-                    lockMode = if (doc?.isEncrypted == true) 2 else 1
-                },
-                modifier = Modifier.size(40.dp)
+        // ---- 底部悬浮胶囊 / 工具条 ----
+        // 大纲视图：新增 / 加密 / 展开折叠 / 搜索（4 图标胶囊）；
+        // 画布未选中：主题 / 展开折叠 / 加密（3 图标胶囊，对照 G14）；
+        // 画布选中节点：加子级 / 加同级 / 插入上级 | 布局 / 主题（5 图标工具条，对照 G11）。
+        val capsuleModifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 12.dp)
+            .shadow(6.dp, RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(28.dp))
+            .background(palette.capsuleBg)
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+        val lockAction = {
+            lockError = null
+            lockMode = if (doc?.isEncrypted == true) 2 else 1
+        }
+        if (effectiveView == 0) {
+            Row(
+                modifier = capsuleModifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Lock,
-                    contentDescription = "加密",
-                    tint = palette.text,
-                    modifier = Modifier.size(26.dp)
-                )
+                IconButton(onClick = { addParentId = null; showAddNode = true }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.AddCircle, contentDescription = "新增主题", tint = palette.text, modifier = Modifier.size(26.dp))
+                }
+                IconButton(onClick = lockAction, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.Lock, contentDescription = "加密", tint = palette.text, modifier = Modifier.size(26.dp))
+                }
+                IconButton(onClick = { showExpandMenu = true }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.UnfoldMore, contentDescription = "展开/折叠", tint = palette.text, modifier = Modifier.size(26.dp))
+                }
+                IconButton(onClick = { setView(0); searchActive = true }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.ManageSearch, contentDescription = "搜索", tint = palette.text, modifier = Modifier.size(26.dp))
+                }
             }
-            IconButton(onClick = { showExpandMenu = true }, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    imageVector = Icons.Outlined.List,
-                    contentDescription = "展开/折叠",
-                    tint = palette.text,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
-            IconButton(
-                onClick = { setView(0); searchActive = true },
-                modifier = Modifier.size(40.dp)
+        } else if (selectedNodeId != null) {
+            val selectedNode = nodes.firstOrNull { it.id == selectedNodeId }
+            Row(
+                modifier = capsuleModifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Search,
-                    contentDescription = "搜索",
-                    tint = palette.text,
-                    modifier = Modifier.size(26.dp)
+                IconButton(onClick = { addParentId = selectedNodeId; showAddNode = true }, modifier = Modifier.size(40.dp)) {
+                    MindMapAddGlyph(kind = 0, tint = palette.text)
+                }
+                IconButton(onClick = { selectedNode?.let { addSiblingAfter(it) } }, modifier = Modifier.size(40.dp)) {
+                    MindMapAddGlyph(kind = 1, tint = palette.text)
+                }
+                IconButton(onClick = { selectedNode?.let { insertParent(it) } }, modifier = Modifier.size(40.dp)) {
+                    MindMapAddGlyph(kind = 2, tint = palette.text)
+                }
+                Box(
+                    Modifier
+                        .padding(horizontal = 4.dp)
+                        .width(1.dp)
+                        .height(24.dp)
+                        .background(palette.divider)
                 )
+                IconButton(onClick = { horizontal = !horizontal }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.SwapHoriz, contentDescription = "切换布局方向", tint = palette.text, modifier = Modifier.size(24.dp))
+                }
+                IconButton(onClick = { themeIndex = (themeIndex + 1) % MindMapThemes.size }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.Palette, contentDescription = "主题", tint = palette.text, modifier = Modifier.size(24.dp))
+                }
+            }
+        } else {
+            Row(
+                modifier = capsuleModifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                IconButton(onClick = { themeIndex = (themeIndex + 1) % MindMapThemes.size }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.Palette, contentDescription = "主题", tint = palette.text, modifier = Modifier.size(26.dp))
+                }
+                IconButton(onClick = { showExpandMenu = true }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.UnfoldMore, contentDescription = "展开/折叠", tint = palette.text, modifier = Modifier.size(26.dp))
+                }
+                IconButton(onClick = lockAction, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.Lock, contentDescription = "加密", tint = palette.text, modifier = Modifier.size(26.dp))
+                }
             }
         }
     }
 
     // ================= 弹层与弹窗 =================
 
-    // 展开 / 折叠菜单（对照 G12/G31）
+    // 展开 / 折叠菜单（对照 G31）：居中悬浮白卡。
     if (showExpandMenu) {
-        ModalBottomSheet(
-            onDismissRequest = { showExpandMenu = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = palette.surface
+        Popup(
+            alignment = Alignment.Center,
+            onDismissRequest = { showExpandMenu = false }
         ) {
-            MindMapSheetHeader(title = "展开 / 折叠", onDismiss = { showExpandMenu = false })
-            MindMapMenuRow(text = "全部主题", onClick = { showExpandMenu = false; expandAll() })
-            MindMapMenuRow(text = "1 级主题", onClick = { showExpandMenu = false; collapseLevel(1) })
-            MindMapMenuRow(text = "2 级主题", onClick = { showExpandMenu = false; collapseLevel(2) })
-            MindMapMenuRow(text = "3 级主题", onClick = { showExpandMenu = false; collapseLevel(3) })
-            Spacer(Modifier.height(24.dp))
+            Column(
+                Modifier
+                    .width(220.dp)
+                    .shadow(8.dp, RoundedCornerShape(16.dp))
+                    .background(palette.surface, RoundedCornerShape(16.dp))
+                    .padding(vertical = 8.dp)
+            ) {
+                Text(
+                    "展开 / 折叠", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                )
+                Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 20.dp))
+                val levels = listOf(
+                    "全部主题" to { showExpandMenu = false; expandAll() },
+                    "1 级主题" to { showExpandMenu = false; collapseLevel(1) },
+                    "2 级主题" to { showExpandMenu = false; collapseLevel(2) },
+                    "3 级主题" to { showExpandMenu = false; collapseLevel(3) }
+                )
+                levels.forEachIndexed { idx, (label, action) ->
+                    Text(
+                        label, color = palette.text, fontSize = 18.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { action() }
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                    )
+                    if (idx < levels.size - 1) {
+                        Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 20.dp))
+                    }
+                }
+            }
         }
     }
 
@@ -923,11 +1069,12 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                     toast("内容不能为空")
                 } else {
                     scope.launch {
-                        val parent = focusId
+                        val parent = addParentId ?: focusId
                         val order = (nodes.filter { it.parentId == parent }
                             .maxOfOrNull { it.order } ?: -1) + 1
                         repo.addNode(docId, parent, order, text)
                         repo.refreshDocStats(docId)
+                        addParentId = null
                     }
                 }
             },
@@ -1062,6 +1209,19 @@ private fun MindMapOutlineRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .drawBehind {
+                // 缩进引导线（对照 G12/G13）：与编辑器大纲行同款。
+                val lineW = 1.dp.toPx()
+                val bulletY = rowPadding.toPx() + 12.dp.toPx()
+                if (depth > 0) {
+                    val parentX = (16 + (depth - 1) * 28 + 8).dp.toPx()
+                    drawLine(palette.divider, Offset(parentX, 0f), Offset(parentX, bulletY), strokeWidth = lineW)
+                }
+                if (hasChildren && !node.collapsed) {
+                    val selfX = (16 + depth * 28 + 8).dp.toPx()
+                    drawLine(palette.divider, Offset(selfX, bulletY), Offset(selfX, size.height), strokeWidth = lineW)
+                }
+            }
             .padding(
                 start = (16 + depth * 28).dp, end = 16.dp,
                 top = rowPadding, bottom = rowPadding
@@ -1069,13 +1229,12 @@ private fun MindMapOutlineRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(palette.text)
-                    .clickable { onBulletClick() }
-            )
-            Spacer(Modifier.width(10.dp))
+                modifier = Modifier.size(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                NodeBullet(filled = hasChildren, collapsed = node.collapsed, color = palette.text)
+            }
+            Spacer(Modifier.width(4.dp))
             Text(
                 text = if (node.text.isBlank()) "无标题" else node.text,
                 fontSize = fontSize,
@@ -1089,7 +1248,7 @@ private fun MindMapOutlineRow(
                 IconButton(onClick = onBulletClick, modifier = Modifier.size(28.dp)) {
                     Icon(
                         imageVector = if (node.collapsed) {
-                            Icons.Outlined.KeyboardArrowRight
+                            Icons.Outlined.KeyboardArrowLeft
                         } else {
                             Icons.Outlined.KeyboardArrowDown
                         },
@@ -1257,5 +1416,40 @@ private fun MindMapSettingRow(title: String, value: String, onClick: () -> Unit)
             tint = palette.hint,
             modifier = Modifier.size(20.dp)
         )
+    }
+}
+
+/** 画布选中态工具条的三个新增字形（对照 G11）：
+ * 0=加子级 ⊕—•，1=加同级 ⌐⊕，2=插入上级 •—⊕。 */
+@Composable
+private fun MindMapAddGlyph(kind: Int, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(24.dp)) {
+        val stroke = 1.8.dp.toPx()
+        when (kind) {
+            0 -> {
+                // ⊕—•
+                drawCircle(tint, radius = 5.5.dp.toPx(), center = Offset(7.dp.toPx(), 12.dp.toPx()), style = Stroke(width = stroke))
+                drawLine(tint, Offset(4.dp.toPx(), 12.dp.toPx()), Offset(10.dp.toPx(), 12.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(7.dp.toPx(), 9.dp.toPx()), Offset(7.dp.toPx(), 15.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(12.5.dp.toPx(), 12.dp.toPx()), Offset(16.dp.toPx(), 12.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawCircle(tint, radius = 2.5.dp.toPx(), center = Offset(19.dp.toPx(), 12.dp.toPx()))
+            }
+            1 -> {
+                // ⌐⊕
+                drawLine(tint, Offset(5.dp.toPx(), 7.dp.toPx()), Offset(5.dp.toPx(), 16.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(5.dp.toPx(), 7.dp.toPx()), Offset(13.dp.toPx(), 7.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawCircle(tint, radius = 5.dp.toPx(), center = Offset(17.dp.toPx(), 17.dp.toPx()), style = Stroke(width = stroke))
+                drawLine(tint, Offset(14.5.dp.toPx(), 17.dp.toPx()), Offset(19.5.dp.toPx(), 17.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(17.dp.toPx(), 14.5.dp.toPx()), Offset(17.dp.toPx(), 19.5.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+            }
+            else -> {
+                // •—⊕
+                drawCircle(tint, radius = 2.5.dp.toPx(), center = Offset(5.dp.toPx(), 12.dp.toPx()))
+                drawLine(tint, Offset(7.5.dp.toPx(), 12.dp.toPx()), Offset(11.dp.toPx(), 12.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawCircle(tint, radius = 5.5.dp.toPx(), center = Offset(16.5.dp.toPx(), 12.dp.toPx()), style = Stroke(width = stroke))
+                drawLine(tint, Offset(13.5.dp.toPx(), 12.dp.toPx()), Offset(19.5.dp.toPx(), 12.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(16.5.dp.toPx(), 9.dp.toPx()), Offset(16.5.dp.toPx(), 15.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+            }
+        }
     }
 }

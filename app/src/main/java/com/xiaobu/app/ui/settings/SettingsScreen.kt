@@ -1,10 +1,15 @@
 package com.xiaobu.app.ui.settings
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -35,9 +42,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -64,6 +73,7 @@ fun SettingsScreen(nav: NavActions) {
 @Composable
 private fun SettingsListContent(nav: NavActions, onOpenToolbar: () -> Unit, onOpenLock: () -> Unit) {
     val palette = LocalPalette.current
+    val context = LocalContext.current
     val prefs = App.repo.prefs
     val todayStatus by prefs.todayStatus.collectAsState()
     val vibrate by prefs.vibrate.collectAsState()
@@ -72,10 +82,20 @@ private fun SettingsListContent(nav: NavActions, onOpenToolbar: () -> Unit, onOp
     val rememberPosition by prefs.rememberPosition.collectAsState()
     val appearance by prefs.appearance.collectAsState()
     val enterTopic by prefs.enterTopicMode.collectAsState()
+    val imageSize by prefs.imageSize.collectAsState()
+    val installDate by prefs.installDate.collectAsState()
+    // 本地 ID：由安装日期派生（与“我的”页一致，不照搬官方账号 ID）
+    val localId = remember(installDate) {
+        if (installDate.isBlank()) "——"
+        else kotlin.math.abs(installDate.hashCode()).toString().padStart(8, '0').take(8)
+    }
     var appearanceDialog by remember { mutableStateOf(false) }
     var enterTopicDialog by remember { mutableStateOf(false) }
     var personalInfoDialog by remember { mutableStateOf(false) }
     var sdkDialog by remember { mutableStateOf(false) }
+    var deleteAccountDialog by remember { mutableStateOf(false) }
+    var exitDialog by remember { mutableStateOf(false) }
+    fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
     Column(
         modifier = Modifier
@@ -84,38 +104,182 @@ private fun SettingsListContent(nav: NavActions, onOpenToolbar: () -> Unit, onOp
     ) {
         SettingsTopBar(title = "通用设置", onBack = { nav.back() })
         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-            SettingsNavRow(title = "自定义编辑工具栏", onClick = onOpenToolbar)
+            Spacer(modifier = Modifier.height(12.dp))
+            // 个人信息卡（对照 G26/114112：头像昵称 ID + 手机号/微信）
+            SettingsSectionLabel("个人信息")
+            SettingsCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(XiaobuColors.Primary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = "布", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(text = "小布用户", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = palette.text)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(text = "ID: $localId", fontSize = 14.sp, color = palette.hint)
+                    }
+                }
+                SettingsCardDivider()
+                SettingsNavRow(
+                    title = "手机号", value = "未设置",
+                    onClick = { toast("本地版无需绑定手机号") }
+                )
+                SettingsNavRow(
+                    title = "微信", value = "未设置", divider = false,
+                    onClick = { toast("本地版无需绑定微信") }
+                )
+            }
+            // 账号安全卡（对照 G26）
+            SettingsSectionLabel("账号安全")
+            SettingsCard {
+                SettingsNavRow(title = "应用锁", onClick = onOpenLock)
+                SettingsNavRow(
+                    title = "修改登录密码",
+                    onClick = { toast("本地版无需登录账号") }
+                )
+                SettingsNavRow(
+                    title = "修改文档密码",
+                    onClick = { toast("本地版暂无独立文档密码") }
+                )
+                SettingsNavRow(
+                    title = "登录设备管理", divider = false,
+                    onClick = { toast("本地版仅本机使用") }
+                )
+            }
+            // 功能设置卡（对照 G26：高清原图 / 今日速记 / 自定义编辑工具栏）
+            SettingsSectionLabel("功能设置")
+            SettingsCard {
+                // 高清原图：本地映射为图片显示 大图/小图（与编辑器显示设置共用 imageSize 偏好）
+                SettingsSwitchRow("高清原图", imageSize == 1) { prefs.setImageSize(if (it) 1 else 0) }
+                SettingsNavRow(
+                    title = "今日速记", value = "未开启",
+                    onClick = { toast("今日速记即将上线") }
+                )
+                SettingsNavRow(title = "自定义编辑工具栏", divider = false, onClick = onOpenToolbar)
+            }
+            // 通用设置卡
             SettingsSectionLabel("通用设置")
-            SettingsSwitchRow("今日状态", todayStatus) { prefs.setTodayStatus(it) }
-            SettingsSwitchRow("点击震动", vibrate) { prefs.setVibrate(it) }
-            SettingsSwitchRow("待办提醒音效和动画", todoSound) { prefs.setTodoSound(it) }
-            SettingsSwitchRow("消息推送", pushEnabled) { prefs.setPush(it) }
-            SettingsSwitchRow("记住上次浏览位置", rememberPosition) { prefs.setRememberPosition(it) }
-            SettingsNavRow(
-                title = "外观选择",
-                value = when (appearance) {
-                    1 -> "浅色模式"
-                    2 -> "深色模式"
-                    else -> "跟随系统"
-                },
-                onClick = { appearanceDialog = true }
-            )
-            SettingsNavRow(
-                title = "进入主题方式",
-                value = if (enterTopic == 1) "点击文字进入主题" else "点击小圆点进入主题",
-                onClick = { enterTopicDialog = true }
-            )
-            SettingsNavRow(title = "应用锁", onClick = onOpenLock)
-            SettingsNavRow(title = "备份与恢复", onClick = { nav.openBackup() })
+            SettingsCard {
+                SettingsSwitchRow("今日状态", todayStatus) { prefs.setTodayStatus(it) }
+                SettingsSwitchRow("点击震动", vibrate) { prefs.setVibrate(it) }
+                SettingsSwitchRow("待办提醒音效和动画", todoSound) { prefs.setTodoSound(it) }
+                SettingsSwitchRow("消息推送", pushEnabled) { prefs.setPush(it) }
+                SettingsSwitchRow("记住上次浏览位置", rememberPosition) { prefs.setRememberPosition(it) }
+                SettingsNavRow(
+                    title = "外观选择",
+                    value = when (appearance) {
+                        1 -> "浅色模式"
+                        2 -> "深色模式"
+                        else -> "跟随系统"
+                    },
+                    onClick = { appearanceDialog = true }
+                )
+                SettingsNavRow(
+                    title = "进入主题方式",
+                    value = if (enterTopic == 1) "点击文字进入主题" else "点击小圆点进入主题",
+                    divider = false,
+                    onClick = { enterTopicDialog = true }
+                )
+            }
             SettingsSectionLabel("权限设置")
-            SettingsNavRow(title = "服务条款", onClick = { nav.openTerms() })
-            SettingsNavRow(title = "隐私政策", onClick = { nav.openPrivacy() })
-            SettingsNavRow(title = "个人信息收集清单", onClick = { personalInfoDialog = true })
-            SettingsNavRow(title = "第三方 SDK 信息共享清单", onClick = { sdkDialog = true })
-            SettingsNavRow(title = "关于", onClick = { nav.openAbout() })
-            SettingsInfoRow(title = "版本号", value = "1.0.0")
+            SettingsCard {
+                SettingsNavRow(title = "服务条款", onClick = { nav.openTerms() })
+                SettingsNavRow(title = "隐私政策", onClick = { nav.openPrivacy() })
+                SettingsNavRow(title = "个人信息收集清单", onClick = { personalInfoDialog = true })
+                SettingsNavRow(title = "第三方 SDK 信息共享清单", onClick = { sdkDialog = true })
+                SettingsNavRow(
+                    title = "申请使用权限",
+                    onClick = { toast("本地版仅需存储权限，无需额外申请") }
+                )
+                SettingsNavRow(
+                    title = "系统权限管理", divider = false,
+                    onClick = {
+                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", context.packageName, null)
+                        }
+                        context.startActivity(intent)
+                    }
+                )
+            }
+            // 其它卡（对照 G26）
+            SettingsSectionLabel("其它")
+            SettingsCard {
+                SettingsNavRow(title = "备份与恢复", onClick = { nav.openBackup() })
+                SettingsNavRow(title = "永久删除账号", onClick = { deleteAccountDialog = true })
+                SettingsNavRow(
+                    title = "检查版本", value = "1.0.0", divider = false,
+                    onClick = { toast("已是最新版本") }
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            // 退出登录（对照 G26：红字居中白卡）
+            SettingsCard {
+                Text(
+                    text = "退出登录",
+                    fontSize = 16.sp,
+                    color = XiaobuColors.Danger,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { exitDialog = true }
+                        .padding(vertical = 15.dp)
+                )
+            }
+            Text(
+                text = "小布 1.0.0",
+                fontSize = 13.sp,
+                color = palette.hint,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 24.dp)
+            )
             Spacer(modifier = Modifier.height(32.dp))
         }
+    }
+
+    if (deleteAccountDialog) {
+        AlertDialog(
+            onDismissRequest = { deleteAccountDialog = false },
+            title = { Text("永久删除账号") },
+            text = {
+                Text(
+                    text = "小布是本地应用，没有云端账号。
+
+如需清除本机全部文档与设置，请在手机系统设置 → 应用管理 → 小布 → 存储中清除应用数据，此操作不可恢复。",
+                    fontSize = 14.sp, color = palette.text
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { deleteAccountDialog = false }) { Text("知道了", color = XiaobuColors.Primary) }
+            }
+        )
+    }
+    if (exitDialog) {
+        AlertDialog(
+            onDismissRequest = { exitDialog = false },
+            title = { Text("退出登录") },
+            text = {
+                Text(
+                    text = "小布是本地应用，无需登录账号，当前没有可退出的登录状态。",
+                    fontSize = 14.sp, color = palette.text
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { exitDialog = false }) { Text("知道了", color = XiaobuColors.Primary) }
+            }
+        )
     }
 
     if (appearanceDialog) {
@@ -314,6 +478,33 @@ fun SettingsTopBar(title: String, onBack: () -> Unit) {
     }
 }
 
+/** 白色圆角卡容器（对照 G26：各分组包进白卡，行间细分隔线）。 */
+@Composable
+fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    val palette = LocalPalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.surface),
+        content = content
+    )
+}
+
+/** 卡内行间分隔线（左起 16dp，与行文字对齐）。 */
+@Composable
+fun SettingsCardDivider() {
+    val palette = LocalPalette.current
+    Spacer(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .padding(start = 16.dp)
+            .background(palette.divider)
+    )
+}
+
 @Composable
 fun SettingsSectionLabel(text: String) {
     val palette = LocalPalette.current
@@ -329,7 +520,7 @@ fun SettingsSectionLabel(text: String) {
 }
 
 @Composable
-fun SettingsNavRow(title: String, value: String? = null, onClick: () -> Unit) {
+fun SettingsNavRow(title: String, value: String? = null, divider: Boolean = true, onClick: () -> Unit) {
     val palette = LocalPalette.current
     Row(
         modifier = Modifier
@@ -345,17 +536,11 @@ fun SettingsNavRow(title: String, value: String? = null, onClick: () -> Unit) {
         }
         Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = palette.hint)
     }
-    Spacer(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .padding(start = 16.dp)
-            .background(palette.divider)
-    )
+    if (divider) SettingsCardDivider()
 }
 
 @Composable
-fun SettingsSwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+fun SettingsSwitchRow(title: String, checked: Boolean, divider: Boolean = true, onCheckedChange: (Boolean) -> Unit) {
     val palette = LocalPalette.current
     Row(
         modifier = Modifier
@@ -375,17 +560,11 @@ fun SettingsSwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean
             )
         )
     }
-    Spacer(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .padding(start = 16.dp)
-            .background(palette.divider)
-    )
+    if (divider) SettingsCardDivider()
 }
 
 @Composable
-fun SettingsInfoRow(title: String, value: String) {
+fun SettingsInfoRow(title: String, value: String, divider: Boolean = true) {
     val palette = LocalPalette.current
     Row(
         modifier = Modifier
@@ -396,13 +575,7 @@ fun SettingsInfoRow(title: String, value: String) {
         Text(text = title, fontSize = 16.sp, color = palette.text, modifier = Modifier.weight(1f))
         Text(text = value, fontSize = 14.sp, color = palette.hint)
     }
-    Spacer(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .padding(start = 16.dp)
-            .background(palette.divider)
-    )
+    if (divider) SettingsCardDivider()
 }
 
 @Composable

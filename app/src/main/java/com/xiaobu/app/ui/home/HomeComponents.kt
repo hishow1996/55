@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,14 +17,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -38,11 +43,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.xiaobu.app.data.Doc
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
@@ -62,7 +70,8 @@ val CoverColors: List<Int> = listOf(
     0xFF000000.toInt()
 )
 
-/** 文档封面色块：coverColor=0 时显示默认文档图标，否则显示纯色块。 */
+/** 文档封面色块：coverColor=0 时显示默认文档图标，否则显示纯色块。
+ * 对照 G0：文件夹约 32×30dp 横向、文档为迷你描边列表图标（圆点+横线）。 */
 @Composable
 fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
@@ -73,20 +82,32 @@ fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
                 .clip(RoundedCornerShape(4.dp))
                 .background(Color(doc.coverColor))
         )
+    } else if (doc.isFolder) {
+        Box(
+            modifier = modifier.size(32.dp, 30.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Folder,
+                contentDescription = null,
+                tint = Color(0xFF8E8E93),
+                modifier = Modifier.size(26.dp)
+            )
+        }
     } else {
         Box(
             modifier = modifier
-                .size(40.dp, 48.dp)
+                .size(28.dp, 36.dp)
                 .clip(RoundedCornerShape(4.dp))
                 .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
                 .border(1.dp, palette.divider, RoundedCornerShape(4.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (doc.isFolder) Icons.Filled.Folder else Icons.Filled.Description,
+                imageVector = Icons.Outlined.FormatListBulleted,
                 contentDescription = null,
-                tint = if (doc.isFolder) Color(0xFFFFCC00) else palette.hint,
-                modifier = Modifier.size(22.dp)
+                tint = palette.hint,
+                modifier = Modifier.size(18.dp)
             )
         }
     }
@@ -112,7 +133,7 @@ fun DocRow(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickableForDoc(onClick, onLongClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         DocCover(doc)
@@ -121,7 +142,7 @@ fun DocRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (doc.title.isBlank()) "无标题" else doc.title,
-                    fontSize = 16.sp,
+                    fontSize = 20.sp,
                     color = palette.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -140,7 +161,7 @@ fun DocRow(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = if (showEditPrefix) "编辑于 ${formatEditTime(doc.updatedAt)}" else formatEditTime(doc.updatedAt),
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 color = palette.hint,
                 maxLines = 1
             )
@@ -246,7 +267,8 @@ fun ConfirmDialog(
     )
 }
 
-/** 通用输入弹窗（单行输入框 + 确定/取消）。 */
+/** 通用输入弹窗（对照 G19/090332 新建模板）：
+ * 居中标题 + 下划线输入框 + 下方取消（黑）| 确认（紫）左右各半、中间竖分隔线。 */
 @Composable
 fun InputDialog(
     title: String,
@@ -258,30 +280,64 @@ fun InputDialog(
 ) {
     val palette = LocalPalette.current
     var text by remember { mutableStateOf(initialText) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.text) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                placeholder = { Text(placeholder, color = palette.hint) },
-                singleLine = true,
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(palette.surface)
+                .padding(top = 20.dp)
+        ) {
+            Text(
+                title, color = palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(text.trim()) }) {
-                Text(text = confirmText, color = XiaobuColors.Primary, fontSize = 15.sp)
+            Spacer(Modifier.height(16.dp))
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                textStyle = TextStyle(color = palette.text, fontSize = 16.sp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                decorationBox = { inner ->
+                    Column {
+                        Box {
+                            if (text.isEmpty()) Text(placeholder, color = palette.hint, fontSize = 16.sp)
+                            inner()
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(palette.divider))
+                    }
+                }
+            )
+            Spacer(Modifier.height(20.dp))
+            Divider(color = palette.divider)
+            Row(Modifier.fillMaxWidth().height(52.dp)) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { onDismiss() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("取消", color = palette.text, fontSize = 16.sp)
+                }
+                Box(Modifier.width(1.dp).fillMaxHeight().background(palette.divider))
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { onConfirm(text.trim()) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(confirmText, color = XiaobuColors.Primary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = "取消", color = palette.hint, fontSize = 15.sp)
-            }
-        },
-        containerColor = palette.surface
-    )
+        }
+    }
 }
 
 /** 密码输入弹窗（文档加密验证 / 设置密码共用，isNew=true 时显示两次输入确认）。 */

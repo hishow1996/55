@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,8 +35,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.xiaobu.app.data.Node
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
@@ -323,6 +327,10 @@ fun ConfirmDialog(
     )
 }
 
+/**
+ * 输入弹窗（对照 G19/090332 新建模板）：
+ * 居中标题 + 下划线输入框 + 下方取消（黑）| 确认（紫）左右各半、中间竖分隔线。
+ */
 @Composable
 fun TextInputDialog(
     title: String,
@@ -334,10 +342,20 @@ fun TextInputDialog(
 ) {
     val palette = LocalPalette.current
     var value by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title, color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
-        text = {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(palette.surface)
+                .padding(top = 20.dp)
+        ) {
+            Text(
+                title, color = palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(16.dp))
             BasicTextField(
                 value = value,
                 onValueChange = { value = it },
@@ -345,41 +363,83 @@ fun TextInputDialog(
                 textStyle = TextStyle(color = palette.text, fontSize = 16.sp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(palette.capsuleBg, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 20.dp),
                 decorationBox = { inner ->
-                    if (value.isEmpty()) Text(placeholder, color = palette.hint, fontSize = 16.sp)
-                    inner()
+                    Column {
+                        Box {
+                            if (value.isEmpty()) Text(placeholder, color = palette.hint, fontSize = 16.sp)
+                            inner()
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(palette.divider))
+                    }
                 }
             )
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(value.trim()) }) {
-                Text("确定", color = XiaobuColors.Primary, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(20.dp))
+            Divider(color = palette.divider)
+            Row(Modifier.fillMaxWidth().height(52.dp)) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { onDismiss() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("取消", color = palette.text, fontSize = 16.sp)
+                }
+                Box(Modifier.width(1.dp).fillMaxHeight().background(palette.divider))
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { onConfirm(value.trim()) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("确定", color = XiaobuColors.Primary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消", color = palette.hint) }
-        },
-        containerColor = palette.surface
-    )
+        }
+    }
 }
 
-/** 大纲圆点（幕布样式）：统一为 8dp 小实心圆点；filled 参数保留兼容，忽略。 */
+/** 大纲圆点（幕布样式）：展开/无子节点为 8dp 小实心圆点；
+ * 折叠且有子节点时，外有一圈 28dp 浅灰圆盘（对照 G9/G12）。 */
 @Composable
 fun NodeBullet(
     filled: Boolean,
     color: Color = XiaobuColors.TitleBlack,
     modifier: Modifier = Modifier,
+    collapsed: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
+    val palette = LocalPalette.current
     val m = if (onClick != null) modifier.clickable { onClick() } else modifier
-    Box(
-        modifier = m
-            .size(8.dp)
-            .clip(CircleShape)
-            .background(color)
-    )
+    if (collapsed && filled) {
+        Box(
+            modifier = m.size(28.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(palette.capsuleBg)
+            )
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(color)
+            )
+        }
+    } else {
+        Box(
+            modifier = m
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+    }
 }
 
 /** 待办复选框（幕布样式）：方形描边框；勾选后填充品牌紫 + 白色对勾。 */

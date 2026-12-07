@@ -1,6 +1,8 @@
 package com.xiaobu.app.ui.editor
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -27,8 +28,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaobu.app.App
@@ -40,6 +43,9 @@ import com.xiaobu.app.ui.theme.XiaobuColors
 import com.xiaobu.app.util.ExportUtil
 import com.xiaobu.app.util.Json
 import com.xiaobu.app.util.formatDate
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 /**
@@ -61,59 +67,85 @@ fun HistoryScreen(nav: NavActions, docId: String) {
         topBar = { SettingsTopBar(title = "历史版本", onBack = { nav.back() }) },
         containerColor = palette.bg
     ) { padding ->
-        if (versions.isEmpty()) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(24.dp)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            // 副标题条（对照 G20/090400）：浅灰底，居中灰字。
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(palette.capsuleBg)
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Text("暂无历史版本", color = palette.hint, fontSize = 16.sp)
-                Spacer(Modifier.height(8.dp))
                 Text(
-                    "离开编辑器时会自动保存一个版本，之后可在这里查看和恢复。",
-                    color = palette.hint, fontSize = 14.sp
+                    text = "可恢复 90 天内的修改记录",
+                    color = palette.hint, fontSize = 14.sp,
+                    textAlign = TextAlign.Center
                 )
             }
-        } else {
-            androidx.compose.foundation.lazy.LazyColumn(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            ) {
-                items(versions.size, key = { versions[it].id }) { idx ->
-                    val v = versions[idx]
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { preview = v }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Filled.History, contentDescription = null,
-                            tint = XiaobuColors.Primary
-                        )
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(
-                                v.title.ifBlank { "无标题" },
-                                color = palette.text, fontSize = 16.sp, fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                formatDate(v.createdAt),
-                                color = palette.hint, fontSize = 13.sp
-                            )
-                        }
-                        TextButton(onClick = {
-                            restoring = true
-                            scope.launch {
-                                repo.restoreVersion(v)
-                                restoring = false
-                                nav.back()
+            if (versions.isEmpty()) {
+                Column(Modifier.padding(24.dp)) {
+                    Text("暂无历史版本", color = palette.hint, fontSize = 16.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "离开编辑器时会自动保存一个版本，之后可在这里查看和恢复。",
+                        color = palette.hint, fontSize = 14.sp
+                    )
+                }
+            } else {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    Modifier
+                        .fillMaxSize()
+                        .weight(1f)
+                ) {
+                    items(versions.size, key = { versions[it].id }) { idx ->
+                        val v = versions[idx]
+                        // 条目（对照 G20/090400）：紫色日期 + 有编辑操作 + 操作者昵称，底部分隔线。
+                        // 行内“恢复”按钮原图没有，但功能上有用，保留。
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { preview = v }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    formatVersionTime(v.createdAt),
+                                    color = XiaobuColors.Primary, fontSize = 20.sp
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "有编辑操作",
+                                    color = palette.text, fontSize = 20.sp
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "小布用户",
+                                    color = palette.hint, fontSize = 18.sp
+                                )
                             }
-                        }) {
-                            Text("恢复", color = XiaobuColors.Primary, fontWeight = FontWeight.Bold)
+                            TextButton(onClick = {
+                                restoring = true
+                                scope.launch {
+                                    repo.restoreVersion(v)
+                                    restoring = false
+                                    nav.back()
+                                }
+                            }) {
+                                Text("恢复", color = XiaobuColors.Primary, fontWeight = FontWeight.Bold)
+                            }
                         }
+                        Spacer(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .padding(start = 16.dp)
+                                .background(palette.divider)
+                        )
                     }
                 }
             }
@@ -166,3 +198,7 @@ fun HistoryScreen(nav: NavActions, docId: String) {
         )
     }
 }
+
+/** 历史版本时间格式（对照 G20 原图）：MM/dd HH:mm:ss。 */
+private fun formatVersionTime(ts: Long): String =
+    SimpleDateFormat("MM/dd HH:mm:ss", Locale.getDefault()).format(Date(ts))

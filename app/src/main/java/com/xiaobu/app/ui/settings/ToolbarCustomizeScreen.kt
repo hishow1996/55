@@ -1,7 +1,9 @@
 package com.xiaobu.app.ui.settings
 
 import android.content.Context
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -18,13 +21,13 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.RemoveCircle
-import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EmojiEmotions
-import androidx.compose.material.icons.outlined.FormatColorFill
 import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.Highlight
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Link
@@ -42,7 +45,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +72,9 @@ val ToolbarDefaultOrder: List<String> = listOf(
     "font", "desc", "image", "todo", "remind", "table", "cloze",
     "quote", "tag", "link", "icon", "delete", "copy", "undo", "redo"
 )
+
+/** 编辑器工具条默认隐藏项：日期提醒默认不在条上（对照 G9/G27）。 */
+val ToolbarDefaultHidden: List<String> = listOf("remind")
 
 val ToolbarLabels: Map<String, String> = mapOf(
     "font" to "字体样式",
@@ -109,7 +122,15 @@ fun ToolbarCustomizeScreen(nav: NavActions, onBack: (() -> Unit)? = null) {
     val prefs = App.repo.prefs
     val context = LocalContext.current
     var order by remember { mutableStateOf(resolveToolbarOrder(prefs.toolbarOrder.value)) }
-    var hidden by remember { mutableStateOf(resolveToolbarHidden(prefs.toolbarHidden.value)) }
+    var hidden by remember {
+        mutableStateOf(
+            if (prefs.toolbarOrder.value.isBlank() && prefs.toolbarHidden.value.isBlank()) {
+                ToolbarDefaultHidden
+            } else {
+                resolveToolbarHidden(prefs.toolbarHidden.value)
+            }
+        )
+    }
     var resetMsg by remember { mutableStateOf("") }
     // 二级菜单隐藏项（直接读 SharedPreferences，不改 Prefs.kt）
     val subPrefs = remember {
@@ -143,11 +164,8 @@ fun ToolbarCustomizeScreen(nav: NavActions, onBack: (() -> Unit)? = null) {
     ) {
         SettingsTopBar(title = "自定义编辑工具栏", onBack = { onBack?.invoke() ?: nav.back() })
         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-            Text(
-                text = "长按并拖动排序，二级菜单中的按钮可移入一级菜单，二级菜单中 Aa 按钮触发显示/隐藏；如果隐藏 Aa 按钮，则无法触发显示二级菜单。\n（本机版用每行右侧的上移 / 下移按钮调整顺序，效果相同；点红色 ⊖ 隐藏该按钮，点 ⊕ 恢复显示。）",
-                fontSize = 13.sp,
-                color = palette.hint,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+            DashedHintBox(
+                text = "长按并拖动排序，二级菜单中的按钮可移入一级菜单，二级菜单中 Aa 按钮触发显示/隐藏；如果隐藏 Aa 按钮，则无法触发显示二级菜单。\n（本机版用每行右侧的上移 / 下移按钮调整顺序，效果相同；点红色 ⊖ 隐藏该按钮，点 ⊕ 恢复显示。）"
             )
             // ---- 二级菜单（通过点击 Aa 按钮触发显示/隐藏） ----
             SettingsSectionLabel("二级菜单（通过点击 Aa 按钮触发显示/隐藏）")
@@ -166,14 +184,14 @@ fun ToolbarCustomizeScreen(nav: NavActions, onBack: (() -> Unit)? = null) {
                             if (isHidden) Icons.Filled.Add else Icons.Filled.RemoveCircle,
                             contentDescription = if (isHidden) "恢复显示" else "隐藏",
                             tint = if (isHidden) XiaobuColors.Primary else XiaobuColors.Danger,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                     SubItemIcon(key)
                     Spacer(modifier = Modifier.size(12.dp))
                     Text(
                         text = label,
-                        fontSize = 16.sp,
+                        fontSize = 18.sp,
                         color = if (isHidden) palette.hint else palette.text,
                         modifier = Modifier.weight(1f)
                     )
@@ -215,8 +233,17 @@ fun ToolbarCustomizeScreen(nav: NavActions, onBack: (() -> Unit)? = null) {
                     }
                 )
             }
-            if (hiddenItems.isNotEmpty()) {
-                SettingsSectionLabel("不显示")
+            SettingsSectionLabel("不显示")
+            if (hiddenItems.isEmpty()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.surface)
+                        .height(56.dp)
+                )
+            } else {
                 hiddenItems.forEach { key ->
                     Row(
                         modifier = Modifier
@@ -252,7 +279,7 @@ fun ToolbarCustomizeScreen(nav: NavActions, onBack: (() -> Unit)? = null) {
             Spacer(modifier = Modifier.height(24.dp))
             Button(
                 onClick = {
-                    persist(ToolbarDefaultOrder, emptyList())
+                    persist(ToolbarDefaultOrder, ToolbarDefaultHidden)
                     persistSub(emptyList())
                     resetMsg = "已恢复默认设置"
                 },
@@ -260,9 +287,10 @@ fun ToolbarCustomizeScreen(nav: NavActions, onBack: (() -> Unit)? = null) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .height(48.dp)
+                    .height(56.dp),
+                shape = RoundedCornerShape(28.dp)
             ) {
-                Text("恢复默认设置", fontSize = 16.sp, color = Color.White)
+                Text("恢复默认设置", fontSize = 18.sp, color = Color.White)
             }
             if (resetMsg.isNotEmpty()) {
                 Text(
@@ -302,14 +330,14 @@ private fun ToolbarRow(
                 Icons.Filled.RemoveCircle,
                 contentDescription = "隐藏",
                 tint = XiaobuColors.Danger,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(26.dp)
             )
         }
         ToolbarItemIcon(iconKey)
         Spacer(modifier = Modifier.size(12.dp))
         Text(
             text = label,
-            fontSize = 16.sp,
+            fontSize = 18.sp,
             color = palette.text,
             modifier = Modifier.weight(1f)
         )
@@ -352,10 +380,10 @@ private fun ToolbarItemIcon(key: String) {
         "font" -> Text(
             text = "Aa", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.text
         )
-        "desc" -> Icon(Icons.Outlined.FormatListBulleted, null, tint = palette.text, modifier = size)
+        "desc" -> DescGlyphIcon(tint = palette.text)
         "image" -> Icon(Icons.Outlined.Image, null, tint = palette.text, modifier = size)
         "todo" -> Icon(Icons.Outlined.CheckBox, null, tint = palette.text, modifier = size)
-        "remind" -> Icon(Icons.Outlined.CalendarToday, null, tint = palette.text, modifier = size)
+        "remind" -> Icon(Icons.Outlined.AccessTime, null, tint = palette.text, modifier = size)
         "table" -> Icon(Icons.Outlined.GridOn, null, tint = palette.text, modifier = size)
         "cloze" -> Text(
             text = "[…]", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = palette.text
@@ -395,17 +423,67 @@ private fun SubItemIcon(key: String) {
             text = "S", fontSize = 17.sp,
             textDecoration = TextDecoration.LineThrough, color = palette.text
         )
-        "highlight" -> Icon(
-            Icons.Outlined.FormatColorFill, null, tint = palette.text,
-            modifier = Modifier.size(22.dp)
-        )
-        "textcolor" -> Text(
-            text = "A", fontSize = 17.sp, fontWeight = FontWeight.Bold,
-            textDecoration = TextDecoration.Underline, color = XiaobuColors.Primary
-        )
+        "highlight" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Outlined.Highlight, null, tint = palette.text, modifier = Modifier.size(22.dp))
+            Box(Modifier.size(20.dp, 2.dp).background(Color(0xFFFFEB3B)))
+        }
+        "textcolor" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text = "A", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.text)
+            Box(Modifier.size(16.dp, 2.dp).background(Color(0xFFEF042A)))
+        }
         "heading" -> Text(
-            text = "H1", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.text
+            text = "H₁", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.text
         )
         else -> Text(text = "Aa", fontSize = 16.sp, color = palette.text)
+    }
+}
+
+/** 顶部虚线圆角提示框（对照 G27/G28）。 */
+@Composable
+private fun DashedHintBox(text: String) {
+    val palette = LocalPalette.current
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .drawBehind {
+                val stroke = 1.dp.toPx()
+                drawRoundRect(
+                    color = palette.hint,
+                    topLeft = Offset.Zero,
+                    size = size,
+                    cornerRadius = CornerRadius(12.dp.toPx()),
+                    style = Stroke(
+                        width = stroke,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                    )
+                )
+            }
+            .padding(12.dp)
+    ) {
+        Text(text = text, fontSize = 13.sp, color = palette.hint)
+    }
+}
+
+/** 描述图标：三横线，中间一行缩进（对照 G27；与编辑器同款）。 */
+@Composable
+private fun DescGlyphIcon(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(22.dp)) {
+        val stroke = 2.dp.toPx()
+        drawLine(
+            tint, Offset(size.width * 0.08f, size.height * 0.25f),
+            Offset(size.width * 0.92f, size.height * 0.25f),
+            strokeWidth = stroke, cap = StrokeCap.Round
+        )
+        drawLine(
+            tint, Offset(size.width * 0.35f, size.height * 0.5f),
+            Offset(size.width * 0.92f, size.height * 0.5f),
+            strokeWidth = stroke, cap = StrokeCap.Round
+        )
+        drawLine(
+            tint, Offset(size.width * 0.08f, size.height * 0.75f),
+            Offset(size.width * 0.92f, size.height * 0.75f),
+            strokeWidth = stroke, cap = StrokeCap.Round
+        )
     }
 }

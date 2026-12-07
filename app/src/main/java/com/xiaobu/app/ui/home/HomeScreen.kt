@@ -20,11 +20,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -36,13 +38,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.SentimentSatisfied
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.Article
+import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -53,8 +63,10 @@ import androidx.compose.material.icons.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Home
@@ -72,9 +84,9 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.ViewList
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,12 +105,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
 import com.xiaobu.app.App
 import com.xiaobu.app.MainActivity
 import com.xiaobu.app.R
@@ -274,25 +290,45 @@ fun HomeScreen(nav: NavActions) {
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "全部",
-                        fontSize = if (topTab == 0) 20.sp else 17.sp,
-                        fontWeight = if (topTab == 0) FontWeight.Bold else FontWeight.Normal,
-                        color = if (topTab == 0) palette.text else palette.hint,
-                        modifier = Modifier.clickable { topTab = 0 }
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "全部",
+                            fontSize = if (topTab == 0) 28.sp else 26.sp,
+                            fontWeight = if (topTab == 0) FontWeight.Bold else FontWeight.Normal,
+                            color = if (topTab == 0) palette.text else palette.hint,
+                            modifier = Modifier.clickable { topTab = 0 }
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            Modifier
+                                .width(24.dp)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(if (topTab == 0) palette.text else Color.Transparent)
+                        )
+                    }
                     Spacer(Modifier.width(16.dp))
-                    Text(
-                        text = "捷径",
-                        fontSize = if (topTab == 1) 20.sp else 17.sp,
-                        fontWeight = if (topTab == 1) FontWeight.Bold else FontWeight.Normal,
-                        color = if (topTab == 1) palette.text else palette.hint,
-                        modifier = Modifier.clickable { topTab = 1 }
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "捷径",
+                            fontSize = if (topTab == 1) 28.sp else 26.sp,
+                            fontWeight = if (topTab == 1) FontWeight.Bold else FontWeight.Normal,
+                            color = if (topTab == 1) palette.text else palette.hint,
+                            modifier = Modifier.clickable { topTab = 1 }
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            Modifier
+                                .width(24.dp)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(if (topTab == 1) palette.text else Color.Transparent)
+                        )
+                    }
                     Spacer(Modifier.weight(1f))
                     if (selecting) {
                         TextButton(onClick = { exitSelecting() }) {
-                            Text(text = "完成", color = XiaobuColors.Primary, fontSize = 16.sp)
+                            Text(text = "完成", color = XiaobuColors.Primary, fontSize = 20.sp)
                         }
                     } else {
                         IconButton(onClick = { nav.openSearch() }) {
@@ -303,7 +339,7 @@ fun HomeScreen(nav: NavActions) {
                                 modifier = Modifier.size(24.dp)
                             )
                         }
-                        // 顶栏 ··· 菜单：视图切换 + 排序（对照 G0）
+                        // 顶栏 ··· 菜单：右侧浮动卡片（对照 G0 082946 / G2 083015）。
                         Box {
                             IconButton(onClick = { showTopMenu = true }) {
                                 Icon(
@@ -313,58 +349,17 @@ fun HomeScreen(nav: NavActions) {
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
-                            DropdownMenu(
-                                expanded = showTopMenu,
-                                onDismissRequest = { showTopMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            if (viewMode == 0) "切换为宫格视图" else "切换为列表视图",
-                                            color = palette.text
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            if (viewMode == 0) Icons.Outlined.GridView else Icons.Outlined.ViewList,
-                                            contentDescription = null,
-                                            tint = palette.text
-                                        )
-                                    },
-                                    onClick = {
-                                        viewMode = 1 - viewMode
-                                        showTopMenu = false
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("按编辑时间排序", color = palette.text) },
-                                    trailingIcon = {
-                                        if (sortMode == 0) Icon(
-                                            Icons.Filled.Check, contentDescription = null,
-                                            tint = XiaobuColors.Primary
-                                        )
-                                    },
-                                    onClick = { sortMode = 0; showTopMenu = false }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("按标题排序", color = palette.text) },
-                                    trailingIcon = {
-                                        if (sortMode == 1) Icon(
-                                            Icons.Filled.Check, contentDescription = null,
-                                            tint = XiaobuColors.Primary
-                                        )
-                                    },
-                                    onClick = { sortMode = 1; showTopMenu = false }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("按创建时间排序", color = palette.text) },
-                                    trailingIcon = {
-                                        if (sortMode == 2) Icon(
-                                            Icons.Filled.Check, contentDescription = null,
-                                            tint = XiaobuColors.Primary
-                                        )
-                                    },
-                                    onClick = { sortMode = 2; showTopMenu = false }
+                            if (showTopMenu) {
+                                TopMenuPopup(
+                                    topTab = topTab,
+                                    viewMode = viewMode,
+                                    sortMode = sortMode,
+                                    onDismiss = { showTopMenu = false },
+                                    onSync = { showTopMenu = false; toast("数据已保存在本机，无需同步") },
+                                    onMultiSelect = { showTopMenu = false; selecting = true },
+                                    onSort = { mode -> sortMode = mode; showTopMenu = false },
+                                    onCustomSort = { showTopMenu = false; toast("自定义排序即将上线") },
+                                    onView = { mode -> viewMode = mode; showTopMenu = false }
                                 )
                             }
                         }
@@ -642,12 +637,12 @@ fun HomeScreen(nav: NavActions) {
         }
     }
 
-    // 文档 … 菜单 BottomSheet
+    // 文档 … 菜单 BottomSheet（对照 G3：浅灰底 + 白卡）
     menuDoc?.let { doc ->
         ModalBottomSheet(
             onDismissRequest = { menuDoc = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = palette.surface
+            containerColor = palette.bg
         ) {
             DocMenuSheet(
                 doc = doc,
@@ -896,7 +891,7 @@ private fun ShortcutCard(doc: Doc, modifier: Modifier = Modifier, onClick: () ->
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Outlined.Description,
+                imageVector = Icons.Outlined.FormatListBulleted,
                 contentDescription = null,
                 tint = palette.hint,
                 modifier = Modifier.size(20.dp)
@@ -905,7 +900,7 @@ private fun ShortcutCard(doc: Doc, modifier: Modifier = Modifier, onClick: () ->
         Spacer(Modifier.height(8.dp))
         Text(
             text = if (doc.title.isBlank()) "无标题" else doc.title,
-            fontSize = 14.sp,
+            fontSize = 20.sp,
             color = palette.text,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -1020,7 +1015,7 @@ private fun MultiSelectBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(palette.surface)
+            .background(palette.bg)
             .padding(bottom = 16.dp)
     ) {
         Row(
@@ -1031,12 +1026,21 @@ private fun MultiSelectBar(
         ) {
             Text(
                 text = "已选择 $count 项",
-                fontSize = 15.sp,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
                 color = palette.text,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
-                Icon(imageVector = Icons.Filled.Close, contentDescription = "取消选择", tint = palette.hint)
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(palette.capsuleBg, CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close, contentDescription = "取消选择",
+                    tint = palette.hint, modifier = Modifier.size(18.dp)
+                )
             }
         }
         Row(
@@ -1061,8 +1065,11 @@ private fun MultiSelectAction(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
+            .shadow(2.dp, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.surface)
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = 20.dp, vertical = 10.dp)
     ) {
         Icon(
             imageVector = icon,
@@ -1079,7 +1086,7 @@ private fun MultiSelectAction(
     }
 }
 
-/** 底部悬浮胶囊导航：首页 / 黑色圆形 + / 我的。 */
+/** 底部悬浮胶囊导航：首页 / 黑色横向椭圆 + / 我的（对照 G0/G7）。 */
 @Composable
 private fun BottomCapsuleNav(
     bottomTab: Int,
@@ -1091,16 +1098,17 @@ private fun BottomCapsuleNav(
     val palette = LocalPalette.current
     Row(
         modifier = modifier
-            .padding(bottom = 20.dp)
+            .padding(bottom = 12.dp)
+            .shadow(6.dp, RoundedCornerShape(28.dp))
             .clip(RoundedCornerShape(28.dp))
             .background(palette.capsuleBg)
-            .padding(horizontal = 28.dp, vertical = 6.dp),
+            .padding(horizontal = 36.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(28.dp)
+        horizontalArrangement = Arrangement.spacedBy(64.dp)
     ) {
         IconButton(onClick = onHomeClick, modifier = Modifier.size(40.dp)) {
             Icon(
-                imageVector = Icons.Outlined.Home,
+                imageVector = if (bottomTab == 0) Icons.Filled.Home else Icons.Outlined.Home,
                 contentDescription = "首页",
                 tint = if (bottomTab == 0) palette.text else palette.hint,
                 modifier = Modifier.size(26.dp)
@@ -1108,8 +1116,8 @@ private fun BottomCapsuleNav(
         }
         Box(
             modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
+                .size(width = 84.dp, height = 42.dp)
+                .clip(RoundedCornerShape(21.dp))
                 .background(Color.Black)
                 .clickable { onAddClick() },
             contentAlignment = Alignment.Center
@@ -1123,7 +1131,7 @@ private fun BottomCapsuleNav(
         }
         IconButton(onClick = onMineClick, modifier = Modifier.size(40.dp)) {
             Icon(
-                imageVector = Icons.Outlined.SentimentSatisfied,
+                imageVector = if (bottomTab == 1) Icons.Filled.SentimentSatisfied else Icons.Outlined.SentimentSatisfied,
                 contentDescription = "我的",
                 tint = if (bottomTab == 1) palette.text else palette.hint,
                 modifier = Modifier.size(26.dp)
@@ -1153,13 +1161,21 @@ private fun NewDocSheet(
         ) {
             Text(
                 text = "新建",
-                fontSize = 17.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.text,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = onDismiss) {
-                Icon(imageVector = Icons.Filled.Close, contentDescription = "关闭", tint = palette.hint)
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(palette.capsuleBg, CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close, contentDescription = "关闭",
+                    tint = palette.hint, modifier = Modifier.size(18.dp)
+                )
             }
         }
         Row(
@@ -1168,10 +1184,10 @@ private fun NewDocSheet(
                 .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            NewSheetItem(icon = Icons.Outlined.Description, label = "大纲笔记", tint = Color(0xFF3686FF), onClick = onOutline)
-            NewSheetItem(icon = Icons.Outlined.AccountTree, label = "思维导图", tint = Color(0xFF4EB434), onClick = onMindMap)
-            NewSheetItem(icon = Icons.Outlined.Folder, label = "文件夹", tint = Color(0xFFFFCC00), onClick = onFolder)
-            NewSheetItem(icon = Icons.Outlined.FileUpload, label = "导入", tint = XiaobuColors.Primary, onClick = { onUnsupported("导入") })
+            NewSheetItem(icon = Icons.Filled.Description, label = "大纲笔记", tint = XiaobuColors.Primary, onClick = onOutline)
+            NewSheetItem(icon = Icons.Filled.AccountTree, label = "思维导图", tint = Color(0xFF4EB434), onClick = onMindMap)
+            NewSheetItem(icon = Icons.Filled.Folder, label = "文件夹", tint = Color(0xFF8E8E93), onClick = onFolder)
+            NewSheetItem(icon = Icons.Filled.UploadFile, label = "导入", tint = Color(0xFF8E8E93), onClick = { onUnsupported("导入") })
         }
         Spacer(Modifier.height(12.dp))
         Row(
@@ -1180,42 +1196,58 @@ private fun NewDocSheet(
                 .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            NewSheetItem(icon = Icons.Outlined.ContentPaste, label = "粘贴文字", tint = Color(0xFF00A6A6), onClick = onPaste)
-            NewSheetItem(icon = Icons.Outlined.PhotoCamera, label = "拍照扫描", tint = Color(0xFFFF9500), onClick = { onUnsupported("拍照扫描") })
-            NewSheetItem(icon = Icons.Outlined.PictureAsPdf, label = "文档提取", tint = Color(0xFFF54944), onClick = { onUnsupported("文档提取") })
-            NewSheetItem(icon = Icons.Outlined.Mic, label = "语音转大纲", tint = Color(0xFFAF52DE), onClick = { onUnsupported("语音转大纲") })
+            NewSheetItem(icon = Icons.Outlined.ContentPaste, label = "粘贴文字", tint = palette.text, onClick = onPaste)
+            NewSheetItem(icon = Icons.Outlined.PhotoCamera, label = "拍照扫描", tint = palette.text, onClick = { onUnsupported("拍照扫描") })
+            NewSheetItem(icon = Icons.Outlined.PictureAsPdf, label = "文档提取", tint = palette.text, onClick = { onUnsupported("文档提取") })
+            NewSheetItem(icon = Icons.Outlined.Mic, label = "语音转大纲", tint = palette.text, onClick = { onUnsupported("语音转大纲") })
         }
         Spacer(Modifier.height(16.dp))
+        Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { onTemplates() }
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
             Text(
                 text = "从模板创建",
                 fontSize = 16.sp,
-                color = palette.text,
-                modifier = Modifier.weight(1f)
+                color = palette.text
             )
             Icon(imageVector = Icons.Filled.ChevronRight, contentDescription = null, tint = palette.hint)
         }
     }
 }
 
+/** 新建 / 文档菜单的图标入口；card=true 时为白色圆角卡（对照 G3/G5）。 */
 @Composable
-private fun NewSheetItem(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+private fun NewSheetItem(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+    card: Boolean = false
+) {
     val palette = LocalPalette.current
+    val base = if (card) {
+        Modifier
+            .shadow(2.dp, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.surface)
+    } else {
+        Modifier
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
+        modifier = base
             .clickable { onClick() }
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = if (card) 14.dp else 8.dp, vertical = if (card) 12.dp else 4.dp)
     ) {
         Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(28.dp))
         Spacer(Modifier.height(6.dp))
-        Text(text = label, fontSize = 13.sp, color = palette.text)
+        Text(text = label, fontSize = 14.sp, color = palette.text)
     }
 }
 
@@ -1243,15 +1275,23 @@ private fun DocMenuSheet(
         ) {
             Text(
                 text = if (doc.title.isBlank()) "无标题" else doc.title,
-                fontSize = 17.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = onDismiss) {
-                Icon(imageVector = Icons.Filled.Close, contentDescription = "关闭", tint = palette.hint)
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(palette.capsuleBg, CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close, contentDescription = "关闭",
+                    tint = palette.hint, modifier = Modifier.size(18.dp)
+                )
             }
         }
         Row(
@@ -1260,65 +1300,73 @@ private fun DocMenuSheet(
                 .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            NewSheetItem(icon = Icons.Outlined.Edit, label = "重命名", tint = palette.text, onClick = onRename)
-            NewSheetItem(icon = Icons.Outlined.DriveFileMove, label = "移动", tint = palette.text, onClick = onMove)
-            NewSheetItem(icon = Icons.Outlined.ContentCopy, label = "复制", tint = palette.text, onClick = onDuplicate)
-            NewSheetItem(icon = Icons.Outlined.Share, label = "分享与协作", tint = palette.text, onClick = onShare)
+            NewSheetItem(icon = Icons.Outlined.Edit, label = "重命名", tint = palette.text, onClick = onRename, card = true)
+            NewSheetItem(icon = Icons.Outlined.DriveFileMove, label = "移动", tint = palette.text, onClick = onMove, card = true)
+            NewSheetItem(icon = Icons.Outlined.ContentCopy, label = "复制", tint = palette.text, onClick = onDuplicate, card = true)
+            NewSheetItem(icon = Icons.Outlined.Share, label = "分享与协作", tint = palette.text, onClick = onShare, card = true)
         }
-        Spacer(Modifier.height(8.dp))
-        MenuListRow(
-            icon = Icons.Outlined.FlashOn,
-            label = "快速访问",
-            trailing = {
-                Icon(
-                    imageVector = Icons.Outlined.FlashOn,
-                    contentDescription = null,
-                    tint = if (doc.isShortcut) XiaobuColors.Primary else palette.hint,
-                    modifier = Modifier.size(20.dp)
-                )
-            },
-            onClick = onToggleShortcut
-        )
-        MenuListRow(
-            icon = Icons.Outlined.Lock,
-            label = if (doc.isEncrypted) "已加密" else "加密",
-            trailing = {
-                Icon(
-                    imageVector = Icons.Outlined.Lock,
-                    contentDescription = null,
-                    tint = palette.hint,
-                    modifier = Modifier.size(20.dp)
-                )
-            },
-            onClick = onEncrypt
-        )
-        MenuListRow(
-            icon = Icons.Outlined.DesktopWindows,
-            label = "添加到桌面",
-            trailing = {
-                Icon(
-                    imageVector = Icons.Outlined.DesktopWindows,
-                    contentDescription = null,
-                    tint = palette.hint,
-                    modifier = Modifier.size(20.dp)
-                )
-            },
-            onClick = onAddToDesktop
-        )
-        MenuListRow(
-            icon = Icons.Outlined.Delete,
-            label = "删除",
-            danger = true,
-            trailing = {
-                Icon(
-                    imageVector = Icons.Outlined.Delete,
-                    contentDescription = null,
-                    tint = XiaobuColors.Danger,
-                    modifier = Modifier.size(20.dp)
-                )
-            },
-            onClick = onDelete
-        )
+        Spacer(Modifier.height(12.dp))
+        // 列表在一个白色圆角容器内、行间细分隔线；各行左侧无图标（对照 G3）。
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.surface)
+        ) {
+            MenuListRow(
+                label = "快速访问",
+                trailing = {
+                    Icon(
+                        imageVector = if (doc.isShortcut) Icons.Outlined.FlashOff else Icons.Outlined.FlashOn,
+                        contentDescription = null,
+                        tint = palette.text,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = onToggleShortcut
+            )
+            Divider(color = palette.divider, modifier = Modifier.padding(start = 16.dp))
+            MenuListRow(
+                label = "加密",
+                trailing = {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        tint = palette.hint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = onEncrypt
+            )
+            Divider(color = palette.divider, modifier = Modifier.padding(start = 16.dp))
+            MenuListRow(
+                label = "添加到桌面",
+                trailing = {
+                    Icon(
+                        imageVector = Icons.Outlined.AddToHomeScreen,
+                        contentDescription = null,
+                        tint = palette.hint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = onAddToDesktop
+            )
+            Divider(color = palette.divider, modifier = Modifier.padding(start = 16.dp))
+            MenuListRow(
+                label = "删除",
+                danger = true,
+                trailing = {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = null,
+                        tint = XiaobuColors.Danger,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = onDelete
+            )
+        }
     }
 }
 
@@ -1356,26 +1404,23 @@ private fun ShareDocSheet(
         )
         Spacer(Modifier.height(8.dp))
         MenuListRow(
-            icon = Icons.Outlined.Description,
             label = "导出为 Markdown",
             onClick = { onExport(0) }
         )
         MenuListRow(
-            icon = Icons.Outlined.PictureAsPdf,
             label = "导出为 PDF",
             onClick = { onExport(1) }
         )
         MenuListRow(
-            icon = Icons.Outlined.Image,
             label = "导出为长图",
             onClick = { onExport(2) }
         )
     }
 }
 
+/** 菜单列表行：只有文字 + 右侧图标，左侧无图标（对照 G3）。 */
 @Composable
 private fun MenuListRow(
-    icon: ImageVector,
     label: String,
     danger: Boolean = false,
     trailing: @Composable (() -> Unit)? = null,
@@ -1389,13 +1434,6 @@ private fun MenuListRow(
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (danger) XiaobuColors.Danger else palette.text,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(Modifier.width(14.dp))
         Text(
             text = label,
             fontSize = 16.sp,
@@ -1425,7 +1463,7 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
         if (installDate.isBlank()) "——"
         else kotlin.math.abs(installDate.hashCode()).toString().padStart(8, '0').take(8)
     }
-    // 今日状态词 + 近 28 天打卡圆点
+    // 今日状态词 + 近 49 天打卡圆点（7×7，对照 G7/083056）
     var todayStatusText by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         todayStatusText = repo.getTodayStatus()?.status?.takeIf { it.isNotEmpty() }
@@ -1435,12 +1473,12 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
     val s0 by repo.statusesOfMonth(month0).collectAsState(initial = emptyList())
     val s1 by repo.statusesOfMonth(month1).collectAsState(initial = emptyList())
     val checkedDates = remember(s0, s1) { (s0 + s1).map { it.date }.toSet() }
-    val last28Days = remember {
+    val last49Days = remember {
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
         val cal = Calendar.getInstance()
-        (0 until 28).map {
+        (0 until 49).map {
             cal.time = Date()
-            cal.add(Calendar.DAY_OF_MONTH, -27 + it)
+            cal.add(Calendar.DAY_OF_MONTH, -48 + it)
             fmt.format(cal.time)
         }
     }
@@ -1485,7 +1523,7 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
         // 头像：紫底“布”字圆（本地无账号头像，用字标代替）
         Box(
             modifier = Modifier
-                .size(72.dp)
+                .size(80.dp)
                 .clip(CircleShape)
                 .background(XiaobuColors.Primary),
             contentAlignment = Alignment.Center
@@ -1493,17 +1531,20 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
             Text(text = "布", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
         Spacer(Modifier.height(12.dp))
-        Text(text = "小布用户", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = palette.text)
+        Text(text = "小布用户", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = palette.text)
         Spacer(Modifier.height(4.dp))
-        Text(text = "ID: $localId", fontSize = 13.sp, color = palette.hint)
+        Text(text = "ID: $localId", fontSize = 15.sp, color = palette.hint)
         Spacer(Modifier.height(20.dp))
-        // 统计：使用天数 / 文档篇数 / 编辑字数
+        // 统计：使用天数 / 文档篇数 / 编辑字数，数字之间有竖细分隔线（对照 G6/G7）
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             StatItem(value = daysUsed.toString(), label = "使用天数")
+            Box(Modifier.width(1.dp).height(32.dp).background(palette.divider))
             StatItem(value = docCount.toString(), label = "文档篇数")
+            Box(Modifier.width(1.dp).height(32.dp).background(palette.divider))
             StatItem(value = wordsText, label = "编辑字数")
         }
         Spacer(Modifier.height(20.dp))
@@ -1543,73 +1584,91 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        // 今日状态卡片（对照 G6）：状态词 + 打卡圆点
-        Column(
+        // 今日状态卡片（对照 G7）：左侧状态词 + 右侧 7×7 打卡圆点（淡紫为已打卡）
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
                 .clickable { nav.openDayStatus() }
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = "今日状态", fontSize = 13.sp, color = palette.hint)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = todayStatusText ?: "蓄势待发",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.text
-            )
-            Spacer(Modifier.height(10.dp))
-            last28Days.chunked(7).forEach { week ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(bottom = 6.dp)
-                ) {
-                    week.forEach { day ->
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (day in checkedDates) XiaobuColors.Primary
-                                    else palette.divider
-                                )
-                        )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "今日状态", fontSize = 13.sp, color = palette.hint)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = todayStatusText ?: "蓄势待发",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.text
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(text = "点击打卡今日状态", fontSize = 12.sp, color = palette.hint)
+            }
+            Column {
+                last49Days.chunked(7).forEach { week ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    ) {
+                        week.forEach { day ->
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (day in checkedDates) Color(0xFFA5A3E8)
+                                        else palette.divider
+                                    )
+                            )
+                        }
                     }
                 }
             }
-            Text(text = "点击打卡今日状态", fontSize = 12.sp, color = palette.hint)
         }
         Spacer(Modifier.height(12.dp))
-        // 入口列表（G6/G7 顺序）
-        MineEntryRow(
-            icon = Icons.Outlined.EmojiEvents, label = "幕布精选", redDot = true,
-            onClick = { nav.openTemplates() }
-        )
-        MineEntryRow(
-            icon = Icons.Outlined.Star, label = "我的精选收藏",
-            onClick = onOpenShortcuts
-        )
-        MineEntryRow(
-            icon = Icons.Outlined.MenuBook, label = "玩转幕布",
-            onClick = { showHelp = true }
-        )
-        MineEntryRow(
-            icon = Icons.Outlined.Cloud, label = "云空间", sub = "本地存储 · 仅本机",
-            onClick = { nav.openBackup() }
-        )
-        MineEntryRow(icon = Icons.Outlined.Delete, label = "回收站", onClick = { nav.openTrash() })
-        MineEntryRow(icon = Icons.Outlined.Settings, label = "通用设置", onClick = { nav.openSettings() })
-        MineEntryRow(
-            icon = Icons.Outlined.HelpOutline, label = "帮助与反馈",
-            onClick = { showHelp = true }
-        )
-        MineEntryRow(
-            icon = Icons.Outlined.Article, label = "更新日志",
-            onClick = { showChangelog = true }
-        )
+        // 入口列表（G6/G7 顺序）：分在 3 个白色圆角卡内，行间细分隔线。
+        MineEntryCard {
+            MineEntryRow(
+                icon = Icons.Outlined.EmojiEvents, label = "幕布精选", redDot = true,
+                onClick = { nav.openTemplates() }
+            )
+            Divider(color = palette.divider, modifier = Modifier.padding(start = 52.dp))
+            MineEntryRow(
+                icon = Icons.Outlined.Star, label = "我的精选收藏",
+                onClick = onOpenShortcuts
+            )
+            Divider(color = palette.divider, modifier = Modifier.padding(start = 52.dp))
+            MineEntryRow(
+                icon = Icons.Outlined.MenuBook, label = "玩转幕布",
+                onClick = { showHelp = true }
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        MineEntryCard {
+            MineEntryRow(
+                icon = Icons.Outlined.Cloud, label = "云空间", sub = "本地存储 · 仅本机",
+                onClick = { nav.openBackup() }
+            )
+            Divider(color = palette.divider, modifier = Modifier.padding(start = 52.dp))
+            MineEntryRow(icon = Icons.Outlined.Delete, label = "回收站", onClick = { nav.openTrash() })
+        }
+        Spacer(Modifier.height(12.dp))
+        MineEntryCard {
+            MineEntryRow(icon = Icons.Outlined.Settings, label = "通用设置", onClick = { nav.openSettings() })
+            Divider(color = palette.divider, modifier = Modifier.padding(start = 52.dp))
+            MineEntryRow(
+                icon = Icons.Outlined.HelpOutline, label = "帮助与反馈",
+                onClick = { showHelp = true }
+            )
+            Divider(color = palette.divider, modifier = Modifier.padding(start = 52.dp))
+            MineEntryRow(
+                icon = Icons.Outlined.Article, label = "更新日志",
+                onClick = { showChangelog = true }
+            )
+        }
     }
 
     if (showNotice) {
@@ -1661,9 +1720,24 @@ private fun monthPrefix(offset: Int): String {
 private fun StatItem(value: String, label: String) {
     val palette = LocalPalette.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = value, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.text)
+        Text(text = value, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = palette.text)
         Spacer(Modifier.height(4.dp))
-        Text(text = label, fontSize = 13.sp, color = palette.hint)
+        Text(text = label, fontSize = 14.sp, color = palette.hint)
+    }
+}
+
+/** “我的”页入口白卡容器（对照 G7）。 */
+@Composable
+private fun MineEntryCard(content: @Composable () -> Unit) {
+    val palette = LocalPalette.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
+    ) {
+        content()
     }
 }
 
@@ -1687,7 +1761,7 @@ private fun MineEntryRow(
         Spacer(Modifier.width(14.dp))
         Text(
             text = label,
-            fontSize = 16.sp,
+            fontSize = 18.sp,
             color = palette.text,
             modifier = Modifier.weight(1f)
         )
@@ -1718,5 +1792,121 @@ private fun daysSinceInstall(installDate: String): Long {
         if (days < 1) 1 else days
     } catch (e: Exception) {
         1
+    }
+}
+
+// ---------- 首页顶栏 ··· 菜单浮动卡（对照 G0/G2） ----------
+
+/** 首页顶栏 ··· 菜单：右侧浮动白卡；“全部”页含多选与排序，“捷径”页只有同步与视图。 */
+@Composable
+private fun TopMenuPopup(
+    topTab: Int,
+    viewMode: Int,
+    sortMode: Int,
+    onDismiss: () -> Unit,
+    onSync: () -> Unit,
+    onMultiSelect: () -> Unit,
+    onSort: (Int) -> Unit,
+    onCustomSort: () -> Unit,
+    onView: (Int) -> Unit
+) {
+    val palette = LocalPalette.current
+    val density = LocalDensity.current
+    val topOffset = with(density) {
+        WindowInsets.statusBars.getTop(density) + 64.dp.roundToPx()
+    }
+    val offsetX = with(density) { 12.dp.roundToPx() }
+    Popup(
+        alignment = Alignment.TopEnd,
+        offset = IntOffset(-offsetX, topOffset),
+        onDismissRequest = onDismiss
+    ) {
+        Column(
+            Modifier
+                .width(240.dp)
+                .shadow(8.dp, RoundedCornerShape(16.dp))
+                .background(palette.surface, RoundedCornerShape(16.dp))
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Text("操作", color = palette.hint, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            TopMenuRow(label = "立即同步", icon = Icons.Outlined.Sync, onClick = onSync)
+            if (topTab == 0) {
+                TopMenuRow(label = "多选", icon = Icons.Outlined.CheckCircleOutline, onClick = onMultiSelect)
+            }
+            if (topTab == 0) {
+                Spacer(Modifier.height(12.dp))
+                Text("排序方式", color = palette.hint, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SortPill(label = "按编辑时间", selected = sortMode == 0, modifier = Modifier.weight(1f), onClick = { onSort(0) })
+                    SortPill(label = "按创建时间", selected = sortMode == 2, modifier = Modifier.weight(1f), onClick = { onSort(2) })
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SortPill(label = "按标题", selected = sortMode == 1, modifier = Modifier.weight(1f), onClick = { onSort(1) })
+                    SortPill(label = "自定义排序", selected = false, modifier = Modifier.weight(1f), onClick = onCustomSort)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("视图", color = palette.hint, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SortPill(label = "列表", selected = viewMode == 0, icon = Icons.Outlined.ViewList, modifier = Modifier.weight(1f), onClick = { onView(0) })
+                SortPill(label = "网格", selected = viewMode == 1, icon = Icons.Outlined.GridView, modifier = Modifier.weight(1f), onClick = { onView(1) })
+            }
+        }
+    }
+}
+
+/** 浮动卡内的操作行：文字 + 右侧图标。 */
+@Composable
+private fun TopMenuRow(label: String, icon: ImageVector, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontSize = 15.sp, color = palette.text, modifier = Modifier.weight(1f))
+        Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** 药丸按钮：选中态为紫边框 + 浅紫底 + 紫字，其余为浅灰底黑字。 */
+@Composable
+private fun SortPill(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    onClick: () -> Unit
+) {
+    val palette = LocalPalette.current
+    Row(
+        modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (selected) XiaobuColors.Primary.copy(alpha = 0.08f) else palette.capsuleBg)
+            .border(
+                1.dp,
+                if (selected) XiaobuColors.Primary else Color.Transparent,
+                RoundedCornerShape(20.dp)
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = if (selected) XiaobuColors.Primary else palette.text, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(
+            label, fontSize = 14.sp,
+            color = if (selected) XiaobuColors.Primary else palette.text,
+            maxLines = 1
+        )
     }
 }

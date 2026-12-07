@@ -2,13 +2,20 @@ package com.xiaobu.app.ui.editor
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.Context
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -17,35 +24,64 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.CheckBox
-import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.Highlight
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.InsertEmoticon
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.List
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.ManageSearch
+import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.Redo
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Undo
+import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Divider
 import androidx.compose.material3.DrawerValue
@@ -54,6 +90,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -62,6 +99,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -72,10 +110,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -89,13 +132,20 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
 import coil.compose.AsyncImage
 import com.xiaobu.app.App
+import com.xiaobu.app.MainActivity
+import com.xiaobu.app.R
 import com.xiaobu.app.data.Doc
 import com.xiaobu.app.data.Node
 import com.xiaobu.app.ui.nav.NavActions
+import com.xiaobu.app.ui.settings.ToolbarDefaultHidden
+import com.xiaobu.app.ui.settings.ToolbarDefaultOrder
+import com.xiaobu.app.ui.settings.ToolbarLabels
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
 import com.xiaobu.app.util.ExportUtil
@@ -112,12 +162,15 @@ import kotlinx.coroutines.withContext
 import java.util.Calendar
 
 /**
- * 大纲编辑器（核心屏，按幕布 4.3.3 编辑器样式）。
+ * 大纲编辑器（核心屏，按幕布 4.3.3 编辑器样式，对照 audit2）。
  *
  * - 顶栏只有菜单 / 返回 / 导图切换 / 更多；文档标题是内容区第一行大字。
- * - 节点为小实心圆点（待办为方形复选框）；点圆点折叠/展开子节点；
- *   拖拽手柄默认隐藏，长按圆点拖动时才出现。
- * - 底部为幕布式工具条：Aa / 层级 / 图片 / 待办 / 表格 / 代码 | 撤销 / 重做。
+ *   聚焦时面包屑移到顶栏内（← + 首页/祖先/当前）；文内查找时搜索框取代顶栏。
+ * - 节点为小实心圆点（待办为方形复选框）；点圆点或行尾三角折叠/展开子节点；
+ *   长按圆点后未拖动进入节点多选；拖拽手柄默认隐藏，长按圆点拖动时才出现。
+ *   子节点左侧有竖向引导线；折叠且有子节点的圆点外有一圈浅灰圆盘。
+ * - 底部：键盘打开时为工具条（左侧滚动条 + 右侧固定降级/升级，含挖空无代码）；
+ *   键盘关闭时为白色胶囊（⊕ / 锁 / 展开折叠 / 查找）；多选时为底部操作条。
  * - 回车新建同级节点；空节点按退格删除并回到上一节点。
  * - 撤销/重做为节点快照栈：结构变化（增删/缩进/移动/复制/替换/恢复）前快照。
  * - 文本变化防抖 500ms 写库；离开时保存一个历史版本。
@@ -151,7 +204,14 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var focusedNodeId by remember { mutableStateOf<String?>(null) }
     var readOnly by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
-    var showLevelMenu by remember { mutableStateOf(false) }
+    var showExportMenu by remember { mutableStateOf(false) }
+    var showSearchScopeMenu by remember { mutableStateOf(false) }
+    val searchFocusRequester = remember { FocusRequester() }
+    // 二级菜单（Aa）隐藏项：与自定义工具栏页共用 SharedPreferences 键。
+    val subHidden = remember {
+        context.getSharedPreferences("xiaobu_prefs", Context.MODE_PRIVATE)
+            .getStringSet("toolbar_sub_hidden", emptySet())?.toList() ?: emptyList()
+    }
     var showStylePanel by remember { mutableStateOf(false) }
     var fontExpanded by remember { mutableStateOf(false) }
     var showColorRow by remember { mutableStateOf(false) }
@@ -162,6 +222,11 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var showStats by remember { mutableStateOf(false) }
     var showTemplateDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showExpandMenu by remember { mutableStateOf(false) }
+    var multiSelecting by remember { mutableStateOf(false) }
+    var multiSelected by remember { mutableStateOf(setOf<String>()) }
+    var searchReplaceMode by remember { mutableStateOf(false) }
+    val imeVisible = WindowInsets.isImeVisible
     var fullscreenImage by remember { mutableStateOf<Node?>(null) }
     var tableNode by remember { mutableStateOf<Node?>(null) }
     var inputTarget by remember { mutableStateOf<Pair<String, Node>?>(null) } // kind to node
@@ -177,6 +242,11 @@ fun EditorScreen(nav: NavActions, docId: String) {
     val visible = remember(allNodes, focusRootId) { flattenNodes(allNodes, focusRootId) }
     val selectedNode = allNodes.firstOrNull { it.id == selectedNodeId }
     val breadcrumb = if (focusRootId != null) breadcrumbOf(allNodes, focusRootId!!) else emptyList()
+
+    // 打开文内查找时自动聚焦输入框、弹出键盘（对照 G13/083326）。
+    LaunchedEffect(showSearch) {
+        if (showSearch) searchFocusRequester.requestFocus()
+    }
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
@@ -452,23 +522,44 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
     }
 
-    // ---------- 工具栏菜单 ----------
-    val defaultOrder = listOf(
-        "font", "desc", "image", "todo", "remind", "table", "code", "cloze", "quote",
-        "tag", "link", "icon", "delete", "copy", "undo", "redo"
-    )
+    /** 添加到桌面（与导图页同款实现）：API 26+ 请求固定快捷方式。 */
+    fun addToDesktop() {
+        val d = doc ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            toast("当前系统版本不支持添加到桌面")
+            return
+        }
+        val sm = context.getSystemService(ShortcutManager::class.java)
+        if (sm == null || !sm.isRequestPinShortcutSupported) {
+            toast("当前设备不支持添加到桌面")
+            return
+        }
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            putExtra("docId", d.id)
+        }
+        val info = ShortcutInfo.Builder(context, "doc_${d.id}")
+            .setShortLabel(if (d.title.isBlank()) "无标题" else d.title.take(10))
+            .setIntent(intent)
+            .setIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
+            .build()
+        sm.requestPinShortcut(info, null)
+    }
+
+    // ---------- 工具栏菜单（对照 G9/G27：与自定义工具栏页共用同一份默认顺序；
+    // 默认隐藏日期提醒；无“代码”项，第 6 位是挖空） ----------
+    val defaultOrder = ToolbarDefaultOrder
     val toolbarKeys = remember(toolbarOrderPref, toolbarHiddenPref) {
-        val hidden = toolbarHiddenPref.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val hidden = if (toolbarOrderPref.isBlank() && toolbarHiddenPref.isBlank()) {
+            ToolbarDefaultHidden.toSet()
+        } else {
+            toolbarHiddenPref.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        }
         val ordered = toolbarOrderPref.split(",").map { it.trim() }
             .filter { it.isNotEmpty() && it in defaultOrder }
         (ordered + defaultOrder.filter { it !in ordered }).filter { it !in hidden }
     }
-    val toolbarLabels = mapOf(
-        "font" to "字体样式", "desc" to "描述", "image" to "图片", "todo" to "待办",
-        "remind" to "日期提醒", "table" to "表格", "code" to "代码", "cloze" to "挖空", "quote" to "引用",
-        "tag" to "标签", "link" to "链接", "icon" to "主题图标", "delete" to "删除",
-        "copy" to "复制", "undo" to "撤销", "redo" to "重做"
-    )
+    val toolbarLabels = ToolbarLabels
 
     fun requireSelected(): Node? {
         val n = selectedNode
@@ -478,7 +569,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
 
     fun onToolbarKey(key: String) {
         when (key) {
-            "font" -> fontExpanded = !fontExpanded
+            "font" -> {
+                showStylePanel = !showStylePanel
+                fontExpanded = showStylePanel
+            }
             "desc" -> {
                 val n = requireSelected() ?: return
                 inputTarget = "desc" to n
@@ -504,18 +598,6 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         tableNode = repo.nodesOfNow(docId).firstOrNull { it.id == n.id } ?: n
                     }
                 } else tableNode = n
-            }
-            // 代码块：Node 没有代码字段，沿用“引用”的做法，用 Markdown围栏标记；
-            // 导出 Markdown 时渲染为代码块。
-            "code" -> {
-                val n = requireSelected() ?: return
-                val t = if (n.text.startsWith("```")) {
-                    n.text.removePrefix("```").removePrefix("\n")
-                } else {
-                    "```\n" + n.text
-                }
-                scope.launch { repo.updateNode(n.copy(text = t)) }
-                toast(if (n.text.startsWith("```")) "已取消代码块" else "已设为代码块")
             }
             "cloze" -> {
                 val n = requireSelected() ?: return
@@ -553,17 +635,53 @@ fun EditorScreen(nav: NavActions, docId: String) {
     }
 
     fun onStyleKey(key: String) {
-        val n = requireSelected() ?: return
+        // 多选模式：样式批量应用到全部选中节点；否则只应用到当前选中节点。
+        val targets = if (multiSelecting) {
+            allNodes.filter { it.id in multiSelected }
+        } else {
+            val n = requireSelected() ?: return
+            listOf(n)
+        }
+        if (targets.isEmpty()) {
+            toast("先点选一个节点")
+            return
+        }
         scope.launch {
             when (key) {
-                "bold" -> repo.updateNode(n.copy(bold = !n.bold))
-                "italic" -> repo.updateNode(n.copy(italic = !n.italic))
-                "underline" -> repo.updateNode(n.copy(underline = !n.underline))
-                "strike" -> repo.updateNode(n.copy(strike = !n.strike))
-                "highlight" -> repo.updateNode(n.copy(highlight = !n.highlight))
-                "title" -> repo.updateNode(n.copy(isTitle = !n.isTitle))
+                "bold" -> targets.forEach { repo.updateNode(it.copy(bold = !it.bold)) }
+                "italic" -> targets.forEach { repo.updateNode(it.copy(italic = !it.italic)) }
+                "underline" -> targets.forEach { repo.updateNode(it.copy(underline = !it.underline)) }
+                "strike" -> targets.forEach { repo.updateNode(it.copy(strike = !it.strike)) }
+                "highlight" -> targets.forEach { repo.updateNode(it.copy(highlight = !it.highlight)) }
+                "title" -> targets.forEach { repo.updateNode(it.copy(isTitle = !it.isTitle)) }
                 "color" -> showColorRow = !showColorRow
             }
+        }
+    }
+
+    /** 进入节点多选（对照 G22–G24）：长按节点或 ⋯ 菜单“多选”进入。 */
+    fun enterMultiSelect(nodeId: String?) {
+        multiSelecting = true
+        multiSelected = if (nodeId != null) setOf(nodeId) else emptySet()
+        showStylePanel = false
+        fontExpanded = false
+    }
+
+    fun exitMultiSelect() {
+        multiSelecting = false
+        multiSelected = emptySet()
+    }
+
+    fun toggleMultiSelect(nodeId: String) {
+        multiSelected = if (nodeId in multiSelected) multiSelected - nodeId else multiSelected + nodeId
+    }
+
+    /** 展开/折叠菜单（对照 G31）：全部主题=展开全部；N 级主题=折叠 depth = N-1 的有子节点。 */
+    fun collapseToLevel(level: Int) {
+        scope.launch {
+            val flat = flattenNodes(allNodes, null)
+            flat.filter { it.depth == level - 1 && it.hasChildren }
+                .forEach { repo.updateNode(it.node.copy(collapsed = true)) }
         }
     }
 
@@ -582,122 +700,54 @@ fun EditorScreen(nav: NavActions, docId: String) {
     ) {
         Scaffold(
             topBar = {
-                Column {
-                    TopAppBar(
-                        // 幕布样式：顶栏不显示标题；左侧为菜单 + 返回，右侧为导图切换 + 更多。
-                        title = {},
-                        navigationIcon = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                    Icon(Icons.Filled.Menu, contentDescription = "菜单", tint = palette.text)
-                                }
-                                IconButton(onClick = { exitEditor() }) {
-                                    Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
-                                }
-                            }
-                        },
-                        actions = {
-                            IconButton(onClick = { nav.openMindMap(docId) }) {
-                                Icon(Icons.Outlined.AccountTree, contentDescription = "思维导图", tint = palette.text)
-                            }
-                            IconButton(onClick = { showMenu = true }) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = palette.text)
-                            }
-                            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                                DropdownMenuItem(text = { Text("查找") }, onClick = { showMenu = false; showSearch = true })
-                                DropdownMenuItem(
-                                    text = { Text(if (readOnly) "切换为可编辑" else "切换为只读") },
-                                    onClick = {
-                                        showMenu = false
-                                        readOnly = !readOnly
-                                        toast(if (readOnly) "已切换为只读" else "已切换为可编辑")
-                                    }
-                                )
-                                Divider()
-                                DropdownMenuItem(text = { Text("复制节点") }, onClick = {
-                                    showMenu = false
-                                    requireSelected()?.let { duplicateNode(it) }
-                                })
-                                DropdownMenuItem(text = { Text("删除节点") }, onClick = {
-                                    showMenu = false
-                                    requireSelected()?.let { deleteNode(it) }
-                                })
-                                DropdownMenuItem(text = { Text("升级") }, onClick = {
-                                    showMenu = false
-                                    requireSelected()?.let { outdentNode(it) }
-                                })
-                                DropdownMenuItem(text = { Text("降级") }, onClick = {
-                                    showMenu = false
-                                    requireSelected()?.let { indentNode(it) }
-                                })
-                                Divider()
-                                DropdownMenuItem(text = { Text("导出为 Markdown") }, onClick = { showMenu = false; doExport("md") })
-                                DropdownMenuItem(text = { Text("导出 PDF") }, onClick = { showMenu = false; doExport("pdf") })
-                                DropdownMenuItem(text = { Text("导出 Word") }, onClick = { showMenu = false; doExport("word") })
-                                DropdownMenuItem(text = { Text("导出长图") }, onClick = { showMenu = false; doExport("longimage") })
-                                DropdownMenuItem(text = { Text("导出思维导图图片") }, onClick = { showMenu = false; doExport("mindmap") })
-                                Divider()
-                                DropdownMenuItem(text = { Text("保存为模板") }, onClick = { showMenu = false; showTemplateDialog = true })
-                                DropdownMenuItem(text = { Text("显示设置") }, onClick = { showMenu = false; showSettings = true })
-                                DropdownMenuItem(text = { Text("文档统计") }, onClick = { showMenu = false; showStats = true })
-                                DropdownMenuItem(text = { Text("历史版本") }, onClick = { showMenu = false; nav.openHistory(docId) })
-                                DropdownMenuItem(text = { Text("展开全部") }, onClick = {
-                                    showMenu = false
-                                    scope.launch { allNodes.filter { it.collapsed }.forEach { repo.updateNode(it.copy(collapsed = false)) } }
-                                })
-                                DropdownMenuItem(text = { Text("折叠全部") }, onClick = {
-                                    showMenu = false
-                                    scope.launch { allNodes.filter { !it.collapsed }.forEach { repo.updateNode(it.copy(collapsed = true)) } }
-                                })
-                                Divider()
-                                DropdownMenuItem(
-                                    text = { Text("删除文档", color = XiaobuColors.Danger) },
-                                    onClick = { showMenu = false; showDeleteConfirm = true }
-                                )
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = palette.surface)
-                    )
-                    // 面包屑（聚焦主题时显示）
-                    if (focusRootId != null) {
+                if (showSearch) {
+                    // 文内查找：搜索框取代顶栏（对照 G13/083326）。
+                    Column(Modifier.background(palette.surface)) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .background(palette.capsuleBg)
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                "首页", color = XiaobuColors.Primary, fontSize = 14.sp,
-                                modifier = Modifier.clickable { focusRootId = null }
-                            )
-                            for (crumb in breadcrumb) {
-                                Text(" / ", color = palette.hint, fontSize = 14.sp)
-                                val isLast = crumb.id == focusRootId
-                                Text(
-                                    crumb.text.ifBlank { "无标题" },
-                                    color = if (isLast) palette.text else XiaobuColors.Primary,
-                                    fontSize = 14.sp,
-                                    fontWeight = if (isLast) FontWeight.Bold else FontWeight.Normal,
-                                    modifier = Modifier.clickable { focusRootId = crumb.id }
+                            Row(
+                                Modifier
+                                    .weight(1f)
+                                    .background(palette.capsuleBg, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box {
+                                    Row(
+                                        Modifier.clickable { showSearchScopeMenu = true },
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("查找", fontSize = 15.sp, color = palette.text)
+                                        Icon(
+                                            Icons.Filled.ArrowDropDown, contentDescription = null,
+                                            tint = palette.hint, modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = showSearchScopeMenu,
+                                        onDismissRequest = { showSearchScopeMenu = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("查找") },
+                                            onClick = { searchReplaceMode = false; showSearchScopeMenu = false }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("查找与替换") },
+                                            onClick = { searchReplaceMode = true; showSearchScopeMenu = false }
+                                        )
+                                    }
+                                }
+                                Box(
+                                    Modifier
+                                        .padding(horizontal = 8.dp)
+                                        .width(1.dp)
+                                        .height(18.dp)
+                                        .background(palette.divider)
                                 )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            TextButton(onClick = { focusRootId = null }) {
-                                Text("退出聚焦", color = palette.hint, fontSize = 13.sp)
-                            }
-                        }
-                    }
-                    // 文内查找条
-                    if (showSearch) {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .background(palette.surface)
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 BasicTextField(
                                     value = searchQuery,
                                     onValueChange = { searchQuery = it },
@@ -705,255 +755,435 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     textStyle = TextStyle(color = palette.text, fontSize = 15.sp),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .background(palette.capsuleBg, RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        .focusRequester(searchFocusRequester),
                                     decorationBox = { inner ->
-                                        if (searchQuery.isEmpty()) Text("查找…", color = palette.hint, fontSize = 15.sp)
+                                        if (searchQuery.isEmpty()) Text("输入关键词", color = palette.hint, fontSize = 15.sp)
                                         inner()
                                     }
                                 )
-                                IconButton(onClick = { showSearch = false; searchQuery = "" }) {
-                                    Icon(Icons.Filled.Close, contentDescription = "关闭查找", tint = palette.hint)
-                                }
                             }
-                            if (searchQuery.isNotBlank()) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    val hits = allNodes.count { it.text.contains(searchQuery) || it.desc.contains(searchQuery) }
-                                    Text("共 $hits 处匹配", color = palette.hint, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                    BasicTextField(
-                                        value = replaceText,
-                                        onValueChange = { replaceText = it },
-                                        singleLine = true,
-                                        textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
-                                        modifier = Modifier
-                                            .width(120.dp)
-                                            .background(palette.capsuleBg, RoundedCornerShape(8.dp))
-                                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                                        decorationBox = { inner ->
-                                            if (replaceText.isEmpty()) Text("替换为…", color = palette.hint, fontSize = 14.sp)
-                                            inner()
-                                        }
-                                    )
-                                    TextButton(onClick = {
-                                        scope.launch {
-                                            pushSnapshot()
-                                            var count = 0
-                                            for (n in allNodes) {
-                                                if (n.text.contains(searchQuery) || n.desc.contains(searchQuery)) {
-                                                    repo.updateNode(
-                                                        n.copy(
-                                                            text = n.text.replace(searchQuery, replaceText),
-                                                            desc = n.desc.replace(searchQuery, replaceText)
-                                                        )
-                                                    )
-                                                    count++
-                                                }
-                                            }
-                                            repo.refreshDocStats(docId)
-                                            toast("已替换 $count 个节点")
-                                        }
-                                    }) { Text("替换全部", color = XiaobuColors.Primary) }
-                                }
+                            IconButton(onClick = { showSearch = false; searchQuery = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "关闭查找", tint = palette.text)
                             }
                         }
-                    }
-                }
-            },
-            bottomBar = {
-                Column(Modifier.background(palette.surface)) {
-                    // 样式面板（Aa）
-                    if (showStylePanel) {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                        ) {
+                        if (searchReplaceMode && searchQuery.isNotBlank()) {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                for (key in toolbarKeys) {
-                                    val label = toolbarLabels[key] ?: key
-                                    val active = (key == "font" && fontExpanded) ||
-                                        (key == "todo" && selectedNode?.isTodo == true) ||
-                                        (key == "cloze" && selectedNode?.clozeHidden == true)
-                                    TextButton(onClick = { onToolbarKey(key) }) {
-                                        Text(
-                                            label,
-                                            color = if (active) XiaobuColors.Primary else palette.text,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                            fontSize = 14.sp
-                                        )
+                                val hits = allNodes.count { it.text.contains(searchQuery) || it.desc.contains(searchQuery) }
+                                Text("共 $hits 处匹配", color = palette.hint, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                BasicTextField(
+                                    value = replaceText,
+                                    onValueChange = { replaceText = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
+                                    modifier = Modifier
+                                        .width(120.dp)
+                                        .background(palette.capsuleBg, RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    decorationBox = { inner ->
+                                        if (replaceText.isEmpty()) Text("替换为…", color = palette.hint, fontSize = 14.sp)
+                                        inner()
                                     }
-                                }
-                            }
-                            if (fontExpanded) {
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                ) {
-                                    val second = listOf(
-                                        "bold" to "粗体", "italic" to "斜体", "underline" to "下划线",
-                                        "strike" to "删除线", "highlight" to "荧光笔", "color" to "文字颜色",
-                                        "title" to "标题"
-                                    )
-                                    for ((key, label) in second) {
-                                        val active = when (key) {
-                                            "bold" -> selectedNode?.bold == true
-                                            "italic" -> selectedNode?.italic == true
-                                            "underline" -> selectedNode?.underline == true
-                                            "strike" -> selectedNode?.strike == true
-                                            "highlight" -> selectedNode?.highlight == true
-                                            "title" -> selectedNode?.isTitle == true
-                                            else -> showColorRow
-                                        }
-                                        TextButton(onClick = { onStyleKey(key) }) {
-                                            Text(
-                                                label,
-                                                color = if (active) XiaobuColors.Primary else palette.textSecond,
-                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                                fontSize = 14.sp
-                                            )
-                                        }
-                                    }
-                                }
-                                if (showColorRow) {
-                                    Row(Modifier.padding(start = 8.dp, bottom = 4.dp)) {
-                                        val colors = listOf(
-                                            0 to "默认", 0xFFEF042A.toInt() to "红",
-                                            0xFF3686FF.toInt() to "蓝", 0xFF4EB434.toInt() to "绿",
-                                            0xFF5856D5.toInt() to "紫", 0xFFE67E22.toInt() to "橙"
-                                        )
-                                        for ((c, name) in colors) {
-                                            val sel = selectedNode?.textColor == c
-                                            Box(
-                                                Modifier
-                                                    .padding(end = 10.dp)
-                                                    .size(28.dp)
-                                                    .background(
-                                                        if (c == 0) palette.capsuleBg else Color(c),
-                                                        RoundedCornerShape(14.dp)
+                                )
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        pushSnapshot()
+                                        var count = 0
+                                        for (n in allNodes) {
+                                            if (n.text.contains(searchQuery) || n.desc.contains(searchQuery)) {
+                                                repo.updateNode(
+                                                    n.copy(
+                                                        text = n.text.replace(searchQuery, replaceText),
+                                                        desc = n.desc.replace(searchQuery, replaceText)
                                                     )
-                                                    .clickable {
-                                                        val n = requireSelected() ?: return@clickable
-                                                        scope.launch { repo.updateNode(n.copy(textColor = c)) }
-                                                    },
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    if (sel) "✓" else name,
-                                                    color = if (c == 0) palette.text else Color.White,
-                                                    fontSize = 11.sp
                                                 )
+                                                count++
                                             }
                                         }
+                                        repo.refreshDocStats(docId)
+                                        toast("已替换 $count 个节点")
+                                    }
+                                }) { Text("替换全部", color = XiaobuColors.Primary) }
+                            }
+                        }
+                    }
+                } else {
+                    TopAppBar(
+                        // 幕布样式：顶栏不显示标题；左侧为菜单 + 返回，右侧为导图切换 + 更多。
+                        // 聚焦时面包屑移到顶栏内（对照 G32）：← + 首页（下划线）/ 祖先 / 当前。
+                        title = {
+                            if (focusRootId != null) {
+                                Row(
+                                    Modifier.horizontalScroll(rememberScrollState()),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "首页", color = palette.text, fontSize = 16.sp,
+                                        textDecoration = TextDecoration.Underline,
+                                        modifier = Modifier.clickable { focusRootId = null }
+                                    )
+                                    for (crumb in breadcrumb) {
+                                        Text(" / ", color = palette.hint, fontSize = 16.sp)
+                                        val isLast = crumb.id == focusRootId
+                                        Text(
+                                            crumb.text.ifBlank { "无标题" },
+                                            color = if (isLast) palette.text else palette.textSecond,
+                                            fontSize = 16.sp,
+                                            fontWeight = if (isLast) FontWeight.Bold else FontWeight.Normal,
+                                            maxLines = 1,
+                                            modifier = Modifier.clickable { focusRootId = crumb.id }
+                                        )
                                     }
                                 }
                             }
-                        }
-                        Divider(color = palette.divider)
-                    }
-                    // 幕布式底部工具条（键盘上方白色横条，可横向滚动）：
-                    // Aa / 层级 / 图片 / 待办 / 表格 / 代码 | 撤销 / 重做。
-                    if (!readOnly) {
+                        },
+                        navigationIcon = {
+                            if (focusRootId != null) {
+                                IconButton(onClick = { focusRootId = null }) {
+                                    Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
+                                }
+                            } else {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                        Icon(Icons.Filled.Menu, contentDescription = "菜单", tint = palette.text)
+                                    }
+                                    IconButton(onClick = { exitEditor() }) {
+                                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
+                                    }
+                                }
+                            }
+                        },
+                        actions = {
+                            if (multiSelecting) {
+                                // 节点多选顶栏（对照 G22–G24）：全选 / 反选 / 退出。
+                                TextButton(onClick = {
+                                    multiSelected = visible.map { it.node.id }.toSet()
+                                }) { Text("全选", color = XiaobuColors.Primary, fontSize = 16.sp) }
+                                TextButton(onClick = {
+                                    val all = visible.map { it.node.id }.toSet()
+                                    multiSelected = all - multiSelected
+                                }) { Text("反选", color = XiaobuColors.Primary, fontSize = 16.sp) }
+                                TextButton(onClick = { exitMultiSelect() }) {
+                                    Text("退出", color = XiaobuColors.Primary, fontSize = 16.sp)
+                                }
+                            } else {
+                                IconButton(onClick = { nav.openMindMap(docId) }) {
+                                    Icon(Icons.Outlined.AccountTree, contentDescription = "思维导图", tint = palette.text)
+                                }
+                                IconButton(onClick = { showMenu = true }) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = palette.text)
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = palette.surface)
+                    )
+                }
+            },
+            bottomBar = {
+                // 样式面板（Aa 二级菜单，对照 G33）：只显示 7 个字形 + 颜色行。
+                // 按自定义页的二级菜单隐藏项过滤。
+                val stylePanel: @Composable () -> Unit = {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            TextButton(onClick = { showStylePanel = !showStylePanel }) {
-                                Text(
-                                    "Aa",
-                                    color = if (showStylePanel) XiaobuColors.Primary else palette.text,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp
-                                )
-                            }
-                            // 层级：降级 / 升级 / 插入下级 / 上移 / 下移
-                            Box {
-                                IconButton(onClick = { showLevelMenu = true }) {
-                                    Icon(
-                                        Icons.Filled.List, contentDescription = "层级",
-                                        tint = palette.text, modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                                DropdownMenu(expanded = showLevelMenu, onDismissRequest = { showLevelMenu = false }) {
-                                    DropdownMenuItem(text = { Text("降级") }, onClick = {
-                                        showLevelMenu = false
-                                        requireSelected()?.let { indentNode(it) }
-                                    })
-                                    DropdownMenuItem(text = { Text("升级") }, onClick = {
-                                        showLevelMenu = false
-                                        requireSelected()?.let { outdentNode(it) }
-                                    })
-                                    DropdownMenuItem(text = { Text("插入下级") }, onClick = {
-                                        showLevelMenu = false
-                                        requireSelected()?.let { addChild(it) }
-                                    })
-                                    DropdownMenuItem(text = { Text("上移") }, onClick = {
-                                        showLevelMenu = false
-                                        requireSelected()?.let { moveNode(it, true) }
-                                    })
-                                    DropdownMenuItem(text = { Text("下移") }, onClick = {
-                                        showLevelMenu = false
-                                        requireSelected()?.let { moveNode(it, false) }
-                                    })
+                            if ("b" !in subHidden) StyleGlyph(text = "B", weight = FontWeight.Bold, active = selectedNode?.bold == true) { onStyleKey("bold") }
+                            if ("i" !in subHidden) StyleGlyph(text = "I", style = FontStyle.Italic, active = selectedNode?.italic == true) { onStyleKey("italic") }
+                            if ("u" !in subHidden) StyleGlyph(text = "U", underline = true, active = selectedNode?.underline == true) { onStyleKey("underline") }
+                            if ("strike" !in subHidden) StyleGlyph(text = "S", strike = true, active = selectedNode?.strike == true) { onStyleKey("strike") }
+                            if ("highlight" !in subHidden) {
+                                // 荧光笔：笔形图标 + 黄色下划线。
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selectedNode?.highlight == true) palette.capsuleBg else Color.Transparent)
+                                        .clickable { onStyleKey("highlight") }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(
+                                            Icons.Outlined.Highlight, contentDescription = "荧光笔",
+                                            tint = palette.text, modifier = Modifier.size(22.dp)
+                                        )
+                                        Box(Modifier.width(20.dp).height(2.dp).background(Color(0xFFFFEB3B)))
+                                    }
                                 }
                             }
-                            IconButton(onClick = { onToolbarKey("image") }) {
-                                Icon(
-                                    Icons.Outlined.Image, contentDescription = "图片",
-                                    tint = palette.text, modifier = Modifier.size(24.dp)
-                                )
+                            if ("textcolor" !in subHidden) {
+                                // 文字颜色：A + 红色下划线。
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (showColorRow) palette.capsuleBg else Color.Transparent)
+                                        .clickable { onStyleKey("color") }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("A", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.text)
+                                        Box(Modifier.width(16.dp).height(2.dp).background(Color(0xFFEF042A)))
+                                    }
+                                }
                             }
-                            IconButton(onClick = { onToolbarKey("todo") }) {
-                                Icon(
-                                    Icons.Outlined.CheckBox, contentDescription = "待办",
-                                    tint = if (selectedNode?.isTodo == true) XiaobuColors.Primary else palette.text,
-                                    modifier = Modifier.size(24.dp)
+                            if ("heading" !in subHidden) StyleGlyph(text = "H₁", weight = FontWeight.Bold, active = selectedNode?.isTitle == true) { onStyleKey("title") }
+                        }
+                        if (showColorRow) {
+                            Row(Modifier.padding(start = 8.dp, bottom = 4.dp)) {
+                                val colors = listOf(
+                                    0 to "默认", 0xFFEF042A.toInt() to "红",
+                                    0xFF3686FF.toInt() to "蓝", 0xFF4EB434.toInt() to "绿",
+                                    0xFF5856D5.toInt() to "紫", 0xFFE67E22.toInt() to "橙"
                                 )
-                            }
-                            IconButton(onClick = { onToolbarKey("table") }) {
-                                Icon(
-                                    Icons.Outlined.GridOn, contentDescription = "表格",
-                                    tint = palette.text, modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            IconButton(onClick = { onToolbarKey("code") }) {
-                                Icon(
-                                    Icons.Outlined.Code, contentDescription = "代码",
-                                    tint = palette.text, modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            // 竖线分隔
-                            Box(
-                                Modifier
-                                    .padding(horizontal = 8.dp)
-                                    .width(1.dp)
-                                    .height(24.dp)
-                                    .background(palette.divider)
-                            )
-                            IconButton(onClick = { undo() }) {
-                                Icon(
-                                    Icons.Outlined.Undo, contentDescription = "撤销",
-                                    tint = if (undoStack.isEmpty()) palette.hint else palette.text,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            IconButton(onClick = { redo() }) {
-                                Icon(
-                                    Icons.Outlined.Redo, contentDescription = "重做",
-                                    tint = if (redoStack.isEmpty()) palette.hint else palette.text,
-                                    modifier = Modifier.size(24.dp)
-                                )
+                                for ((c, name) in colors) {
+                                    val sel = selectedNode?.textColor == c
+                                    Box(
+                                        Modifier
+                                            .padding(end = 10.dp)
+                                            .size(28.dp)
+                                            .background(
+                                                if (c == 0) palette.capsuleBg else Color(c),
+                                                RoundedCornerShape(14.dp)
+                                            )
+                                            .clickable {
+                                                val n = requireSelected() ?: return@clickable
+                                                scope.launch { repo.updateNode(n.copy(textColor = c)) }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            if (sel) "✓" else name,
+                                            color = if (c == 0) palette.text else Color.White,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
                             }
                         }
-                        Divider(color = palette.divider)
+                    }
+                    Divider(color = palette.divider)
+                }
+                Column(Modifier.background(palette.surface)) {
+                    when {
+                        multiSelecting -> {
+                            // 节点多选底部操作条（对照 G22–G24）：浅灰底，图标全灰。
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(palette.capsuleBg)
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                TextButton(onClick = { showStylePanel = !showStylePanel; fontExpanded = showStylePanel }) {
+                                    Text("Aa", color = palette.textSecond, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                }
+                                IconButton(onClick = {
+                                    scope.launch {
+                                        allNodes.filter { it.id in multiSelected }.forEach {
+                                            repo.updateNode(it.copy(isTodo = !it.isTodo, todoDone = false))
+                                        }
+                                    }
+                                }) {
+                                    Icon(Icons.Outlined.CheckBox, contentDescription = "待办", tint = palette.textSecond, modifier = Modifier.size(24.dp))
+                                }
+                                IconButton(onClick = { toast("本地版暂不支持编号") }) {
+                                    Icon(Icons.Outlined.FormatListNumbered, contentDescription = "编号", tint = palette.textSecond, modifier = Modifier.size(24.dp))
+                                }
+                                IconButton(onClick = {
+                                    scope.launch {
+                                        allNodes.filter { it.id in multiSelected }.forEach { duplicateNode(it) }
+                                        toast("已复制 ${multiSelected.size} 个节点")
+                                    }
+                                }) {
+                                    Icon(Icons.Outlined.ContentCopy, contentDescription = "复制", tint = palette.textSecond, modifier = Modifier.size(24.dp))
+                                }
+                                IconButton(onClick = {
+                                    scope.launch {
+                                        allNodes.filter { it.id in multiSelected }.forEach { deleteNode(it) }
+                                        exitMultiSelect()
+                                    }
+                                }) {
+                                    Icon(Icons.Outlined.Delete, contentDescription = "删除", tint = palette.textSecond, modifier = Modifier.size(24.dp))
+                                }
+                                Box(
+                                    Modifier
+                                        .padding(horizontal = 8.dp)
+                                        .width(1.dp)
+                                        .height(24.dp)
+                                        .background(palette.divider)
+                                )
+                                IconButton(onClick = {
+                                    scope.launch {
+                                        allNodes.filter { it.id in multiSelected }.forEach { indentNode(it) }
+                                    }
+                                }) {
+                                    IndentGlyph(decrease = true, tint = palette.textSecond)
+                                }
+                                IconButton(onClick = {
+                                    scope.launch {
+                                        allNodes.filter { it.id in multiSelected }.forEach { outdentNode(it) }
+                                    }
+                                }) {
+                                    IndentGlyph(decrease = false, tint = palette.textSecond)
+                                }
+                            }
+                            if (showStylePanel) stylePanel()
+                        }
+                        imeVisible && !readOnly -> {
+                            // 键盘打开：样式面板 + 工具条（对照 G9）。
+                            if (showStylePanel) stylePanel()
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val inTable = selectedNode?.tableJson?.isNotBlank() == true
+                                val emptyNode = selectedNode != null && selectedNode.text.isBlank() &&
+                                    selectedNode.imagePath == null && selectedNode.tableJson.isNullOrBlank()
+                                Row(
+                                    Modifier
+                                        .weight(1f)
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(start = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    for (key in toolbarKeys) {
+                                        val disabled = when (key) {
+                                            "image", "todo" -> inTable || emptyNode
+                                            "cloze" -> inTable
+                                            else -> false
+                                        }
+                                        val tint = if (disabled) palette.hint else palette.text
+                                        Box(
+                                            Modifier
+                                                .size(40.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable(enabled = !disabled) { onToolbarKey(key) },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            when (key) {
+                                                "font" -> Text(
+                                                    "Aa", fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                                                    color = palette.text,
+                                                    modifier = Modifier
+                                                        .background(
+                                                            if (showStylePanel) palette.capsuleBg else Color.Transparent,
+                                                            RoundedCornerShape(8.dp)
+                                                        )
+                                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                                )
+                                                "desc" -> DescGlyphIcon(tint)
+                                                "image" -> Icon(Icons.Outlined.Image, contentDescription = "图片", tint = tint, modifier = Modifier.size(24.dp))
+                                                "todo" -> Icon(
+                                                    Icons.Outlined.CheckBox, contentDescription = "待办",
+                                                    tint = if (selectedNode?.isTodo == true) XiaobuColors.Primary else tint,
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                                "remind" -> Icon(Icons.Outlined.AccessTime, contentDescription = "日期提醒", tint = tint, modifier = Modifier.size(24.dp))
+                                                "table" -> Icon(
+                                                    Icons.Outlined.GridOn, contentDescription = "表格",
+                                                    tint = if (inTable) XiaobuColors.Primary else tint,
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                                "cloze" -> Text("[…]", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = tint)
+                                                "quote" -> Text("@", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = tint)
+                                                "tag" -> Text("#", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = tint)
+                                                "link" -> Icon(Icons.Outlined.Link, contentDescription = "链接", tint = tint, modifier = Modifier.size(24.dp))
+                                                "icon" -> Icon(Icons.Outlined.InsertEmoticon, contentDescription = "主题图标", tint = tint, modifier = Modifier.size(24.dp))
+                                                "delete" -> Icon(Icons.Outlined.Delete, contentDescription = "删除", tint = tint, modifier = Modifier.size(24.dp))
+                                                "copy" -> Icon(Icons.Outlined.ContentCopy, contentDescription = "复制", tint = tint, modifier = Modifier.size(24.dp))
+                                                "undo" -> Icon(Icons.Outlined.Undo, contentDescription = "撤销", tint = if (undoStack.isEmpty()) palette.hint else tint, modifier = Modifier.size(24.dp))
+                                                "redo" -> Icon(Icons.Outlined.Redo, contentDescription = "重做", tint = if (redoStack.isEmpty()) palette.hint else tint, modifier = Modifier.size(24.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                                // 固定右侧：竖分隔线 + 降级 / 升级。
+                                Box(
+                                    Modifier
+                                        .padding(horizontal = 4.dp)
+                                        .width(1.dp)
+                                        .height(24.dp)
+                                        .background(palette.divider)
+                                )
+                                val siblingsOfSelected = selectedNode?.let { n ->
+                                    allNodes.filter { it.parentId == n.parentId }
+                                } ?: emptyList()
+                                val canIndent = selectedNode != null && siblingsOfSelected.indexOf(selectedNode) > 0
+                                val canOutdent = selectedNode?.parentId != null
+                                Box(
+                                    Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = canIndent) { requireSelected()?.let { indentNode(it) } },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    IndentGlyph(decrease = true, tint = if (canIndent) palette.text else palette.hint)
+                                }
+                                Box(
+                                    Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = canOutdent) { requireSelected()?.let { outdentNode(it) } },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    IndentGlyph(decrease = false, tint = if (canOutdent) palette.text else palette.hint)
+                                }
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Divider(color = palette.divider)
+                        }
+                        else -> {
+                            // 键盘关闭：白色胶囊（对照 G9）：⊕ / 锁 / 展开折叠 / 查找。
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp, top = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    Modifier
+                                        .shadow(6.dp, RoundedCornerShape(28.dp))
+                                        .background(palette.surface, RoundedCornerShape(28.dp))
+                                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    IconButton(onClick = {
+                                        if (readOnly) toast("只读模式下不能新增主题") else addRootNode()
+                                    }) {
+                                        Icon(Icons.Outlined.AddCircleOutline, contentDescription = "新增主题", tint = palette.text, modifier = Modifier.size(26.dp))
+                                    }
+                                    IconButton(onClick = {
+                                        readOnly = !readOnly
+                                        toast(if (readOnly) "已切换为只读" else "已切换为可编辑")
+                                    }) {
+                                        Icon(
+                                            if (readOnly) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                                            contentDescription = "锁定", tint = palette.text, modifier = Modifier.size(26.dp)
+                                        )
+                                    }
+                                    IconButton(onClick = { showExpandMenu = true }) {
+                                        Icon(Icons.Outlined.UnfoldMore, contentDescription = "展开/折叠", tint = palette.text, modifier = Modifier.size(26.dp))
+                                    }
+                                    IconButton(onClick = { showSearch = true }) {
+                                        Icon(Icons.Outlined.ManageSearch, contentDescription = "查找", tint = palette.text, modifier = Modifier.size(26.dp))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             },
@@ -1015,7 +1245,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             imageSizePref = imageSizePref,
                             markdownEnabled = markdownEnabled,
                             enterTopicMode = enterTopicMode,
-                            readOnly = readOnly,
+                            readOnly = readOnly || multiSelecting,
                             isSelected = flat.node.id == selectedNodeId,
                             isFocused = flat.node.id == focusedNodeId,
                             searchQuery = searchQuery,
@@ -1069,7 +1299,11 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 }
                             },
                             onTableClick = { tableNode = it },
-                            onDescEdit = { inputTarget = "desc" to it }
+                            onDescEdit = { inputTarget = "desc" to it },
+                            multiSelecting = multiSelecting,
+                            multiSelected = flat.node.id in multiSelected,
+                            onBulletLongPress = { enterMultiSelect(it.id) },
+                            onRowSelectToggle = { toggleMultiSelect(it.id) }
                         )
                     }
                     item { Spacer(Modifier.height(24.dp)) }
@@ -1079,68 +1313,257 @@ fun EditorScreen(nav: NavActions, docId: String) {
     }
 
     // ---------- 弹窗 ----------
-    if (showSettings) {
-        val appearance by prefs.appearance.collectAsState()
-        AlertDialog(
-            onDismissRequest = { showSettings = false },
-            title = { Text("显示设置", color = palette.text, fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    SettingRow("字体大小") {
-                        Row {
-                            listOf("小" to 0, "默认" to 1, "大" to 2).forEach { (label, v) ->
-                                TextButton(onClick = { prefs.setFontSize(v) }) {
-                                    Text(label, color = if (fontSizePref == v) XiaobuColors.Primary else palette.text, fontWeight = if (fontSizePref == v) FontWeight.Bold else FontWeight.Normal)
-                                }
-                            }
-                        }
-                    }
-                    SettingRow("Markdown") {
-                        Switch(checked = markdownEnabled, onCheckedChange = { prefs.setMarkdown(it) })
-                    }
-                    SettingRow("图片大小") {
-                        Row {
-                            listOf("小图" to 0, "大图" to 1).forEach { (label, v) ->
-                                TextButton(onClick = { prefs.setImageSize(v) }) {
-                                    Text(label, color = if (imageSizePref == v) XiaobuColors.Primary else palette.text, fontWeight = if (imageSizePref == v) FontWeight.Bold else FontWeight.Normal)
-                                }
-                            }
-                        }
-                    }
-                    SettingRow("行间距") {
-                        Row {
-                            listOf("紧凑" to 0, "默认" to 1, "宽松" to 2).forEach { (label, v) ->
-                                TextButton(onClick = { prefs.setLineSpacing(v) }) {
-                                    Text(label, color = if (lineSpacingPref == v) XiaobuColors.Primary else palette.text, fontWeight = if (lineSpacingPref == v) FontWeight.Bold else FontWeight.Normal)
-                                }
-                            }
-                        }
-                    }
-                    SettingRow("描述样式") {
-                        Row {
-                            listOf("第一行" to 0, "全部" to 1).forEach { (label, v) ->
-                                TextButton(onClick = { prefs.setDescStyle(v) }) {
-                                    Text(label, color = if (descStylePref == v) XiaobuColors.Primary else palette.text, fontWeight = if (descStylePref == v) FontWeight.Bold else FontWeight.Normal)
-                                }
-                            }
-                        }
-                    }
-                    SettingRow("外观") {
-                        Row {
-                            listOf("跟随系统" to 0, "浅色" to 1, "深色" to 2).forEach { (label, v) ->
-                                TextButton(onClick = { prefs.setAppearance(v) }) {
-                                    Text(label, color = if (appearance == v) XiaobuColors.Primary else palette.text, fontWeight = if (appearance == v) FontWeight.Bold else FontWeight.Normal)
-                                }
-                            }
-                        }
+    // ⋯ 菜单：右侧浮动白卡（对照 G10/083203），非系统 DropdownMenu。
+    if (showMenu) {
+        val density = LocalDensity.current
+        val topOffset = with(density) {
+            WindowInsets.statusBars.getTop(density) + 64.dp.roundToPx()
+        }
+        val offsetX = with(density) { 12.dp.roundToPx() }
+        Popup(
+            alignment = Alignment.TopEnd,
+            offset = IntOffset(-offsetX, topOffset),
+            onDismissRequest = { showMenu = false }
+        ) {
+            Column(
+                Modifier
+                    .width(240.dp)
+                    .shadow(8.dp, RoundedCornerShape(16.dp))
+                    .background(palette.surface, RoundedCornerShape(16.dp))
+                    .padding(vertical = 6.dp)
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    MenuTopAction(
+                        icon = Icons.Outlined.Undo, label = "撤销",
+                        enabled = undoStack.isNotEmpty(),
+                        onClick = { showMenu = false; undo() }
+                    )
+                    MenuTopAction(
+                        icon = Icons.Outlined.Redo, label = "回退",
+                        enabled = redoStack.isNotEmpty(),
+                        onClick = { showMenu = false; redo() }
+                    )
+                    MenuTopAction(
+                        icon = Icons.Outlined.History, label = "历史版本",
+                        enabled = true,
+                        onClick = { showMenu = false; nav.openHistory(docId) }
+                    )
+                }
+                Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 12.dp))
+                MenuCardRow(icon = Icons.Outlined.Share, label = "分享与协作") {
+                    showMenu = false; doExport("md")
+                }
+                MenuCardRow(icon = Icons.Outlined.FileDownload, label = "导出") {
+                    showMenu = false; showExportMenu = true
+                }
+                MenuCardRow(icon = Icons.Outlined.CloudUpload, label = "上传文件") {
+                    showMenu = false; toast("本地版文档已保存在本机，无需上传")
+                }
+                Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 12.dp))
+                MenuCardRow(icon = Icons.Outlined.List, label = "目录") {
+                    showMenu = false; scope.launch { drawerState.open() }
+                }
+                MenuCardRow(icon = Icons.Outlined.Dashboard, label = "保存为模板") {
+                    showMenu = false; showTemplateDialog = true
+                }
+                MenuCardRow(icon = Icons.Outlined.Tune, label = "显示/功能设置", trailingChevron = true) {
+                    showMenu = false; showSettings = true
+                }
+                MenuCardRow(icon = Icons.Outlined.AddToHomeScreen, label = "添加到桌面") {
+                    showMenu = false; addToDesktop()
+                }
+                Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 12.dp))
+                MenuCardRow(icon = Icons.Outlined.Delete, label = "删除", danger = true) {
+                    showMenu = false; showDeleteConfirm = true
+                }
+                Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 12.dp))
+                val d = doc
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(
+                        "文档统计：${allNodes.size} 条主题，${allNodes.sumOf { it.text.length + it.desc.length }} 字",
+                        color = palette.hint, fontSize = 12.sp
+                    )
+                    if (d != null) {
+                        Text("创建时间：${formatDate(d.createdAt)}", color = palette.hint, fontSize = 12.sp)
+                        Text("最后编辑：${formatDate(d.updatedAt)}", color = palette.hint, fontSize = 12.sp)
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSettings = false }) { Text("完成", color = XiaobuColors.Primary, fontWeight = FontWeight.Bold) }
-            },
-            containerColor = palette.surface
-        )
+            }
+        }
+    }
+
+    // 导出格式选择（⋯ 菜单“导出”的二级卡）。
+    if (showExportMenu) {
+        val density = LocalDensity.current
+        val topOffset = with(density) {
+            WindowInsets.statusBars.getTop(density) + 64.dp.roundToPx()
+        }
+        val offsetX = with(density) { 12.dp.roundToPx() }
+        Popup(
+            alignment = Alignment.TopEnd,
+            offset = IntOffset(-offsetX, topOffset),
+            onDismissRequest = { showExportMenu = false }
+        ) {
+            Column(
+                Modifier
+                    .width(240.dp)
+                    .shadow(8.dp, RoundedCornerShape(16.dp))
+                    .background(palette.surface, RoundedCornerShape(16.dp))
+                    .padding(vertical = 6.dp)
+            ) {
+                Text(
+                    "导出", color = palette.text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                )
+                Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 12.dp))
+                for ((kind, label) in listOf(
+                    "md" to "Markdown", "pdf" to "PDF", "word" to "Word",
+                    "longimage" to "长图", "mindmap" to "思维导图图片"
+                )) {
+                    MenuCardRow(icon = Icons.Outlined.FileDownload, label = label) {
+                        showExportMenu = false; doExport(kind)
+                    }
+                }
+            }
+        }
+    }
+
+    // 展开 / 折叠：居中悬浮白卡（对照 G31）。
+    if (showExpandMenu) {
+        Popup(
+            alignment = Alignment.Center,
+            onDismissRequest = { showExpandMenu = false }
+        ) {
+            Column(
+                Modifier
+                    .width(220.dp)
+                    .shadow(8.dp, RoundedCornerShape(16.dp))
+                    .background(palette.surface, RoundedCornerShape(16.dp))
+                    .padding(vertical = 8.dp)
+            ) {
+                Text(
+                    "展开 / 折叠", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                )
+                Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 20.dp))
+                val levels = listOf(
+                    "全部主题" to {
+                        scope.launch {
+                            allNodes.filter { it.collapsed }.forEach { repo.updateNode(it.copy(collapsed = false)) }
+                            showExpandMenu = false
+                        }
+                    },
+                    "1 级主题" to { collapseToLevel(1); showExpandMenu = false },
+                    "2 级主题" to { collapseToLevel(2); showExpandMenu = false },
+                    "3 级主题" to { collapseToLevel(3); showExpandMenu = false }
+                )
+                levels.forEachIndexed { idx, (label, action) ->
+                    Text(
+                        label, color = palette.text, fontSize = 18.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { action() }
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                    )
+                    if (idx < levels.size - 1) {
+                        Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 20.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSettings) {
+        // 显示/功能设置：底部弹层（对照 G15/090303），白卡 + ⌃⌄ 步进器。
+        val appearance by prefs.appearance.collectAsState()
+        ModalBottomSheet(
+            onDismissRequest = { showSettings = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = palette.bg
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "显示/功能设置", color = palette.text, fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = { showSettings = false },
+                        modifier = Modifier
+                            .size(32.dp)
+                            .background(palette.capsuleBg, CircleShape)
+                    ) {
+                        Icon(
+                            Icons.Filled.Close, contentDescription = "关闭",
+                            tint = palette.hint, modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(palette.surface, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    SettingStepperRow(
+                        label = "图片显示",
+                        value = if (imageSizePref == 1) "大图" else "小图",
+                        onUp = { prefs.setImageSize(if (imageSizePref == 1) 0 else 1) },
+                        onDown = { prefs.setImageSize(if (imageSizePref == 1) 0 else 1) }
+                    )
+                    Divider(color = palette.divider)
+                    SettingStepperRow(
+                        label = "字体大小",
+                        value = when (fontSizePref) { 0 -> "小"; 2 -> "大"; else -> "默认" },
+                        onUp = { prefs.setFontSize((fontSizePref + 1) % 3) },
+                        onDown = { prefs.setFontSize((fontSizePref + 2) % 3) }
+                    )
+                    Divider(color = palette.divider)
+                    // 原图“字体样式 | 跟随系统”：本地无字体族偏好，映射为外观（跟随系统/浅色/深色）。
+                    SettingStepperRow(
+                        label = "字体样式",
+                        value = when (appearance) { 0 -> "跟随系统"; 1 -> "浅色"; else -> "深色" },
+                        onUp = { prefs.setAppearance((appearance + 1) % 3) },
+                        onDown = { prefs.setAppearance((appearance + 2) % 3) }
+                    )
+                    Divider(color = palette.divider)
+                    SettingStepperRow(
+                        label = "行间距",
+                        value = when (lineSpacingPref) { 0 -> "紧凑"; 2 -> "宽松"; else -> "默认" },
+                        onUp = { prefs.setLineSpacing((lineSpacingPref + 1) % 3) },
+                        onDown = { prefs.setLineSpacing((lineSpacingPref + 2) % 3) }
+                    )
+                    Divider(color = palette.divider)
+                    SettingStepperRow(
+                        label = "描述显示样式",
+                        value = if (descStylePref == 0) "第一行" else "全部",
+                        onUp = { prefs.setDescStyle(if (descStylePref == 0) 1 else 0) },
+                        onDown = { prefs.setDescStyle(if (descStylePref == 0) 1 else 0) }
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(palette.surface, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Markdown", color = palette.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Switch(checked = markdownEnabled, onCheckedChange = { prefs.setMarkdown(it) })
+                }
+            }
+        }
     }
 
     if (showStats) {
@@ -1309,15 +1732,40 @@ fun EditorScreen(nav: NavActions, docId: String) {
     }
 }
 
+/** 显示/功能设置行：标签 | 值 + 上下小 chevron 步进器（对照 G15）。 */
 @Composable
-private fun SettingRow(label: String, content: @Composable () -> Unit) {
+private fun SettingStepperRow(
+    label: String,
+    value: String,
+    onUp: () -> Unit,
+    onDown: () -> Unit
+) {
     val palette = LocalPalette.current
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, color = palette.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
-        content()
+        Text(value, color = palette.textSecond, fontSize = 15.sp)
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Icon(
+                Icons.Filled.KeyboardArrowUp, contentDescription = "上一项",
+                tint = palette.hint,
+                modifier = Modifier
+                    .size(20.dp)
+                    .clickable { onUp() }
+            )
+            Icon(
+                Icons.Filled.KeyboardArrowDown, contentDescription = "下一项",
+                tint = palette.hint,
+                modifier = Modifier
+                    .size(20.dp)
+                    .clickable { onDown() }
+            )
+        }
     }
 }
 
@@ -1351,7 +1799,11 @@ private fun NodeRow(
     onLinkClick: (String) -> Unit,
     onClozeToggle: (Node) -> Unit,
     onTableClick: (Node) -> Unit,
-    onDescEdit: (Node) -> Unit
+    onDescEdit: (Node) -> Unit,
+    multiSelecting: Boolean = false,
+    multiSelected: Boolean = false,
+    onBulletLongPress: (Node) -> Unit = {},
+    onRowSelectToggle: (Node) -> Unit = {}
 ) {
     val node = flat.node
     val palette = LocalPalette.current
@@ -1388,16 +1840,38 @@ private fun NodeRow(
     val rowHighlight = searchQuery.isNotBlank() &&
         (node.text.contains(searchQuery) || node.desc.contains(searchQuery))
 
+    // 缩进引导线（对照 G9/G12/G13）：子节点左侧竖线，从父圆点连到子圆点；
+    // 有子节点且未折叠时，从本行圆点向下画到行底。
+    val guideColor = palette.divider
     Column(
         Modifier
             .fillMaxWidth()
-            .background(if (rowHighlight) Color(0xFFFFEB3B).copy(alpha = 0.25f) else Color.Transparent)
+            .background(
+                when {
+                    multiSelected -> palette.capsuleBg
+                    rowHighlight -> XiaobuColors.Primary.copy(alpha = 0.10f)
+                    else -> Color.Transparent
+                }
+            )
+            .drawBehind {
+                val lineW = 1.dp.toPx()
+                val bulletY = 18.dp.toPx()
+                if (flat.depth > 0) {
+                    val parentX = ((flat.depth - 1) * 30 + 12).dp.toPx()
+                    drawLine(guideColor, Offset(parentX, 0f), Offset(parentX, bulletY), strokeWidth = lineW)
+                }
+                if (flat.hasChildren && !node.collapsed) {
+                    val selfX = (flat.depth * 30 + 12).dp.toPx()
+                    drawLine(guideColor, Offset(selfX, bulletY), Offset(selfX, size.height), strokeWidth = lineW)
+                }
+            }
             .padding(start = (flat.depth * 30).dp, top = 6.dp, bottom = 6.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
             // 拖拽手柄默认不显示：长按圆点后出现，上下拖动换位（幕布样式）。
             var accumulated by remember { mutableStateOf(0f) }
             var dragActive by remember { mutableStateOf(false) }
+            var moved by remember { mutableStateOf(false) }
             if (dragActive) {
                 Icon(
                     Icons.Filled.DragHandle,
@@ -1425,8 +1899,13 @@ private fun NodeRow(
                                 onDragStart = {
                                     accumulated = 0f
                                     dragActive = true
+                                    moved = false
                                 },
-                                onDragEnd = { dragActive = false },
+                                onDragEnd = {
+                                    dragActive = false
+                                    // 长按圆点后未拖动：进入节点多选（对照 G22–G24）。
+                                    if (!moved) onBulletLongPress(node)
+                                },
                                 onDragCancel = { dragActive = false },
                                 onDrag = { _, dragAmount ->
                                     accumulated += dragAmount.y
@@ -1434,9 +1913,11 @@ private fun NodeRow(
                                     if (accumulated > threshold) {
                                         onMove(node, false)
                                         accumulated = 0f
+                                        moved = true
                                     } else if (accumulated < -threshold) {
                                         onMove(node, true)
                                         accumulated = 0f
+                                        moved = true
                                     }
                                 }
                             )
@@ -1444,7 +1925,7 @@ private fun NodeRow(
                         .clickable { onBulletClick(node) },
                     contentAlignment = Alignment.Center
                 ) {
-                    NodeBullet(filled = flat.hasChildren, color = palette.text)
+                    NodeBullet(filled = flat.hasChildren, collapsed = node.collapsed, color = palette.text)
                 }
             }
             Spacer(Modifier.width(10.dp))
@@ -1455,7 +1936,11 @@ private fun NodeRow(
             }
             // 正文：挖空未揭示时显示遮罩文字，点按揭示；否则为可编辑文本框。
             val masked = node.clozeHidden && !clozeRevealed
-            Column(Modifier.weight(1f)) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clickable(enabled = multiSelecting) { onRowSelectToggle(node) }
+            ) {
                 if (masked) {
                     Text(
                         text = "•".repeat(text.length.coerceAtLeast(3)),
@@ -1477,6 +1962,15 @@ private fun NodeRow(
                         textStyle = textStyle,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         keyboardActions = KeyboardActions(onNext = { onEnter(node, text) }),
+                        decorationBox = { inner ->
+                            // 空子节点占位“添加”（对照 122442）；根级空节点无占位。
+                            if (text.isEmpty() && flat.depth > 0) {
+                                Box {
+                                    Text("添加", color = palette.hint, fontSize = fontSize.sp)
+                                    inner()
+                                }
+                            } else inner()
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(focusRequester)
@@ -1543,21 +2037,32 @@ private fun NodeRow(
                         )
                     }
                 }
-                // 表格预览
+                // 表格预览：真网格（对照 G30/123400），点按打开表格编辑器。
                 if (!node.tableJson.isNullOrBlank()) {
                     val table = parseTable(node.tableJson)
-                    Box(
+                    Column(
                         Modifier
                             .fillMaxWidth()
                             .padding(top = 4.dp)
-                            .background(palette.capsuleBg, RoundedCornerShape(6.dp))
                             .clickable { onTableClick(node) }
-                            .padding(8.dp)
                     ) {
-                        Text(
-                            table.rows.joinToString("\n") { it.joinToString(" | ") },
-                            color = palette.textSecond, fontSize = 13.sp
-                        )
+                        table.rows.forEach { row ->
+                            Row(Modifier.fillMaxWidth()) {
+                                row.forEach { cell ->
+                                    Box(
+                                        Modifier
+                                            .weight(1f)
+                                            .border(1.dp, palette.divider)
+                                            .padding(horizontal = 6.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            cell.ifBlank { " " }, color = palette.text,
+                                            fontSize = 13.sp, maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 // 图片节点
@@ -1578,6 +2083,44 @@ private fun NodeRow(
                                 onClick = { onImageClick(node) },
                                 onLongClick = { onImageLongPress(node) }
                             )
+                    )
+                }
+            }
+            // 行尾：多选模式为复选框；否则有子节点时显示折叠三角（展开 ▼ / 折叠 ◀）。
+            if (multiSelecting) {
+                Box(
+                    Modifier
+                        .padding(top = 2.dp, start = 8.dp)
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (multiSelected) XiaobuColors.Primary else Color.Transparent)
+                        .border(
+                            1.5.dp,
+                            if (multiSelected) XiaobuColors.Primary else XiaobuColors.Primary.copy(alpha = 0.5f),
+                            RoundedCornerShape(4.dp)
+                        )
+                        .clickable { onRowSelectToggle(node) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (multiSelected) {
+                        Icon(
+                            Icons.Filled.Check, contentDescription = "已选",
+                            tint = Color.White, modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            } else if (flat.hasChildren) {
+                IconButton(
+                    onClick = { onBulletClick(node) },
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(28.dp)
+                ) {
+                    Icon(
+                        if (node.collapsed) Icons.Filled.KeyboardArrowLeft else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = if (node.collapsed) "展开" else "折叠",
+                        tint = palette.hint,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -1647,5 +2190,140 @@ private fun DocTreeLevel(
         if (d.isFolder && expanded.contains(d.id)) {
             DocTreeLevel(parentId = d.id, depth = depth + 1, currentDocId = currentDocId, onOpenDoc = onOpenDoc)
         }
+    }
+}
+
+// ---------- ⋯ 菜单浮动卡（对照 G10） ----------
+
+/** ⋯ 菜单顶行三列：图标 + 文字，纵向居中。 */
+@Composable
+private fun RowScope.MenuTopAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val palette = LocalPalette.current
+    Column(
+        Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            icon, contentDescription = label,
+            tint = if (enabled) palette.text else palette.hint,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            label, fontSize = 13.sp,
+            color = if (enabled) palette.text else palette.hint
+        )
+    }
+}
+
+/** ⋯ 菜单行：图标 + 文字 + 可选右侧 ›；danger 时文字与图标为红色。 */
+@Composable
+private fun MenuCardRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    danger: Boolean = false,
+    trailingChevron: Boolean = false,
+    onClick: () -> Unit
+) {
+    val palette = LocalPalette.current
+    val color = if (danger) XiaobuColors.Danger else palette.text
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(label, fontSize = 15.sp, color = color, modifier = Modifier.weight(1f))
+        if (trailingChevron) {
+            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = palette.hint, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+// ---------- Aa 二级菜单字形（对照 G33） ----------
+
+/** 样式字形按钮：B / I / U / S̶ / H₁；选中态为浅灰圆角药丸底。 */
+@Composable
+private fun StyleGlyph(
+    text: String,
+    weight: FontWeight = FontWeight.Normal,
+    style: FontStyle = FontStyle.Normal,
+    active: Boolean = false,
+    underline: Boolean = false,
+    strike: Boolean = false,
+    onClick: () -> Unit
+) {
+    val palette = LocalPalette.current
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (active) palette.capsuleBg else Color.Transparent)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text, fontSize = 16.sp, fontWeight = weight, fontStyle = style, color = palette.text,
+            textDecoration = when {
+                underline -> TextDecoration.Underline
+                strike -> TextDecoration.LineThrough
+                else -> TextDecoration.None
+            }
+        )
+    }
+}
+
+/** 描述图标（对照 G27）：三横线，中间一行缩进。 */
+@Composable
+private fun DescGlyphIcon(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(24.dp)) {
+        val stroke = 2.dp.toPx()
+        drawLine(
+            tint, Offset(size.width * 0.08f, size.height * 0.25f),
+            Offset(size.width * 0.92f, size.height * 0.25f),
+            strokeWidth = stroke, cap = StrokeCap.Round
+        )
+        drawLine(
+            tint, Offset(size.width * 0.35f, size.height * 0.5f),
+            Offset(size.width * 0.92f, size.height * 0.5f),
+            strokeWidth = stroke, cap = StrokeCap.Round
+        )
+        drawLine(
+            tint, Offset(size.width * 0.08f, size.height * 0.75f),
+            Offset(size.width * 0.92f, size.height * 0.75f),
+            strokeWidth = stroke, cap = StrokeCap.Round
+        )
+    }
+}
+
+/** 降级 / 升级字形（对照 G9）：竖线 + 箭头，无横线。decrease=true 为降级（⇤）。 */
+@Composable
+private fun IndentGlyph(decrease: Boolean, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(24.dp)) {
+        val stroke = 2.dp.toPx()
+        val midY = size.height / 2f
+        val barX = if (decrease) size.width * 0.82f else size.width * 0.18f
+        drawLine(
+            tint, Offset(barX, size.height * 0.2f), Offset(barX, size.height * 0.8f),
+            strokeWidth = stroke, cap = StrokeCap.Round
+        )
+        val x0 = if (decrease) size.width * 0.7f else size.width * 0.3f
+        val x1 = if (decrease) size.width * 0.15f else size.width * 0.85f
+        drawLine(tint, Offset(x0, midY), Offset(x1, midY), strokeWidth = stroke, cap = StrokeCap.Round)
+        val headX = if (decrease) x1 + size.width * 0.18f else x1 - size.width * 0.18f
+        drawLine(tint, Offset(x1, midY), Offset(headX, midY - 6.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(tint, Offset(x1, midY), Offset(headX, midY + 6.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
     }
 }
