@@ -1130,7 +1130,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         }
                                         val disabled = when (key) {
                                             "image" -> inTable
-                                            "todo" -> inTable || emptyNode
+                                            "todo" -> inTable
                                             "cloze" -> inTable
                                             "indent" -> !canIndent
                                             "outdent" -> !canOutdent
