@@ -252,7 +252,7 @@ private fun startBiometricAuth(
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
                 // 用户点“使用密码”或取消时不报错，只回落密码
                 if (errorCode != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED &&
-                    errorCode != BiometricPrompt.BIOMETRIC_ERROR_NEGATIVE_BUTTON
+                    errorCode != BiometricPrompt.BIOMETRIC_ERROR_CANCELED
                 ) {
                     onError(errString?.toString() ?: "指纹验证失败，请使用密码")
                 }

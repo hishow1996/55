@@ -180,7 +180,7 @@ object ExportUtil {
         val hintPaint = TextPaint().apply {
             color = Color.GRAY; textSize = 13f * scale; isAntiAlias = true
         }
-        val dotPaint = Paint().apply { color = Color(0xFF5856D5); isAntiAlias = true }
+        val dotPaint = Paint().apply { color = 0xFF5856D5.toInt(); isAntiAlias = true }
 
         data class Line(val text: String, val paint: TextPaint, val indent: Float, val bullet: Boolean)
         val lines = mutableListOf<Line>()
@@ -280,7 +280,7 @@ object ExportUtil {
         val boxById = boxes.associateBy { it.id }
         val linePaint = Paint().apply {
             color = style.line.toArgb(); strokeWidth = 2.5f * scale
-            style = Paint.Style.STROKE; isAntiAlias = true
+            this.style = Paint.Style.STROKE; isAntiAlias = true
         }
         val textPaint = TextPaint().apply {
             color = Color.WHITE; textSize = fontSizeSp * scale; isAntiAlias = true
@@ -316,7 +316,7 @@ object ExportUtil {
         for (box in boxes) {
             val fill = Paint().apply {
                 color = (if (box.isRoot) style.rootBg else style.nodeBg).toArgb()
-                style = Paint.Style.FILL; isAntiAlias = true
+                this.style = Paint.Style.FILL; isAntiAlias = true
             }
             val rect = RectF(
                 box.x * scale + offX, box.y * scale + offY,

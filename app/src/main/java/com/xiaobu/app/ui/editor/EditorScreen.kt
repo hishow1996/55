@@ -1261,6 +1261,7 @@ private fun SettingRow(label: String, content: @Composable () -> Unit) {
 
 // ---------- 节点行 ----------
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun NodeRow(
     flat: FlatNode,
