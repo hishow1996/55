@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -498,7 +499,10 @@ fun HomeScreen(nav: NavActions) {
                 } else {
                     // ---- 捷径 tab ----
                     LazyColumn(
-                        modifier = Modifier.weight(1f),
+                        // 对照官方捷径页：底色 #F9F9F9（全部页是白色），卡片为白色。
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(if (palette.isDark) palette.bg else Color(0xFFF9F9F9)),
                         contentPadding = PaddingValues(bottom = 110.dp)
                     ) {
                         item {
@@ -524,22 +528,20 @@ fun HomeScreen(nav: NavActions) {
                                 )
                             }
                         } else {
-                            items(shortcutDocs.chunked(2)) { rowDocs ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            // 官方是横向一排卡片（可左右滑），不是两列网格。
+                            item {
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    rowDocs.forEach { doc ->
+                                    items(shortcutDocs, key = { it.id }) { doc ->
                                         ShortcutCard(
                                             doc = doc,
-                                            modifier = Modifier.weight(1f),
                                             onClick = { openDoc(doc) },
                                             onLongClick = { quickAccessDoc = doc }
                                         )
                                     }
-                                    if (rowDocs.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
@@ -902,39 +904,30 @@ fun HomeScreen(nav: NavActions) {
     }
 }
 
-/** 捷径 tab 的快速访问卡片（两列）：浅灰圆角卡片，小文档线框图标 + 标题（对照 G2）。长按弹取消快速访问的单卡片菜单（对照官方图 191557）。 */
+/** 捷径 tab 的快速访问卡片（对照官方图 191557/150954）：横向一排，卡片 136x90dp，白底，DocCover 图标 + 单行标题。长按弹取消快速访问的单卡片菜单。 */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ShortcutCard(doc: Doc, modifier: Modifier = Modifier, onClick: () -> Unit, onLongClick: () -> Unit = {}) {
     val palette = LocalPalette.current
     Column(
         modifier = modifier
+            .width(136.dp)
+            .height(90.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
+            .background(if (palette.isDark) palette.capsuleBg else palette.surface)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(8.dp)
+            .padding(start = 12.dp, top = 18.dp, end = 12.dp, bottom = 12.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp, 36.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(palette.surface)
-                .border(1.dp, palette.divider, RoundedCornerShape(4.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.FormatListBulleted,
-                contentDescription = null,
-                tint = palette.hint,
-                modifier = Modifier.size(16.dp)
-            )
+        // 图标离卡片左缘 17dp（标题离左缘 12dp，图标再进 5dp），与官方一致。
+        Box(modifier = Modifier.padding(start = 5.dp)) {
+            DocCover(doc)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.weight(1f))
         Text(
             text = if (doc.title.isBlank()) "无标题" else doc.title,
             fontSize = 16.sp,
             color = palette.text,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
     }
