@@ -2945,17 +2945,21 @@ private fun IndentGlyph(decrease: Boolean, tint: Color, modifier: Modifier = Mod
     Canvas(modifier.size(20.dp)) {
         val stroke = 1.5.dp.toPx()
         val midY = size.height / 2f
-        val barX = if (decrease) size.width * 0.18f else size.width * 0.82f
+        // 官方实测（图二 171911，20dp 画布换算）：竖线在 0.12w（升级）/ 0.88w（降级），高 0.2h–0.8h；
+        // 箭头尖在 0.27w / 0.73w，与竖线留约 0.15w 间隙，箭头根在 0.55w / 0.45w，头高 ±0.28h。
+        // 原写法尖在 0.15w、竖线在 0.18w，箭头尖穿过竖线、两根斜线贴着竖线，画出来像 K。
+        val barX = if (decrease) size.width * 0.12f else size.width * 0.88f
         drawLine(
             tint, Offset(barX, size.height * 0.2f), Offset(barX, size.height * 0.8f),
             strokeWidth = stroke, cap = StrokeCap.Round
         )
-        val x0 = if (decrease) size.width * 0.7f else size.width * 0.3f
-        val x1 = if (decrease) size.width * 0.15f else size.width * 0.85f
-        drawLine(tint, Offset(x0, midY), Offset(x1, midY), strokeWidth = stroke, cap = StrokeCap.Round)
-        val headX = if (decrease) x1 + size.width * 0.18f else x1 - size.width * 0.18f
-        drawLine(tint, Offset(x1, midY), Offset(headX, midY - 6.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(tint, Offset(x1, midY), Offset(headX, midY + 6.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+        val tipX = if (decrease) size.width * 0.27f else size.width * 0.73f
+        val baseX = if (decrease) size.width * 0.55f else size.width * 0.45f
+        val tailX = if (decrease) size.width * 0.88f else size.width * 0.12f
+        drawLine(tint, Offset(tipX, midY), Offset(tailX, midY), strokeWidth = stroke, cap = StrokeCap.Round)
+        val headHalf = size.height * 0.28f
+        drawLine(tint, Offset(tipX, midY), Offset(baseX, midY - headHalf), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(tint, Offset(tipX, midY), Offset(baseX, midY + headHalf), strokeWidth = stroke, cap = StrokeCap.Round)
     }
 }
 
