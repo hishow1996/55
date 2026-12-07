@@ -65,7 +65,6 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mic
@@ -1106,12 +1105,7 @@ private fun BottomCapsuleNav(
             if (bottomTab == 0) {
                 HouseFilledGlyph(tint = palette.icon, doorColor = palette.capsuleBg)
             } else {
-                Icon(
-                    imageVector = Icons.Outlined.Home,
-                    contentDescription = "首页",
-                    tint = palette.hint,
-                    modifier = Modifier.size(20.dp)
-                )
+                HouseOutlineGlyph(tint = palette.icon)
             }
         }
         Box(

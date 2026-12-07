@@ -213,8 +213,48 @@ fun SearchGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 20.d
 }
 
 /**
- * 行尾折叠三角（对照官方图7–图10）：有子节点的行右缘，▾ 已展开 / ▸ 已折叠，实心小三角。
+ * 未选中房子（对照官方图二 152658 裁图）：与选中态 HouseFilledGlyph 同一套五边形轮廓
+ * （屋顶 0.5,0.125 / 墙 0.875,0.4375 / 底 0.875,0.875 / 0.125,0.875 / 0.125,0.4375，
+ * 圆角 2dp）与同一条门横线（x 0.36→0.64，y 0.75），只改描边 1.5dp 镂空、不填充。
+ * Material 的 Outlined.Home 是尖檐 + 底部矩形门洞缺口，与官方的圆角轮廓 + 内部短横门线不同，故自绘。
  */
+@Composable
+fun HouseOutlineGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val w = size.width
+        val h = size.height
+        val s = 1.5.dp.toPx()
+        val pts = listOf(
+            Offset(w * 0.5f, h * 0.125f),
+            Offset(w * 0.875f, h * 0.4375f),
+            Offset(w * 0.875f, h * 0.875f),
+            Offset(w * 0.125f, h * 0.875f),
+            Offset(w * 0.125f, h * 0.4375f)
+        )
+        val r = 2.dp.toPx()
+        val path = Path()
+        for (i in pts.indices) {
+            val prev = pts[(i + pts.size - 1) % pts.size]
+            val curr = pts[i]
+            val next = pts[(i + 1) % pts.size]
+            val d1 = (curr - prev).getDistance()
+            val d2 = (next - curr).getDistance()
+            val p1 = curr + (prev - curr) * (minOf(r, d1 / 2f) / d1)
+            val p2 = curr + (next - curr) * (minOf(r, d2 / 2f) / d2)
+            if (i == 0) path.moveTo(p1.x, p1.y) else path.lineTo(p1.x, p1.y)
+            path.quadraticBezierTo(curr.x, curr.y, p2.x, p2.y)
+        }
+        path.close()
+        drawPath(path, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawLine(
+            tint,
+            Offset(w * 0.36f, h * 0.75f),
+            Offset(w * 0.64f, h * 0.75f),
+            strokeWidth = s,
+            cap = StrokeCap.Round
+        )
+    }
+}
 @Composable
 fun CollapseTriangleGlyph(expanded: Boolean, tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 18.dp) {
     Canvas(modifier.size(glyphSize)) {
