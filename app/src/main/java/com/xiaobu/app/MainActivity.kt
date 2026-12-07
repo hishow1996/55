@@ -28,7 +28,6 @@ import com.xiaobu.app.ui.settings.AboutScreen
 import com.xiaobu.app.ui.settings.BackupScreen
 import com.xiaobu.app.ui.settings.DayStatusScreen
 import com.xiaobu.app.ui.settings.LockScreen
-import com.xiaobu.app.ui.settings.MembershipScreen
 import com.xiaobu.app.ui.settings.PrivacyScreen
 import com.xiaobu.app.ui.settings.SettingsScreen
 import com.xiaobu.app.ui.settings.TermsScreen
@@ -116,7 +115,6 @@ class MainActivity : ComponentActivity() {
                             HistoryScreen(nav, docId)
                         }
                         composable(Routes.SETTINGS) { SettingsScreen(nav) }
-                        composable(Routes.MEMBERSHIP) { MembershipScreen(nav) }
                         composable(Routes.ABOUT) { AboutScreen(nav) }
                         composable(Routes.TERMS) { TermsScreen(nav) }
                         composable(Routes.PRIVACY) { PrivacyScreen(nav) }

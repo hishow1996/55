@@ -1445,7 +1445,7 @@ private fun MenuListRow(
     }
 }
 
-/** “我的”页 tab（对照 G6/G7）：🔔 / 头像昵称 ID / 统计 / 金色会员横幅 / 今日状态卡片 / 入口列表。 */
+/** “我的”页 tab（对照 G6/G7）：🔔 / 头像昵称 ID / 统计 / 今日状态卡片 / 入口列表。 */
 @Composable
 private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
     val palette = LocalPalette.current
@@ -1551,43 +1551,7 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
             Box(Modifier.width(1.dp).height(32.dp).background(palette.divider))
             StatItem(value = wordsText, label = "编辑字数")
         }
-        Spacer(Modifier.height(20.dp))
-        // 金色会员横幅（对照 G6）：已开通 · 本地解锁
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(XiaobuColors.GoldBg)
-                .border(1.dp, XiaobuColors.GoldBorder, RoundedCornerShape(12.dp))
-                .clickable { nav.openMembership() }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "开通高级版",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = XiaobuColors.Gold
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "享无限文档主题、50G 云空间等权益",
-                    fontSize = 13.sp,
-                    color = XiaobuColors.Gold
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.Black)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text(text = "已开通", fontSize = 13.sp, color = Color.White)
-            }
-        }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         // 今日状态卡片（对照 G7）：左侧状态词 + 右侧 7×7 打卡圆点（淡紫为已打卡）
         Row(
             modifier = Modifier

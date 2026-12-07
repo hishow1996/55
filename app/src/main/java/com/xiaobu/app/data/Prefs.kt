@@ -48,7 +48,7 @@ class Prefs(context: Context) {
     val rememberPosition = boolFlow("remember_position", true)
     val enterTopicMode = intFlow("enter_topic", 0)
     val todayStatus = boolFlow("today_status", true)
-    val hideWatermark = boolFlow("hide_watermark", true) // 高级版权益：本地已解锁
+    val hideWatermark = boolFlow("hide_watermark", true) // 本地已解锁
     val proUnlocked = boolFlow("pro_unlocked", true) // 无支付，本地直接解锁
     val appLockEnabled = boolFlow("app_lock", false)
     val appLockPasswordHash = stringFlow("app_lock_pwd", "")

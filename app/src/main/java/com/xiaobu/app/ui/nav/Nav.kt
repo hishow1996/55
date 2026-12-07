@@ -15,7 +15,6 @@ object Routes {
     const val TEMPLATE_PREVIEW = "template_preview/{templateId}"
     const val HISTORY = "history/{docId}"
     const val SETTINGS = "settings"
-    const val MEMBERSHIP = "membership"
     const val ABOUT = "about"
     const val TERMS = "terms"
     const val PRIVACY = "privacy"
@@ -44,7 +43,6 @@ class NavActions(private val nav: NavController) {
     fun openTemplatePreview(templateId: String) = nav.navigate(Routes.templatePreview(templateId))
     fun openHistory(docId: String) = nav.navigate(Routes.history(docId))
     fun openSettings() = nav.navigate(Routes.SETTINGS)
-    fun openMembership() = nav.navigate(Routes.MEMBERSHIP)
     fun openAbout() = nav.navigate(Routes.ABOUT)
     fun openTerms() = nav.navigate(Routes.TERMS)
     fun openPrivacy() = nav.navigate(Routes.PRIVACY)
