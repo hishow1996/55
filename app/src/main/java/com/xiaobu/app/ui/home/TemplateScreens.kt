@@ -19,7 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -90,7 +90,7 @@ fun TemplateCenterScreen(nav: NavActions) {
         }
 
         if (templates.isEmpty()) {
-            EmptyState(text = "暂无模板", icon = Icons.Filled.Description)
+            EmptyState(text = "暂无模板", icon = Icons.Outlined.Description)
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -198,7 +198,7 @@ fun TemplatePreviewScreen(nav: NavActions, templateId: String) {
         }
 
         if (template == null) {
-            EmptyState(text = "模板不存在或已被删除", icon = Icons.Filled.Description)
+            EmptyState(text = "模板不存在或已被删除", icon = Icons.Outlined.Description)
         } else {
             // 只读大纲：按 parentId 缩进展示
             LazyColumn(

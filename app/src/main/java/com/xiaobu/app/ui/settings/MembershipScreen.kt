@@ -83,30 +83,30 @@ fun MembershipScreen(nav: NavActions) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(XiaobuColors.GoldBg)
                     .border(1.dp, XiaobuColors.GoldBorder, RoundedCornerShape(16.dp))
-                    .padding(20.dp),
+                    .padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
                     imageVector = Icons.Outlined.WorkspacePremium,
                     contentDescription = null,
                     tint = XiaobuColors.Gold,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(36.dp)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "小布高级版",
-                    fontSize = 22.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = XiaobuColors.Gold
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "全部权益本地已解锁，无需支付",
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     color = XiaobuColors.Gold
                 )
             }
@@ -114,7 +114,7 @@ fun MembershipScreen(nav: NavActions) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(palette.capsuleBg)
                     .padding(4.dp)
@@ -127,12 +127,12 @@ fun MembershipScreen(nav: NavActions) {
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (isSelected) XiaobuColors.Primary else Color.Transparent)
                             .clickable { selected = index }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             text = item.name,
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             color = if (isSelected) Color.White else palette.text
                         )
@@ -156,34 +156,36 @@ fun MembershipScreen(nav: NavActions) {
                     Text(text = tier.period, fontSize = 15.sp, color = palette.hint)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(text = tier.name, fontSize = 16.sp, color = palette.text)
+                Text(text = tier.name, fontSize = 15.sp, color = palette.text)
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             SettingsSectionLabel("会员权益")
             Benefits.forEach { (name, available) ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (available) {
                         Icon(
                             Icons.Filled.Check,
                             contentDescription = null,
-                            tint = XiaobuColors.Primary
+                            tint = XiaobuColors.Primary,
+                            modifier = Modifier.size(20.dp)
                         )
                     } else {
                         Icon(
                             Icons.Filled.Check,
                             contentDescription = null,
-                            tint = palette.divider
+                            tint = palette.divider,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     Text(
                         text = name,
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                         color = if (available) palette.text else palette.hint,
                         modifier = Modifier.weight(1f)
                     )
@@ -207,7 +209,7 @@ fun MembershipScreen(nav: NavActions) {
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = { activated = true },
                 enabled = !isUnlocked,
@@ -218,11 +220,11 @@ fun MembershipScreen(nav: NavActions) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .height(48.dp)
+                    .height(44.dp)
             ) {
                 Text(
                     text = if (isUnlocked) "已开通 · 本地解锁" else "立即开通",
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     color = Color.White
                 )
             }
@@ -233,7 +235,7 @@ fun MembershipScreen(nav: NavActions) {
                 color = palette.hint,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
             )
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }

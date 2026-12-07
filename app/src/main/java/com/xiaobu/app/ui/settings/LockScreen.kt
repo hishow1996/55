@@ -18,7 +18,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -98,17 +98,17 @@ fun LockScreen(onUnlocked: () -> Unit) {
             .padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(120.dp))
+        Spacer(modifier = Modifier.height(96.dp))
         Icon(
-            Icons.Filled.Lock,
+            Icons.Outlined.Lock,
             contentDescription = null,
             tint = XiaobuColors.Primary,
-            modifier = Modifier.size(56.dp)
+            modifier = Modifier.size(48.dp)
         )
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = "小布",
-            fontSize = 24.sp,
+            fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             color = palette.text
         )
@@ -118,7 +118,7 @@ fun LockScreen(onUnlocked: () -> Unit) {
             fontSize = 15.sp,
             color = palette.hint
         )
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(24.dp))
         OutlinedTextField(
             value = password,
             onValueChange = { password = it; error = "" },
@@ -152,22 +152,22 @@ fun LockScreen(onUnlocked: () -> Unit) {
             Spacer(modifier = Modifier.height(12.dp))
             Text(text = error, color = XiaobuColors.Danger, fontSize = 14.sp)
         }
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
         Button(
             onClick = { submit() },
             colors = ButtonDefaults.buttonColors(containerColor = XiaobuColors.Primary),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
+                .height(44.dp)
         ) {
             Text(
                 text = if (isSetup) "设置密码并进入" else "解锁",
-                fontSize = 16.sp,
+                fontSize = 15.sp,
                 color = Color.White
             )
         }
         if (showFingerprint) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             OutlinedButton(
                 onClick = {
                     startBiometricAuth(
@@ -178,18 +178,18 @@ fun LockScreen(onUnlocked: () -> Unit) {
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(44.dp)
             ) {
                 Icon(Icons.Filled.Fingerprint, contentDescription = null, tint = XiaobuColors.Primary)
                 Spacer(modifier = Modifier.padding(start = 8.dp))
-                Text(text = "指纹解锁", fontSize = 16.sp, color = XiaobuColors.Primary)
+                Text(text = "指纹解锁", fontSize = 15.sp, color = XiaobuColors.Primary)
             }
             if (biometricError.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(text = biometricError, color = XiaobuColors.Danger, fontSize = 13.sp)
             }
         }
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
         Text(
             text = "忘记密码只能清除应用数据，请妥善保管。",
             fontSize = 13.sp,

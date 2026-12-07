@@ -129,9 +129,9 @@ fun BackupScreen(nav: NavActions) {
                 colors = ButtonDefaults.buttonColors(containerColor = XiaobuColors.Primary),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(44.dp)
             ) {
-                Text("备份到文件", fontSize = 16.sp, color = Color.White)
+                Text("备份到文件", fontSize = 15.sp, color = Color.White)
             }
             Spacer(modifier = Modifier.height(24.dp))
             Text(text = "恢复", fontSize = 16.sp, color = palette.text)
@@ -147,9 +147,9 @@ fun BackupScreen(nav: NavActions) {
                 enabled = !busy,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(44.dp)
             ) {
-                Text("从文件恢复", fontSize = 16.sp, color = XiaobuColors.Primary)
+                Text("从文件恢复", fontSize = 15.sp, color = XiaobuColors.Primary)
             }
             if (message.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(16.dp))

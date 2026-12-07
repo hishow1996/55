@@ -253,30 +253,30 @@ private fun SettingsListContent(nav: NavActions, onOpenToolbar: () -> Unit, onOp
     if (deleteAccountDialog) {
         AlertDialog(
             onDismissRequest = { deleteAccountDialog = false },
-            title = { Text("永久删除账号") },
+            title = { Text("永久删除账号", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.text) },
             text = {
                 Text(
                     text = "小布是本地应用，没有云端账号。\n\n如需清除本机全部文档与设置，请在手机系统设置 → 应用管理 → 小布 → 存储中清除应用数据，此操作不可恢复。",
-                    fontSize = 13.sp, color = palette.text
+                    fontSize = 15.sp, color = palette.textSecond
                 )
             },
             confirmButton = {
-                TextButton(onClick = { deleteAccountDialog = false }) { Text("知道了", color = XiaobuColors.Primary) }
+                TextButton(onClick = { deleteAccountDialog = false }) { Text("知道了", color = XiaobuColors.Primary, fontSize = 15.sp) }
             }
         )
     }
     if (exitDialog) {
         AlertDialog(
             onDismissRequest = { exitDialog = false },
-            title = { Text("退出登录") },
+            title = { Text("退出登录", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.text) },
             text = {
                 Text(
                     text = "小布是本地应用，无需登录账号，当前没有可退出的登录状态。",
-                    fontSize = 13.sp, color = palette.text
+                    fontSize = 15.sp, color = palette.textSecond
                 )
             },
             confirmButton = {
-                TextButton(onClick = { exitDialog = false }) { Text("知道了", color = XiaobuColors.Primary) }
+                TextButton(onClick = { exitDialog = false }) { Text("知道了", color = XiaobuColors.Primary, fontSize = 15.sp) }
             }
         )
     }
@@ -403,7 +403,7 @@ private fun AppLockPasswordDialog(isChange: Boolean, onDismiss: () -> Unit, onSa
     var error by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isChange) "修改密码" else "设置密码") },
+        title = { Text(if (isChange) "修改密码" else "设置密码", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.text) },
         text = {
             Column {
                 OutlinedTextField(
@@ -441,10 +441,10 @@ private fun AppLockPasswordDialog(isChange: Boolean, onDismiss: () -> Unit, onSa
                         onSaved()
                     }
                 }
-            }) { Text("保存", color = XiaobuColors.Primary) }
+            }) { Text("保存", color = XiaobuColors.Primary, fontSize = 15.sp) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text("取消", color = palette.hint, fontSize = 15.sp) }
         }
     )
 }
@@ -588,7 +588,7 @@ fun SettingsChoiceDialog(
     val palette = LocalPalette.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.text) },
         text = {
             Column {
                 options.forEachIndexed { index, option ->
@@ -606,7 +606,7 @@ fun SettingsChoiceDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text("取消", color = palette.hint, fontSize = 15.sp) }
         }
     )
 }
@@ -616,17 +616,17 @@ fun SettingsTextDialog(title: String, text: String, onDismiss: () -> Unit) {
     val palette = LocalPalette.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.text) },
         text = {
             Text(
                 text = text,
-                fontSize = 13.sp,
-                color = palette.text,
+                fontSize = 15.sp,
+                color = palette.textSecond,
                 modifier = Modifier.verticalScroll(rememberScrollState())
             )
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("知道了", color = XiaobuColors.Primary) }
+            TextButton(onClick = onDismiss) { Text("知道了", color = XiaobuColors.Primary, fontSize = 15.sp) }
         }
     )
 }

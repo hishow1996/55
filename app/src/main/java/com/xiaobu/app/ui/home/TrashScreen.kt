@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,7 +60,7 @@ fun TrashScreen(nav: NavActions) {
         SettingsTopBar(title = "回收站", onBack = { nav.back() })
 
         if (trashDocs.isEmpty()) {
-            EmptyState(text = "回收站是空的", icon = Icons.Filled.Delete)
+            EmptyState(text = "回收站是空的", icon = Icons.Outlined.Delete)
         } else {
             Text(
                 text = "删除后 7 天内可恢复，彻底删除后不可恢复",
@@ -84,12 +84,12 @@ fun TrashScreen(nav: NavActions) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (doc.title.isBlank()) "无标题" else doc.title,
-                                fontSize = 16.sp,
+                                fontSize = 18.sp,
                                 color = palette.text,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 text = "删除于 ${formatEditTime(doc.trashedAt ?: doc.updatedAt)}",
                                 fontSize = 13.sp,

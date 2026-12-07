@@ -159,7 +159,7 @@ fun DayStatusScreen(nav: NavActions) {
                 colors = ButtonDefaults.buttonColors(containerColor = XiaobuColors.Primary),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(44.dp)
             ) {
                 Text("保存", fontSize = 15.sp, color = Color.White)
             }

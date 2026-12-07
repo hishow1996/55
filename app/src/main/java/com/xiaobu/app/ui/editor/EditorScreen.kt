@@ -1590,7 +1590,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
         val d = doc
         AlertDialog(
             onDismissRequest = { showStats = false },
-            title = { Text("文档统计", color = palette.text, fontWeight = FontWeight.Bold) },
+            title = { Text("文档统计", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     Text("主题数：${d?.nodeCount ?: allNodes.size}", color = palette.textSecond, fontSize = 15.sp)
@@ -1602,7 +1602,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showStats = false }) { Text("关闭", color = XiaobuColors.Primary) }
+                TextButton(onClick = { showStats = false }) { Text("关闭", color = XiaobuColors.Primary, fontSize = 15.sp) }
             },
             containerColor = palette.surface
         )
@@ -1654,7 +1654,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
     fullscreenImage?.let { node ->
         AlertDialog(
             onDismissRequest = { fullscreenImage = null },
-            title = { Text("图片", color = palette.text, fontWeight = FontWeight.Bold) },
+            title = { Text("图片", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
             text = {
                 if (node.imagePath != null) {
                     AsyncImage(
@@ -1667,7 +1667,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { fullscreenImage = null }) { Text("关闭", color = XiaobuColors.Primary) }
+                TextButton(onClick = { fullscreenImage = null }) { Text("关闭", color = XiaobuColors.Primary, fontSize = 15.sp) }
             },
             containerColor = palette.surface
         )
@@ -1691,7 +1691,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
         var tableData by remember(node.id) { mutableStateOf(parseTable(node.tableJson)) }
         AlertDialog(
             onDismissRequest = { tableNode = null },
-            title = { Text("表格", color = palette.text, fontWeight = FontWeight.Bold) },
+            title = { Text("表格", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
             text = {
                 TableEditor(initial = tableData, onChange = { tableData = it })
             },
@@ -1699,15 +1699,15 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 TextButton(onClick = {
                     scope.launch { repo.updateNode(node.copy(tableJson = tableToJson(tableData))) }
                     tableNode = null
-                }) { Text("保存", color = XiaobuColors.Primary, fontWeight = FontWeight.Bold) }
+                }) { Text("保存", color = XiaobuColors.Primary, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 Row {
                     TextButton(onClick = {
                         scope.launch { repo.updateNode(node.copy(tableJson = null)) }
                         tableNode = null
-                    }) { Text("删除表格", color = XiaobuColors.Danger) }
-                    TextButton(onClick = { tableNode = null }) { Text("取消", color = palette.hint) }
+                    }) { Text("删除表格", color = XiaobuColors.Danger, fontSize = 15.sp) }
+                    TextButton(onClick = { tableNode = null }) { Text("取消", color = palette.hint, fontSize = 15.sp) }
                 }
             },
             containerColor = palette.surface

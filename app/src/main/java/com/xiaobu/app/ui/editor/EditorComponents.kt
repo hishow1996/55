@@ -316,12 +316,13 @@ fun ConfirmDialog(
                 Text(
                     confirmText,
                     color = if (danger) XiaobuColors.Danger else XiaobuColors.Primary,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(dismissText, color = palette.hint) }
+            TextButton(onClick = onDismiss) { Text(dismissText, color = palette.hint, fontSize = 15.sp) }
         },
         containerColor = palette.surface
     )
@@ -351,7 +352,7 @@ fun TextInputDialog(
                 .padding(top = 20.dp)
         ) {
             Text(
-                title, color = palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                title, color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )

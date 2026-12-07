@@ -47,14 +47,14 @@ fun AboutScreen(nav: NavActions) {
                 painter = painterResource(R.mipmap.ic_launcher),
                 contentDescription = "小布应用图标",
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(64.dp)
                     .clip(RoundedCornerShape(16.dp))
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(text = "小布", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = palette.text)
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(text = "小布", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.text)
             Spacer(modifier = Modifier.height(4.dp))
             Text(text = "版本 1.0.0", fontSize = 14.sp, color = palette.hint)
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = "小布是一款本地大纲笔记与思维导图工具。\n\n" +
                     "用树形结构记录想法：大纲与思维导图一键切换，支持待办、提醒、表格、挖空、标签、链接、图片与历史版本。\n\n" +
@@ -62,7 +62,7 @@ fun AboutScreen(nav: NavActions) {
                 fontSize = 15.sp,
                 color = palette.textSecond
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             Text(text = "本地版 · 数据仅存本机", fontSize = 13.sp, color = palette.hint)
         }
     }
@@ -84,8 +84,8 @@ fun TermsScreen(nav: NavActions) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            Text(text = "小布服务条款", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.text)
-            Spacer(modifier = Modifier.height(16.dp))
+            Text(text = "小布服务条款", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = palette.text)
+            Spacer(modifier = Modifier.height(12.dp))
             TermsBody(palette.textSecond)
         }
     }
@@ -126,8 +126,8 @@ fun PrivacyScreen(nav: NavActions) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            Text(text = "小布隐私政策", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.text)
-            Spacer(modifier = Modifier.height(16.dp))
+            Text(text = "小布隐私政策", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = palette.text)
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = "一、我们收集的信息\n" +
                     "不收集个人信息。本应用不设账号，不要求提供手机号、邮箱、姓名等任何个人信息，不收集设备标识、位置信息与通讯录。\n\n" +

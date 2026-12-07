@@ -23,7 +23,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.MoreHoriz
@@ -214,7 +214,7 @@ private fun Modifier.combinedClickableForDoc(
 
 /** 空状态：图标 + 提示文字。 */
 @Composable
-fun EmptyState(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Filled.Search) {
+fun EmptyState(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Outlined.Search) {
     val palette = LocalPalette.current
     Column(
         modifier = Modifier
@@ -289,7 +289,7 @@ fun InputDialog(
                 .padding(top = 20.dp)
         ) {
             Text(
-                title, color = palette.text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                title, color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
