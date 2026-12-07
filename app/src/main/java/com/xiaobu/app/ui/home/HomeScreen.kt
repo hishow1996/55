@@ -158,6 +158,7 @@ fun HomeScreen(nav: NavActions) {
     var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var menuDoc by remember { mutableStateOf<Doc?>(null) }
+    var quickAccessDoc by remember { mutableStateOf<Doc?>(null) } // 长按快速访问卡片弹出的单卡片菜单
     var showNewSheet by remember { mutableStateOf(false) }
     var showCoverSheet by remember { mutableStateOf(false) }
     var showCreateFolder by remember { mutableStateOf(false) }
@@ -534,7 +535,8 @@ fun HomeScreen(nav: NavActions) {
                                         ShortcutCard(
                                             doc = doc,
                                             modifier = Modifier.weight(1f),
-                                            onClick = { openDoc(doc) }
+                                            onClick = { openDoc(doc) },
+                                            onLongClick = { quickAccessDoc = doc }
                                         )
                                     }
                                     if (rowDocs.size == 1) Spacer(Modifier.weight(1f))
@@ -680,6 +682,29 @@ fun HomeScreen(nav: NavActions) {
                     scope.launch {
                         repo.trashDoc(doc)
                         toast("已移入回收站")
+                    }
+                }
+            )
+        }
+    }
+
+    // 快速访问卡片长按 BottomSheet（对照官方图 191557）：浅灰底 + 一张白卡（带斜线闪电 + “快速访问”），点后取消快速访问。
+    quickAccessDoc?.let { doc ->
+        ModalBottomSheet(
+            onDismissRequest = { quickAccessDoc = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight,
+            // 与文档菜单一致：官方顶部没有拖动横杠。
+            dragHandle = null
+        ) {
+            QuickAccessSheet(
+                doc = doc,
+                onDismiss = { quickAccessDoc = null },
+                onRemove = {
+                    quickAccessDoc = null
+                    scope.launch {
+                        repo.setShortcut(doc, false)
+                        toast("已取消快速访问")
                     }
                 }
             )
@@ -877,15 +902,16 @@ fun HomeScreen(nav: NavActions) {
     }
 }
 
-/** 捷径 tab 的快速访问卡片（两列）：浅灰圆角卡片，小文档线框图标 + 标题（对照 G2）。 */
+/** 捷径 tab 的快速访问卡片（两列）：浅灰圆角卡片，小文档线框图标 + 标题（对照 G2）。长按弹取消快速访问的单卡片菜单（对照官方图 191557）。 */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ShortcutCard(doc: Doc, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun ShortcutCard(doc: Doc, modifier: Modifier = Modifier, onClick: () -> Unit, onLongClick: () -> Unit = {}) {
     val palette = LocalPalette.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
-            .clickable { onClick() }
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(8.dp)
     ) {
         Box(
@@ -1375,6 +1401,59 @@ private fun DocMenuSheet(
                 },
                 onClick = onDelete
             )
+        }
+    }
+}
+
+/** 快速访问卡片长按菜单（对照官方图 191557）：浅灰底 sheet，标题 + ✕，一张白卡（带斜线闪电 + “快速访问”），点后取消快速访问。 */
+@Composable
+private fun QuickAccessSheet(
+    doc: Doc,
+    onDismiss: () -> Unit,
+    onRemove: () -> Unit
+) {
+    val palette = LocalPalette.current
+    Column(modifier = Modifier.padding(top = 4.dp, bottom = 24.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (doc.title.isBlank()) "无标题" else doc.title,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            // 关闭钮与文档菜单一致：36dp 浅灰圆 + 20dp 深色细线 ✕。
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(palette.capsuleBg)
+                    .clickable { onDismiss() },
+                contentAlignment = Alignment.Center
+            ) {
+                CloseGlyph(tint = palette.icon, glyphSize = 20.dp)
+            }
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(palette.surface)
+                .clickable { onRemove() }
+                .padding(vertical = 14.dp)
+        ) {
+            FlashOffOutlineGlyph(tint = palette.icon, size = 26.dp)
+            Spacer(Modifier.height(10.dp))
+            Text(text = "快速访问", fontSize = 15.sp, color = palette.text)
         }
     }
 }
@@ -1883,8 +1962,8 @@ fun FlashOutlineGlyph(tint: Color, modifier: Modifier = Modifier, size: Dp = 18.
 
 /** 带斜线的镂空闪电（1.5dp 细线自绘）：已加入快速访问时用，同一闪电轮廓 + 一条左上到右下的斜线。 */
 @Composable
-private fun FlashOffOutlineGlyph(tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(18.dp)) {
+private fun FlashOffOutlineGlyph(tint: Color, modifier: Modifier = Modifier, size: Dp = 18.dp) {
+    Canvas(modifier.size(size)) {
         val w = size.width
         val h = size.height
         val stroke = 1.5.dp.toPx()
