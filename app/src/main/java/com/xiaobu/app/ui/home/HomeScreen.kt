@@ -1310,30 +1310,31 @@ private fun NewDocSheet(
                 CloseGlyph(tint = palette.icon, glyphSize = 20.dp)
             }
         }
+        // 两行图标按官方等宽四列排布：每项 weight(1f)，图标在各自等宽列内居中，
+        // 两行图标中心对齐、间距相等。原 SpaceEvenly 按标签宽度分项（导入 2 字窄、语音转大纲 5 字宽），
+        // 第一行中心距 273/253/212px 不等、两行错位 29-78px；官方行内距约 252px、两行错位仅约 15px。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .padding(horizontal = 16.dp)
         ) {
             // 第一行：官方是实心彩色图标（对照图 191855），不是描边；颜色为官方实测值。
-            NewSheetItem(label = "大纲笔记", tint = Color(0xFF5050D0), onClick = onOutline, iconContent = { DocFilledGlyph(tint = Color(0xFF5050D0)) })
-            NewSheetItem(label = "思维导图", tint = Color(0xFF40B030), onClick = onMindMap, iconContent = { MindMapFilledGlyph(tint = Color(0xFF40B030)) })
-            NewSheetItem(label = "文件夹", tint = Color(0xFF787890), onClick = onFolder, iconContent = { FolderFilledGlyph(tint = Color(0xFF787890)) })
-            NewSheetItem(label = "导入", tint = Color(0xFF787890), onClick = { onUnsupported("导入") }, iconContent = { ImportFilledGlyph(tint = Color(0xFF787890)) })
+            NewSheetItem(label = "大纲笔记", tint = Color(0xFF5050D0), onClick = onOutline, modifier = Modifier.weight(1f), iconContent = { DocFilledGlyph(tint = Color(0xFF5050D0)) })
+            NewSheetItem(label = "思维导图", tint = Color(0xFF40B030), onClick = onMindMap, modifier = Modifier.weight(1f), iconContent = { MindMapFilledGlyph(tint = Color(0xFF40B030)) })
+            NewSheetItem(label = "文件夹", tint = Color(0xFF787890), onClick = onFolder, modifier = Modifier.weight(1f), iconContent = { FolderFilledGlyph(tint = Color(0xFF787890)) })
+            NewSheetItem(label = "导入", tint = Color(0xFF787890), onClick = { onUnsupported("导入") }, modifier = Modifier.weight(1f), iconContent = { ImportFilledGlyph(tint = Color(0xFF787890)) })
         }
         Spacer(Modifier.height(12.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .padding(horizontal = 16.dp)
         ) {
             // 第二行：粘贴是素面剪贴板（官方无行内线）、语音转大纲是音频波形（官方不是麦克风）。
-            NewSheetItem(label = "粘贴文字", tint = palette.icon, onClick = onPaste, iconContent = { ClipboardOutlineGlyph(tint = palette.icon) })
-            NewSheetItem(icon = Icons.Outlined.PhotoCamera, label = "拍照扫描", tint = palette.icon, onClick = { onUnsupported("拍照扫描") })
-            NewSheetItem(icon = Icons.Outlined.PictureAsPdf, label = "文档提取", tint = palette.icon, onClick = { onUnsupported("文档提取") })
-            NewSheetItem(label = "语音转大纲", tint = palette.icon, onClick = { onUnsupported("语音转大纲") }, iconContent = { AudioWaveGlyph(tint = palette.icon) })
+            NewSheetItem(label = "粘贴文字", tint = palette.icon, onClick = onPaste, modifier = Modifier.weight(1f), iconContent = { ClipboardOutlineGlyph(tint = palette.icon) })
+            NewSheetItem(icon = Icons.Outlined.PhotoCamera, label = "拍照扫描", tint = palette.icon, onClick = { onUnsupported("拍照扫描") }, modifier = Modifier.weight(1f))
+            NewSheetItem(icon = Icons.Outlined.PictureAsPdf, label = "文档提取", tint = palette.icon, onClick = { onUnsupported("文档提取") }, modifier = Modifier.weight(1f))
+            NewSheetItem(label = "语音转大纲", tint = palette.icon, onClick = { onUnsupported("语音转大纲") }, modifier = Modifier.weight(1f), iconContent = { AudioWaveGlyph(tint = palette.icon) })
         }
         Spacer(Modifier.height(16.dp))
         Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
