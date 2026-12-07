@@ -53,15 +53,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path as ComposePath
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.widget.Toast
@@ -500,7 +503,7 @@ fun ImageAnnotationEditor(
                                 // 底图（Fit 铺满本 Canvas）。
                                 drawImage(
                                     image = imageBitmap,
-                                    dstSize = Size(size.width, size.height),
+                                    dstSize = IntSize(size.width.toInt(), size.height.toInt()),
                                 )
 
                                 // 已提交的操作（按栈顺序绘制）。
@@ -802,7 +805,7 @@ private fun DrawScope.drawMosaicPreview(
             clipPath(clip) {
                 drawImage(
                     image = pixelated,
-                    dstSize = Size(canvasWidth, canvasHeight),
+                    dstSize = IntSize(canvasWidth.toInt(), canvasHeight.toInt()),
                 )
             }
         },

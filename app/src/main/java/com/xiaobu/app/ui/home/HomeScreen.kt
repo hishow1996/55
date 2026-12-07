@@ -1854,7 +1854,7 @@ private fun flashBoltPath(w: Float, h: Float): Path {
 fun FlashOutlineGlyph(tint: Color, modifier: Modifier = Modifier, size: Dp = 18.dp) {
     Canvas(modifier.size(size)) {
         drawPath(
-            flashBoltPath(size.width, size.height), tint,
+            flashBoltPath(this.size.width, this.size.height), tint,
             style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
     }

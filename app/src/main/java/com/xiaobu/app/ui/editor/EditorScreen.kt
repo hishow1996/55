@@ -244,6 +244,7 @@ private fun highlightSearchMatches(text: AnnotatedString, query: String): Annota
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun EditorScreen(nav: NavActions, docId: String) {
     val repo = App.repo
