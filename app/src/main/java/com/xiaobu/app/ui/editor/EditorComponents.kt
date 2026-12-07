@@ -472,6 +472,13 @@ fun TodoCheckbox(
 
 /** 表格编辑器（弹窗内使用）：可编辑每个单元格，增删行列。 */
 @Composable
+/**
+ * 表格结构设置（对话框内，瘦身版）：只读预览网格 + 加减行列。
+ * 单元格内容不在这里改（图一表格里直接输入）；预览只显示当前内容与形状（单行截断），
+ * 点 +行/+列/−行/−列时预览立即跟着变，点保存后才写库、点取消恢复原样。
+ * 格子单行，行高统一（旧版格子是无行数限制的输入框，字多换行会把一行撑高）。
+ */
+@Composable
 fun TableEditor(
     initial: TableData,
     onChange: (TableData) -> Unit,
@@ -484,22 +491,21 @@ fun TableEditor(
         onChange(next)
     }
     Column(modifier = modifier) {
-        data.rows.forEachIndexed { r, row ->
+        // 只读预览：显示当前内容与形状，单行截断、行高统一。
+        data.rows.forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                row.forEachIndexed { c, cell ->
-                    BasicTextField(
-                        value = cell,
-                        onValueChange = { v ->
-                            val rows = data.rows.map { it.toMutableList() }
-                            rows[r][c] = v
-                            commit(TableData(rows.map { it.toList() }))
-                        },
-                        textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
-                        modifier = Modifier
+                row.forEach { cell ->
+                    Box(
+                        Modifier
                             .weight(1f)
                             .border(1.dp, palette.divider, RoundedCornerShape(4.dp))
                             .padding(horizontal = 6.dp, vertical = 6.dp)
-                    )
+                    ) {
+                        Text(
+                            cell.ifBlank { " " }, color = palette.text,
+                            fontSize = 14.sp, maxLines = 1
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(4.dp))

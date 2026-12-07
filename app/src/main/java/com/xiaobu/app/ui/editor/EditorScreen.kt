@@ -318,12 +318,20 @@ fun EditorScreen(nav: NavActions, docId: String) {
             focusManager.clearFocus()
             focusedNodeId = null
             descEditingNodeId = null
+            focusedTableCell = null
         }
     }
     var fullscreenImage by remember { mutableStateOf<Node?>(null) }
     var annotatingNode by remember { mutableStateOf<Node?>(null) }
     var resizingImageNodeId by remember { mutableStateOf<String?>(null) }
     var tableNode by remember { mutableStateOf<Node?>(null) }
+    // 格子内联编辑的最新内容（节点 id → 表格）；防抖写库前打开结构对话框时，
+    // 对话框用这份最新内容初始化，避免 500ms 内的输入被旧库值覆盖。
+    var pendingTable by remember { mutableStateOf<Pair<String, TableData>?>(null) }
+    // 正在编辑的表格格子（节点 id，行，列）；退出键盘/点标题/点描述时清空。
+    var focusedTableCell by remember { mutableStateOf<Triple<String, Int, Int>?>(null) }
+    // 删表二次确认。
+    var showDeleteTableConfirm by remember { mutableStateOf(false) }
     var inputTarget by remember { mutableStateOf<Pair<String, Node>?>(null) } // kind to node
     var deleteImageNode by remember { mutableStateOf<Node?>(null) }
     var revealedCloze by remember { mutableStateOf(setOf<String>()) }
@@ -1713,7 +1721,29 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     }
                                 }
                             },
-                            onTableClick = { if (!readOnly) { descEditingNodeId = null; tableNode = it } },
+                            onTableCellFocus = { node, r, c, focused ->
+                                if (focused) {
+                                    focusedTableCell = Triple(node.id, r, c)
+                                    focusedNodeId = node.id
+                                    selectedNodeId = node.id
+                                    descEditingNodeId = null
+                                } else if (focusedTableCell?.first == node.id &&
+                                    focusedTableCell?.second == r && focusedTableCell?.third == c
+                                ) {
+                                    focusedTableCell = null
+                                }
+                            },
+                            isTableCellFocused = focusedTableCell?.first == flat.node.id,
+                            onTableDebounced = { node, data ->
+                                scope.launch {
+                                    repo.updateNode(node.copy(tableJson = tableToJson(data)))
+                                    repo.refreshDocStats(docId)
+                                    if (pendingTable?.first == node.id) pendingTable = null
+                                }
+                            },
+                            onTableCellChange = { node, data ->
+                                pendingTable = node.id to data
+                            },
                             onDescEdit = { if (!readOnly && !multiSelecting) descEditingNodeId = it.id },
                             isDescEditing = flat.node.id == descEditingNodeId,
                             onDescBlur = { node ->
@@ -2208,8 +2238,15 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
     }
 
+    // 表格结构设置：只读预览 + 加减行列（内容在图一表格里直接输入，不在这里改）。
+    // 初始化用格子内联编辑的最新内容（若有），否则用库值，避免覆盖 500ms 内的输入。
     tableNode?.let { node ->
-        var tableData by remember(node.id) { mutableStateOf(parseTable(node.tableJson)) }
+        var tableData by remember(node.id) {
+            mutableStateOf(
+                pendingTable?.takeIf { it.first == node.id }?.second
+                    ?: parseTable(node.tableJson)
+            )
+        }
         AlertDialog(
             onDismissRequest = { tableNode = null },
             title = { Text("表格", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
@@ -2224,11 +2261,36 @@ fun EditorScreen(nav: NavActions, docId: String) {
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = {
-                        scope.launch { repo.updateNode(node.copy(tableJson = null)) }
-                        tableNode = null
-                    }) { Text("删除表格", color = XiaobuColors.Danger, fontSize = 15.sp) }
+                    TextButton(onClick = { showDeleteTableConfirm = true }) {
+                        Text("删除表格", color = XiaobuColors.Danger, fontSize = 15.sp)
+                    }
                     TextButton(onClick = { tableNode = null }) { Text("取消", color = palette.hint, fontSize = 15.sp) }
+                }
+            },
+            containerColor = palette.surface
+        )
+    }
+
+    // 删表二次确认：确认后先推撤销快照（撤销可恢复表格），再删表。
+    if (showDeleteTableConfirm) {
+        val node = tableNode
+        AlertDialog(
+            onDismissRequest = { showDeleteTableConfirm = false },
+            title = { Text("删除表格", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+            text = { Text("确定要删除这个表格吗？表格内容将一并删除，可用撤销恢复。", color = palette.text, fontSize = 15.sp) },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (node != null) {
+                        pushSnapshot()
+                        scope.launch { repo.updateNode(node.copy(tableJson = null)) }
+                    }
+                    showDeleteTableConfirm = false
+                    tableNode = null
+                }) { Text("删除", color = XiaobuColors.Danger, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteTableConfirm = false }) {
+                    Text("取消", color = palette.hint, fontSize = 15.sp)
                 }
             },
             containerColor = palette.surface
@@ -2327,7 +2389,13 @@ private fun NodeRow(
     onMove: (Node, Boolean) -> Unit,
     onLinkClick: (String) -> Unit,
     onClozeToggle: (Node) -> Unit,
-    onTableClick: (Node) -> Unit,
+    // 表格格子直接输入：本节点是否有格子正获得焦点（标题抢焦点时要让位），
+    // 格子焦点变化上报（节点，行，列，是否获得焦点），格子内容防抖写库，
+    // 格子每次敲字上报最新表格（供结构对话框初始化，避免覆盖 500ms 内的输入）。
+    isTableCellFocused: Boolean = false,
+    onTableCellFocus: (Node, Int, Int, Boolean) -> Unit = { _, _, _, _ -> },
+    onTableDebounced: (Node, TableData) -> Unit = { _, _ -> },
+    onTableCellChange: (Node, TableData) -> Unit = { _, _ -> },
     onDescEdit: (Node) -> Unit,
     isDescEditing: Boolean,
     onDescBlur: (Node) -> Unit,
@@ -2355,8 +2423,17 @@ private fun NodeRow(
         delay(500)
         if (text != node.text) onTextDebounced(node, text)
     }
-    LaunchedEffect(isFocused) {
-        if (isFocused) runCatching { focusRequester.requestFocus() }
+    // 表格内容：本地 state + 500ms 防抖写库（与标题/描述同一套，不推撤销快照）。
+    // 提到 if 外（条件 remember 会在表格增删时错位）；无表时直接返回，不写库。
+    var tableData by remember(node.id, node.tableJson) { mutableStateOf(parseTable(node.tableJson)) }
+    LaunchedEffect(tableData) {
+        if (node.tableJson.isNullOrBlank()) return@LaunchedEffect
+        delay(500)
+        if (tableToJson(tableData) != node.tableJson) onTableDebounced(node, tableData)
+    }
+    LaunchedEffect(isFocused, isTableCellFocused) {
+        // 格子获得焦点时不抢回标题（否则点格子会被标题夺走焦点）。
+        if (isFocused && !isTableCellFocused) runCatching { focusRequester.requestFocus() }
     }
 
     // 描述行内编辑：与标题同一套保存方式（本地 state + 500ms 防抖写库，不推撤销快照）。
@@ -2645,28 +2722,48 @@ private fun NodeRow(
                         )
                     }
                 }
-                // 表格预览：真网格（对照 G30/123400），点按打开表格编辑器。
+                // 表格：格子直接输入（单行，行高统一）。只读/多选时只显示文本。
+                // 结构设置（加减行列/删表）走工具栏表格按钮打开的对话框，不再点表格进对话框。
                 if (!node.tableJson.isNullOrBlank()) {
-                    val table = parseTable(node.tableJson)
                     Column(
                         Modifier
                             .fillMaxWidth()
                             .padding(top = 4.dp)
-                            .clickable { onTableClick(node) }
                     ) {
-                        table.rows.forEach { row ->
+                        tableData.rows.forEachIndexed { r, row ->
                             Row(Modifier.fillMaxWidth()) {
-                                row.forEach { cell ->
+                                row.forEachIndexed { c, cell ->
                                     Box(
                                         Modifier
                                             .weight(1f)
                                             .border(1.dp, palette.divider)
                                             .padding(horizontal = 6.dp, vertical = 6.dp)
                                     ) {
-                                        Text(
-                                            cell.ifBlank { " " }, color = palette.text,
-                                            fontSize = 13.sp, maxLines = 1
-                                        )
+                                        if (readOnly || multiSelecting) {
+                                            Text(
+                                                cell.ifBlank { " " }, color = palette.text,
+                                                fontSize = 13.sp, maxLines = 1
+                                            )
+                                        } else {
+                                            BasicTextField(
+                                                value = cell,
+                                                onValueChange = { v ->
+                                                    val rows = tableData.rows.map { it.toMutableList() }
+                                                    rows[r][c] = v
+                                                    val next = TableData(rows.map { it.toList() })
+                                                    tableData = next
+                                                    onTableCellChange(node, next)
+                                                    onEdit()
+                                                },
+                                                singleLine = true,
+                                                textStyle = TextStyle(color = palette.text, fontSize = 13.sp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .onFocusChanged { state ->
+                                                        onTableCellFocus(node, r, c, state.isFocused)
+                                                    }
+                                            )
+                                        }
                                     }
                                 }
                             }
