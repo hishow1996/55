@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,30 +33,19 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountTree
-import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.FormatIndentDecrease
-import androidx.compose.material.icons.filled.FormatIndentIncrease
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Redo
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SubdirectoryArrowRight
-import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Redo
+import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Divider
 import androidx.compose.material3.DrawerValue
@@ -70,6 +60,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -121,13 +112,13 @@ import kotlinx.coroutines.withContext
 import java.util.Calendar
 
 /**
- * 大纲编辑器（核心屏）。
+ * 大纲编辑器（核心屏，按幕布 4.3.3 编辑器样式）。
  *
- * - 圆点层级大纲，无限层级；回车新建同级节点；空节点按退格删除并回到上一节点。
- * - 点圆点进入聚焦主题（面包屑顶栏）；enterTopicMode=1 时点已选中的节点文字可编辑，
- *   点未选中的有子节点文字进入该主题（见 NodeRow 注释）。
- * - 子节点折叠/展开用行尾小箭头；长按拖拽手柄上下调整顺序（纵向拖拽，超过一行
- *   高度即与相邻同级节点换位），工具栏另有上移/下移按钮作为替代。
+ * - 顶栏只有菜单 / 返回 / 导图切换 / 更多；文档标题是内容区第一行大字。
+ * - 节点为小实心圆点（待办为方形复选框）；点圆点折叠/展开子节点；
+ *   拖拽手柄默认隐藏，长按圆点拖动时才出现。
+ * - 底部为幕布式工具条：Aa / 层级 / 图片 / 待办 / 表格 / 代码 | 撤销 / 重做。
+ * - 回车新建同级节点；空节点按退格删除并回到上一节点。
  * - 撤销/重做为节点快照栈：结构变化（增删/缩进/移动/复制/替换/恢复）前快照。
  * - 文本变化防抖 500ms 写库；离开时保存一个历史版本。
  * - 图片/表格/挖空/待办/提醒/样式/标签/链接/图标/描述均按 Node 字段实现。
@@ -160,6 +151,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var focusedNodeId by remember { mutableStateOf<String?>(null) }
     var readOnly by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showLevelMenu by remember { mutableStateOf(false) }
     var showStylePanel by remember { mutableStateOf(false) }
     var fontExpanded by remember { mutableStateOf(false) }
     var showColorRow by remember { mutableStateOf(false) }
@@ -462,7 +454,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
 
     // ---------- 工具栏菜单 ----------
     val defaultOrder = listOf(
-        "font", "desc", "image", "todo", "remind", "table", "cloze", "quote",
+        "font", "desc", "image", "todo", "remind", "table", "code", "cloze", "quote",
         "tag", "link", "icon", "delete", "copy", "undo", "redo"
     )
     val toolbarKeys = remember(toolbarOrderPref, toolbarHiddenPref) {
@@ -473,7 +465,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
     }
     val toolbarLabels = mapOf(
         "font" to "字体样式", "desc" to "描述", "image" to "图片", "todo" to "待办",
-        "remind" to "日期提醒", "table" to "表格", "cloze" to "挖空", "quote" to "引用",
+        "remind" to "日期提醒", "table" to "表格", "code" to "代码", "cloze" to "挖空", "quote" to "引用",
         "tag" to "标签", "link" to "链接", "icon" to "主题图标", "delete" to "删除",
         "copy" to "复制", "undo" to "撤销", "redo" to "重做"
     )
@@ -512,6 +504,18 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         tableNode = repo.nodesOfNow(docId).firstOrNull { it.id == n.id } ?: n
                     }
                 } else tableNode = n
+            }
+            // 代码块：Node 没有代码字段，沿用“引用”的做法，用 Markdown围栏标记；
+            // 导出 Markdown 时渲染为代码块。
+            "code" -> {
+                val n = requireSelected() ?: return
+                val t = if (n.text.startsWith("```")) {
+                    n.text.removePrefix("```").removePrefix("\n")
+                } else {
+                    "```\n" + n.text
+                }
+                scope.launch { repo.updateNode(n.copy(text = t)) }
+                toast(if (n.text.startsWith("```")) "已取消代码块" else "已设为代码块")
             }
             "cloze" -> {
                 val n = requireSelected() ?: return
@@ -580,44 +584,53 @@ fun EditorScreen(nav: NavActions, docId: String) {
             topBar = {
                 Column {
                     TopAppBar(
-                        title = {
-                            BasicTextField(
-                                value = titleText,
-                                onValueChange = { if (!readOnly) titleText = it },
-                                singleLine = true,
-                                textStyle = TextStyle(
-                                    color = palette.text,
-                                    fontSize = titleFontSizeSp(fontSizePref).sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                modifier = Modifier.fillMaxWidth(),
-                                decorationBox = { inner ->
-                                    if (titleText.isEmpty()) {
-                                        Text("无标题", color = palette.hint, fontSize = titleFontSizeSp(fontSizePref).sp, fontWeight = FontWeight.Bold)
-                                    }
-                                    inner()
-                                }
-                            )
-                        },
+                        // 幕布样式：顶栏不显示标题；左侧为菜单 + 返回，右侧为导图切换 + 更多。
+                        title = {},
                         navigationIcon = {
-                            IconButton(onClick = { exitEditor() }) {
-                                Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                    Icon(Icons.Filled.Menu, contentDescription = "菜单", tint = palette.text)
+                                }
+                                IconButton(onClick = { exitEditor() }) {
+                                    Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
+                                }
                             }
                         },
                         actions = {
                             IconButton(onClick = { nav.openMindMap(docId) }) {
-                                Icon(Icons.Filled.AccountTree, contentDescription = "思维导图", tint = XiaobuColors.Primary)
-                            }
-                            IconButton(onClick = { undo() }) {
-                                Icon(Icons.Filled.Undo, contentDescription = "撤销", tint = palette.text)
-                            }
-                            IconButton(onClick = { redo() }) {
-                                Icon(Icons.Filled.Redo, contentDescription = "重做", tint = palette.text)
+                                Icon(Icons.Outlined.AccountTree, contentDescription = "思维导图", tint = palette.text)
                             }
                             IconButton(onClick = { showMenu = true }) {
                                 Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = palette.text)
                             }
                             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                                DropdownMenuItem(text = { Text("查找") }, onClick = { showMenu = false; showSearch = true })
+                                DropdownMenuItem(
+                                    text = { Text(if (readOnly) "切换为可编辑" else "切换为只读") },
+                                    onClick = {
+                                        showMenu = false
+                                        readOnly = !readOnly
+                                        toast(if (readOnly) "已切换为只读" else "已切换为可编辑")
+                                    }
+                                )
+                                Divider()
+                                DropdownMenuItem(text = { Text("复制节点") }, onClick = {
+                                    showMenu = false
+                                    requireSelected()?.let { duplicateNode(it) }
+                                })
+                                DropdownMenuItem(text = { Text("删除节点") }, onClick = {
+                                    showMenu = false
+                                    requireSelected()?.let { deleteNode(it) }
+                                })
+                                DropdownMenuItem(text = { Text("升级") }, onClick = {
+                                    showMenu = false
+                                    requireSelected()?.let { outdentNode(it) }
+                                })
+                                DropdownMenuItem(text = { Text("降级") }, onClick = {
+                                    showMenu = false
+                                    requireSelected()?.let { indentNode(it) }
+                                })
+                                Divider()
                                 DropdownMenuItem(text = { Text("导出为 Markdown") }, onClick = { showMenu = false; doExport("md") })
                                 DropdownMenuItem(text = { Text("导出 PDF") }, onClick = { showMenu = false; doExport("pdf") })
                                 DropdownMenuItem(text = { Text("导出 Word") }, onClick = { showMenu = false; doExport("word") })
@@ -642,7 +655,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     onClick = { showMenu = false; showDeleteConfirm = true }
                                 )
                             }
-                        }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = palette.surface)
                     )
                     // 面包屑（聚焦主题时显示）
                     if (focusRootId != null) {
@@ -841,105 +855,157 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         }
                         Divider(color = palette.divider)
                     }
-                    // 编辑时底部键盘工具条
-                    if (selectedNode != null && !readOnly) {
+                    // 幕布式底部工具条（键盘上方白色横条，可横向滚动）：
+                    // Aa / 层级 / 图片 / 待办 / 表格 / 代码 | 撤销 / 重做。
+                    if (!readOnly) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             TextButton(onClick = { showStylePanel = !showStylePanel }) {
-                                Text("Aa", color = XiaobuColors.Primary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(
+                                    "Aa",
+                                    color = if (showStylePanel) XiaobuColors.Primary else palette.text,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp
+                                )
+                            }
+                            // 层级：降级 / 升级 / 插入下级 / 上移 / 下移
+                            Box {
+                                IconButton(onClick = { showLevelMenu = true }) {
+                                    Icon(
+                                        Icons.Filled.List, contentDescription = "层级",
+                                        tint = palette.text, modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                DropdownMenu(expanded = showLevelMenu, onDismissRequest = { showLevelMenu = false }) {
+                                    DropdownMenuItem(text = { Text("降级") }, onClick = {
+                                        showLevelMenu = false
+                                        requireSelected()?.let { indentNode(it) }
+                                    })
+                                    DropdownMenuItem(text = { Text("升级") }, onClick = {
+                                        showLevelMenu = false
+                                        requireSelected()?.let { outdentNode(it) }
+                                    })
+                                    DropdownMenuItem(text = { Text("插入下级") }, onClick = {
+                                        showLevelMenu = false
+                                        requireSelected()?.let { addChild(it) }
+                                    })
+                                    DropdownMenuItem(text = { Text("上移") }, onClick = {
+                                        showLevelMenu = false
+                                        requireSelected()?.let { moveNode(it, true) }
+                                    })
+                                    DropdownMenuItem(text = { Text("下移") }, onClick = {
+                                        showLevelMenu = false
+                                        requireSelected()?.let { moveNode(it, false) }
+                                    })
+                                }
+                            }
+                            IconButton(onClick = { onToolbarKey("image") }) {
+                                Icon(
+                                    Icons.Outlined.Image, contentDescription = "图片",
+                                    tint = palette.text, modifier = Modifier.size(24.dp)
+                                )
                             }
                             IconButton(onClick = { onToolbarKey("todo") }) {
-                                Icon(Icons.Filled.CheckBox, contentDescription = "待办", tint = palette.text)
+                                Icon(
+                                    Icons.Outlined.CheckBox, contentDescription = "待办",
+                                    tint = if (selectedNode?.isTodo == true) XiaobuColors.Primary else palette.text,
+                                    modifier = Modifier.size(24.dp)
+                                )
                             }
-                            IconButton(onClick = { selectedNode?.let { addChild(it) } }) {
-                                Icon(Icons.Filled.SubdirectoryArrowRight, contentDescription = "插入下级", tint = palette.text)
+                            IconButton(onClick = { onToolbarKey("table") }) {
+                                Icon(
+                                    Icons.Outlined.GridOn, contentDescription = "表格",
+                                    tint = palette.text, modifier = Modifier.size(24.dp)
+                                )
                             }
-                            IconButton(onClick = { selectedNode?.let { duplicateNode(it) } }) {
-                                Icon(Icons.Filled.ContentCopy, contentDescription = "复制", tint = palette.text)
+                            IconButton(onClick = { onToolbarKey("code") }) {
+                                Icon(
+                                    Icons.Outlined.Code, contentDescription = "代码",
+                                    tint = palette.text, modifier = Modifier.size(24.dp)
+                                )
                             }
-                            IconButton(onClick = { selectedNode?.let { deleteNode(it) } }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "删除", tint = palette.text)
+                            // 竖线分隔
+                            Box(
+                                Modifier
+                                    .padding(horizontal = 8.dp)
+                                    .width(1.dp)
+                                    .height(24.dp)
+                                    .background(palette.divider)
+                            )
+                            IconButton(onClick = { undo() }) {
+                                Icon(
+                                    Icons.Outlined.Undo, contentDescription = "撤销",
+                                    tint = if (undoStack.isEmpty()) palette.hint else palette.text,
+                                    modifier = Modifier.size(24.dp)
+                                )
                             }
-                            IconButton(onClick = { selectedNode?.let { indentNode(it) } }) {
-                                Icon(Icons.Filled.FormatIndentIncrease, contentDescription = "缩进", tint = palette.text)
-                            }
-                            IconButton(onClick = { selectedNode?.let { outdentNode(it) } }) {
-                                Icon(Icons.Filled.FormatIndentDecrease, contentDescription = "提升", tint = palette.text)
-                            }
-                            IconButton(onClick = { selectedNode?.let { moveNode(it, true) } }) {
-                                Icon(Icons.Filled.ArrowUpward, contentDescription = "上移", tint = palette.text)
-                            }
-                            IconButton(onClick = { selectedNode?.let { moveNode(it, false) } }) {
-                                Icon(Icons.Filled.ArrowDownward, contentDescription = "下移", tint = palette.text)
+                            IconButton(onClick = { redo() }) {
+                                Icon(
+                                    Icons.Outlined.Redo, contentDescription = "重做",
+                                    tint = if (redoStack.isEmpty()) palette.hint else palette.text,
+                                    modifier = Modifier.size(24.dp)
+                                )
                             }
                         }
                         Divider(color = palette.divider)
-                    }
-                    // 底部悬浮工具栏
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .background(palette.capsuleBg, RoundedCornerShape(24.dp))
-                                .padding(vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = {
-                                    if (selectedNode != null) addSiblingAfter(selectedNode!!) else addRootNode()
-                                }) {
-                                    Icon(Icons.Filled.AddCircle, contentDescription = "新增节点", tint = XiaobuColors.Primary)
-                                }
-                                IconButton(onClick = {
-                                    readOnly = !readOnly
-                                    toast(if (readOnly) "已切换为只读" else "已切换为可编辑")
-                                }) {
-                                    Icon(
-                                        if (readOnly) Icons.Filled.Lock else Icons.Filled.LockOpen,
-                                        contentDescription = "只读切换", tint = palette.text
-                                    )
-                                }
-                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                    Icon(Icons.Filled.List, contentDescription = "树视图", tint = palette.text)
-                                }
-                                IconButton(onClick = { showSearch = !showSearch }) {
-                                    Icon(Icons.Filled.Search, contentDescription = "查找", tint = palette.text)
-                                }
-                            }
-                        }
                     }
                 }
             },
             containerColor = palette.bg
         ) { padding ->
-            if (visible.isEmpty()) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .clickable { addRootNode() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("点击新增主题", color = palette.hint, fontSize = 16.sp)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+            ) {
+                // 文档标题：内容区第一行（幕布样式），空时显示浅灰“无标题”。
+                item {
+                    BasicTextField(
+                        value = titleText,
+                        onValueChange = { if (!readOnly) titleText = it },
+                        singleLine = true,
+                        readOnly = readOnly,
+                        textStyle = TextStyle(
+                            color = palette.text,
+                            fontSize = titleFontSizeSp(fontSizePref).sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 16.dp, bottom = 10.dp),
+                        decorationBox = { inner ->
+                            if (titleText.isEmpty()) {
+                                Text(
+                                    "无标题",
+                                    color = Color(0xFF9AA0A6),
+                                    fontSize = titleFontSizeSp(fontSizePref).sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            inner()
+                        }
+                    )
                 }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
+                if (visible.isEmpty()) {
+                    item {
+                        Text(
+                            "点击新增主题",
+                            color = palette.hint, fontSize = 16.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { addRootNode() }
+                                .padding(vertical = 24.dp)
+                        )
+                    }
+                } else {
                     items(visible, key = { it.node.id }) { flat ->
                         NodeRow(
                             flat = flat,
@@ -970,9 +1036,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 focusedNodeId = node.id
                             },
                             onBulletClick = { node ->
-                                if (enterTopicMode == 0) {
-                                    focusRootId = node.id
-                                } else {
+                                // 点圆点折叠/展开子节点（幕布样式）。
+                                if (allNodes.any { it.parentId == node.id }) {
                                     scope.launch { repo.updateNode(node.copy(collapsed = !node.collapsed)) }
                                 }
                             },
@@ -980,9 +1045,6 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 // enterTopicMode=1：点未选中的有子节点文字进入该主题；
                                 // 已选中的节点再次点按则进入编辑（由焦点处理）。
                                 if (node.id != selectedNodeId) focusRootId = node.id
-                            },
-                            onCollapseToggle = { node ->
-                                scope.launch { repo.updateNode(node.copy(collapsed = !node.collapsed)) }
                             },
                             onTodoToggle = { node ->
                                 scope.launch { repo.updateNode(node.copy(todoDone = !node.todoDone)) }
@@ -1282,7 +1344,6 @@ private fun NodeRow(
     onFocus: (Node) -> Unit,
     onBulletClick: (Node) -> Unit,
     onTextClickEnterTopic: (Node) -> Unit,
-    onCollapseToggle: (Node) -> Unit,
     onTodoToggle: (Node) -> Unit,
     onImageClick: (Node) -> Unit,
     onImageLongPress: (Node) -> Unit,
@@ -1331,57 +1392,62 @@ private fun NodeRow(
         Modifier
             .fillMaxWidth()
             .background(if (rowHighlight) Color(0xFFFFEB3B).copy(alpha = 0.25f) else Color.Transparent)
-            .padding(start = (flat.depth * 22).dp, top = 2.dp, bottom = 2.dp)
+            .padding(start = (flat.depth * 30).dp, top = 6.dp, bottom = 6.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
-            // 拖拽手柄：长按后上下拖，超过一行高度即与相邻同级节点换位。
+            // 拖拽手柄默认不显示：长按圆点后出现，上下拖动换位（幕布样式）。
             var accumulated by remember { mutableStateOf(0f) }
-            Icon(
-                Icons.Filled.DragHandle,
-                contentDescription = "拖拽排序",
-                tint = palette.hint,
-                modifier = Modifier
-                    .padding(top = 10.dp)
-                    .size(18.dp)
-                    .pointerInput(node.id) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = { accumulated = 0f },
-                            onDrag = { _, dragAmount ->
-                                accumulated += dragAmount.y
-                                val threshold = 48f * density.density
-                                if (accumulated > threshold) {
-                                    onMove(node, false)
-                                    accumulated = 0f
-                                } else if (accumulated < -threshold) {
-                                    onMove(node, true)
-                                    accumulated = 0f
-                                }
-                            }
-                        )
-                    }
-            )
-            Spacer(Modifier.width(2.dp))
-            // 待办勾选圆圈 / 圆点
+            var dragActive by remember { mutableStateOf(false) }
+            if (dragActive) {
+                Icon(
+                    Icons.Filled.DragHandle,
+                    contentDescription = "拖拽排序",
+                    tint = palette.hint,
+                    modifier = Modifier
+                        .padding(top = 10.dp)
+                        .size(18.dp)
+                )
+                Spacer(Modifier.width(2.dp))
+            }
+            // 待办复选框（方形）/ 小实心圆点
             if (node.isTodo) {
-                IconButton(
+                TodoCheckbox(
+                    checked = node.todoDone,
                     onClick = { onTodoToggle(node) },
-                    modifier = Modifier.size(28.dp).padding(top = 2.dp)
-                ) {
-                    Icon(
-                        if (node.todoDone) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                        contentDescription = "待办完成",
-                        tint = if (node.todoDone) XiaobuColors.Green else palette.hint
-                    )
-                }
+                    modifier = Modifier.padding(top = 1.dp)
+                )
             } else {
-                Box(Modifier.padding(top = 8.dp)) {
-                    NodeBullet(
-                        filled = flat.hasChildren,
-                        onClick = { onBulletClick(node) }
-                    )
+                Box(
+                    Modifier
+                        .size(24.dp)
+                        .pointerInput(node.id) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    accumulated = 0f
+                                    dragActive = true
+                                },
+                                onDragEnd = { dragActive = false },
+                                onDragCancel = { dragActive = false },
+                                onDrag = { _, dragAmount ->
+                                    accumulated += dragAmount.y
+                                    val threshold = 48f * density.density
+                                    if (accumulated > threshold) {
+                                        onMove(node, false)
+                                        accumulated = 0f
+                                    } else if (accumulated < -threshold) {
+                                        onMove(node, true)
+                                        accumulated = 0f
+                                    }
+                                }
+                            )
+                        }
+                        .clickable { onBulletClick(node) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    NodeBullet(filled = flat.hasChildren, color = palette.text)
                 }
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(10.dp))
             // 图标 emoji
             if (!node.icon.isNullOrBlank()) {
                 Text(node.icon!!, fontSize = fontSize.sp, modifier = Modifier.padding(top = 2.dp))
@@ -1426,13 +1492,7 @@ private fun NodeRow(
                             }
                             .clickable(enabled = enterTopicMode == 1 && flat.hasChildren && !isSelected) {
                                 onTextClickEnterTopic(node)
-                            },
-                        decorationBox = { inner ->
-                            if (text.isEmpty()) {
-                                Text("输入文字", color = palette.hint, fontSize = fontSize.sp)
                             }
-                            inner()
-                        }
                     )
                 }
                 // 描述
@@ -1520,21 +1580,6 @@ private fun NodeRow(
                             )
                     )
                 }
-            }
-            // 行尾折叠箭头
-            if (flat.hasChildren) {
-                IconButton(
-                    onClick = { onCollapseToggle(node) },
-                    modifier = Modifier.size(28.dp).padding(top = 2.dp)
-                ) {
-                    Icon(
-                        if (node.collapsed) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown,
-                        contentDescription = if (node.collapsed) "展开" else "折叠",
-                        tint = palette.hint
-                    )
-                }
-            } else {
-                Spacer(Modifier.width(8.dp))
             }
         }
     }

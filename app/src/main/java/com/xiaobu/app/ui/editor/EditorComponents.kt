@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,18 +48,18 @@ import java.util.Locale
 
 // ---------- 字体 / 行距映射（CONTRACT.md） ----------
 
-/** fontSize 偏好 0/1/2 -> 节点正文 14/16/18sp。 */
+/** fontSize 偏好 0/1/2 -> 节点正文 16/17/18sp（幕布编辑器约 17-18sp）。 */
 fun bodyFontSizeSp(fontSizePref: Int): Float = when (fontSizePref) {
-    0 -> 14f
+    0 -> 16f
     2 -> 18f
-    else -> 16f
+    else -> 17f
 }
 
-/** fontSize 偏好 0/1/2 -> 文档标题 22/24/26sp。 */
+/** fontSize 偏好 0/1/2 -> 文档标题 30/32/34sp（幕布标题约 30-34sp）。 */
 fun titleFontSizeSp(fontSizePref: Int): Float = when (fontSizePref) {
-    0 -> 22f
-    2 -> 26f
-    else -> 24f
+    0 -> 30f
+    2 -> 34f
+    else -> 32f
 }
 
 /** lineSpacing 偏好 0/1/2 -> 1.0/1.25/1.5 倍行高。 */
@@ -363,29 +365,50 @@ fun TextInputDialog(
     )
 }
 
-/** 大纲圆点：有子节点时为实心圆，否则为空心圆；待办完成时打勾由调用方处理。 */
+/** 大纲圆点（幕布样式）：统一为 8dp 小实心圆点；filled 参数保留兼容，忽略。 */
 @Composable
 fun NodeBullet(
     filled: Boolean,
-    color: Color = XiaobuColors.Primary,
+    color: Color = XiaobuColors.TitleBlack,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
     val m = if (onClick != null) modifier.clickable { onClick() } else modifier
     Box(
         modifier = m
-            .size(20.dp)
+            .size(8.dp)
             .clip(CircleShape)
-            .background(if (filled) color else Color.Transparent)
-            .border(1.5.dp, color, CircleShape),
+            .background(color)
+    )
+}
+
+/** 待办复选框（幕布样式）：方形描边框；勾选后填充品牌紫 + 白色对勾。 */
+@Composable
+fun TodoCheckbox(
+    checked: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalPalette.current
+    Box(
+        modifier = modifier
+            .size(22.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (checked) XiaobuColors.Primary else Color.Transparent)
+            .border(
+                1.5.dp,
+                if (checked) XiaobuColors.Primary else palette.text,
+                RoundedCornerShape(4.dp)
+            )
+            .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        if (filled) {
-            Box(
-                Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(Color.White)
+        if (checked) {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = "已完成",
+                tint = Color.White,
+                modifier = Modifier.size(16.dp)
             )
         }
     }

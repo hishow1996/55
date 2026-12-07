@@ -1,6 +1,7 @@
 package com.xiaobu.app.ui.home
 
 import android.widget.Toast
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Description
@@ -27,7 +29,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,8 +54,14 @@ import kotlinx.coroutines.launch
 @Composable
 fun TemplateCenterScreen(nav: NavActions) {
     val palette = LocalPalette.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
     val repo = App.repo
     val templates by repo.templates().collectAsState(initial = emptyList())
+    var showCreateTemplate by remember { mutableStateOf(false) }
+
+    fun toast(msg: String) =
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
     Column(
         modifier = Modifier
@@ -70,8 +81,13 @@ fun TemplateCenterScreen(nav: NavActions) {
                 text = "模板中心",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = palette.text
+                color = palette.text,
+                modifier = Modifier.weight(1f)
             )
+            // 新建模板（对照 G20 命名弹窗）
+            IconButton(onClick = { showCreateTemplate = true }) {
+                Icon(imageVector = Icons.Filled.Add, contentDescription = "新建模板", tint = palette.text)
+            }
         }
 
         if (templates.isEmpty()) {
@@ -117,6 +133,26 @@ fun TemplateCenterScreen(nav: NavActions) {
                 }
             }
         }
+    }
+
+    // 新建模板命名弹窗（对照 G20）
+    if (showCreateTemplate) {
+        InputDialog(
+            title = "新建模板",
+            placeholder = "模板名称",
+            onConfirm = { name ->
+                showCreateTemplate = false
+                if (name.isEmpty()) {
+                    toast("名称不能为空")
+                } else {
+                    scope.launch {
+                        repo.createDoc(name, isTemplate = true)
+                        toast("模板已创建")
+                    }
+                }
+            },
+            onDismiss = { showCreateTemplate = false }
+        )
     }
 }
 

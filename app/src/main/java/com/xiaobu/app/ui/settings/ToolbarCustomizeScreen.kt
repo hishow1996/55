@@ -1,5 +1,6 @@
 package com.xiaobu.app.ui.settings
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,18 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.RemoveCircle
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.FormatColorFill
+import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Redo
+import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -30,6 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaobu.app.App
@@ -74,19 +91,46 @@ fun resolveToolbarOrder(saved: String): List<String> {
 fun resolveToolbarHidden(saved: String): List<String> =
     saved.split(",").map { it.trim() }.filter { it in ToolbarLabels }
 
+/** 二级菜单（点 Aa 触发显示/隐藏）的 7 个按钮（对照 G27）。隐藏状态单独存
+ *  SharedPreferences 键 toolbar_sub_hidden，不动 data/ 包。 */
+private val SubMenuItems: List<Pair<String, String>> = listOf(
+    "b" to "粗体",
+    "i" to "斜体",
+    "u" to "下划线",
+    "strike" to "删除线",
+    "highlight" to "荧光笔",
+    "textcolor" to "文字颜色",
+    "heading" to "标题"
+)
+
 @Composable
 fun ToolbarCustomizeScreen(nav: NavActions, onBack: (() -> Unit)? = null) {
     val palette = LocalPalette.current
     val prefs = App.repo.prefs
+    val context = LocalContext.current
     var order by remember { mutableStateOf(resolveToolbarOrder(prefs.toolbarOrder.value)) }
     var hidden by remember { mutableStateOf(resolveToolbarHidden(prefs.toolbarHidden.value)) }
     var resetMsg by remember { mutableStateOf("") }
+    // 二级菜单隐藏项（直接读 SharedPreferences，不改 Prefs.kt）
+    val subPrefs = remember {
+        context.getSharedPreferences("xiaobu_prefs", Context.MODE_PRIVATE)
+    }
+    var subHidden by remember {
+        mutableStateOf(
+            subPrefs.getStringSet("toolbar_sub_hidden", emptySet())?.toList() ?: emptyList()
+        )
+    }
 
     fun persist(newOrder: List<String>, newHidden: List<String>) {
         order = newOrder
         hidden = newHidden
         prefs.setToolbarOrder(newOrder.joinToString(","))
         prefs.setToolbarHidden(newHidden.joinToString(","))
+    }
+
+    fun persistSub(newHidden: List<String>) {
+        subHidden = newHidden
+        subPrefs.edit().putStringSet("toolbar_sub_hidden", newHidden.toSet()).apply()
     }
 
     val visible = order.filter { it !in hidden }
@@ -100,15 +144,59 @@ fun ToolbarCustomizeScreen(nav: NavActions, onBack: (() -> Unit)? = null) {
         SettingsTopBar(title = "自定义编辑工具栏", onBack = { onBack?.invoke() ?: nav.back() })
         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
             Text(
-                text = "使用上移 / 下移按钮调整顺序；点红色 ⊖ 可隐藏该按钮，隐藏后编辑器里不再显示；点 ⊕ 可恢复显示。",
+                text = "长按并拖动排序，二级菜单中的按钮可移入一级菜单，二级菜单中 Aa 按钮触发显示/隐藏；如果隐藏 Aa 按钮，则无法触发显示二级菜单。\n（本机版用每行右侧的上移 / 下移按钮调整顺序，效果相同；点红色 ⊖ 隐藏该按钮，点 ⊕ 恢复显示。）",
                 fontSize = 13.sp,
                 color = palette.hint,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
             )
+            // ---- 二级菜单（通过点击 Aa 按钮触发显示/隐藏） ----
+            SettingsSectionLabel("二级菜单（通过点击 Aa 按钮触发显示/隐藏）")
+            SubMenuItems.forEach { (key, label) ->
+                val isHidden = key in subHidden
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = {
+                        persistSub(if (isHidden) subHidden - key else subHidden + key)
+                    }) {
+                        Icon(
+                            if (isHidden) Icons.Filled.Add else Icons.Filled.RemoveCircle,
+                            contentDescription = if (isHidden) "恢复显示" else "隐藏",
+                            tint = if (isHidden) XiaobuColors.Primary else XiaobuColors.Danger,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    SubItemIcon(key)
+                    Spacer(modifier = Modifier.size(12.dp))
+                    Text(
+                        text = label,
+                        fontSize = 16.sp,
+                        color = if (isHidden) palette.hint else palette.text,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        Icons.Filled.DragHandle,
+                        contentDescription = null,
+                        tint = palette.hint,
+                        modifier = Modifier.padding(end = 8.dp)
+                    )
+                }
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .padding(start = 16.dp)
+                        .background(palette.divider)
+                )
+            }
             SettingsSectionLabel("一级菜单")
             visible.forEachIndexed { index, key ->
                 ToolbarRow(
                     label = ToolbarLabels[key] ?: key,
+                    iconKey = key,
                     showUp = index > 0,
                     showDown = index < visible.size - 1,
                     onHide = { persist(order, hidden + key) },
@@ -165,6 +253,7 @@ fun ToolbarCustomizeScreen(nav: NavActions, onBack: (() -> Unit)? = null) {
             Button(
                 onClick = {
                     persist(ToolbarDefaultOrder, emptyList())
+                    persistSub(emptyList())
                     resetMsg = "已恢复默认设置"
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = XiaobuColors.Primary),
@@ -194,6 +283,7 @@ private fun mergeOrder(visibleInOrder: List<String>, hiddenInOrder: List<String>
 @Composable
 private fun ToolbarRow(
     label: String,
+    iconKey: String,
     showUp: Boolean,
     showDown: Boolean,
     onHide: () -> Unit,
@@ -215,6 +305,8 @@ private fun ToolbarRow(
                 modifier = Modifier.size(22.dp)
             )
         }
+        ToolbarItemIcon(iconKey)
+        Spacer(modifier = Modifier.size(12.dp))
         Text(
             text = label,
             fontSize = 16.sp,
@@ -249,4 +341,71 @@ private fun ToolbarRow(
             .padding(start = 16.dp)
             .background(palette.divider)
     )
+}
+
+/** 一级菜单每行的图标（对照 G27/G28：Aa 用文字，其余用线框图标）。 */
+@Composable
+private fun ToolbarItemIcon(key: String) {
+    val palette = LocalPalette.current
+    val size = Modifier.size(22.dp)
+    when (key) {
+        "font" -> Text(
+            text = "Aa", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.text
+        )
+        "desc" -> Icon(Icons.Outlined.FormatListBulleted, null, tint = palette.text, modifier = size)
+        "image" -> Icon(Icons.Outlined.Image, null, tint = palette.text, modifier = size)
+        "todo" -> Icon(Icons.Outlined.CheckBox, null, tint = palette.text, modifier = size)
+        "remind" -> Icon(Icons.Outlined.CalendarToday, null, tint = palette.text, modifier = size)
+        "table" -> Icon(Icons.Outlined.GridOn, null, tint = palette.text, modifier = size)
+        "cloze" -> Text(
+            text = "[…]", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = palette.text
+        )
+        "quote" -> Text(
+            text = "@", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.text
+        )
+        "tag" -> Text(
+            text = "#", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.text
+        )
+        "link" -> Icon(Icons.Outlined.Link, null, tint = palette.text, modifier = size)
+        "icon" -> Icon(Icons.Outlined.EmojiEmotions, null, tint = palette.text, modifier = size)
+        "delete" -> Icon(Icons.Outlined.Delete, null, tint = palette.text, modifier = size)
+        "copy" -> Icon(Icons.Outlined.ContentCopy, null, tint = palette.text, modifier = size)
+        "undo" -> Icon(Icons.Outlined.Undo, null, tint = palette.text, modifier = size)
+        "redo" -> Icon(Icons.Outlined.Redo, null, tint = palette.text, modifier = size)
+        else -> Icon(Icons.Outlined.FormatListBulleted, null, tint = palette.text, modifier = size)
+    }
+}
+
+/** 二级菜单每行的图标：样式类用文字字形（B/I/U/S/H1），荧光笔和文字颜色用图标/字母。 */
+@Composable
+private fun SubItemIcon(key: String) {
+    val palette = LocalPalette.current
+    when (key) {
+        "b" -> Text(
+            text = "B", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.text
+        )
+        "i" -> Text(
+            text = "I", fontSize = 17.sp, fontStyle = FontStyle.Italic, color = palette.text
+        )
+        "u" -> Text(
+            text = "U", fontSize = 17.sp,
+            textDecoration = TextDecoration.Underline, color = palette.text
+        )
+        "strike" -> Text(
+            text = "S", fontSize = 17.sp,
+            textDecoration = TextDecoration.LineThrough, color = palette.text
+        )
+        "highlight" -> Icon(
+            Icons.Outlined.FormatColorFill, null, tint = palette.text,
+            modifier = Modifier.size(22.dp)
+        )
+        "textcolor" -> Text(
+            text = "A", fontSize = 17.sp, fontWeight = FontWeight.Bold,
+            textDecoration = TextDecoration.Underline, color = XiaobuColors.Primary
+        )
+        "heading" -> Text(
+            text = "H1", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.text
+        )
+        else -> Text(text = "Aa", fontSize = 16.sp, color = palette.text)
+    }
 }

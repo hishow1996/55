@@ -21,8 +21,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -94,13 +94,14 @@ fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
 
 /**
  * 文档行：封面色块 + 标题 + “编辑于 yyyy/MM/dd HH:mm” + 右侧 … 菜单。
- * 多选模式下右侧改为圆形勾选框。
+ * 多选模式下右侧改为圆形勾选框。showEditPrefix=false 时副标题只显示日期（捷径“最近编辑”用）。
  */
 @Composable
 fun DocRow(
     doc: Doc,
     selected: Boolean = false,
     selecting: Boolean = false,
+    showEditPrefix: Boolean = true,
     onClick: () -> Unit = {},
     onLongClick: () -> Unit = {},
     onMoreClick: () -> Unit = {},
@@ -138,7 +139,7 @@ fun DocRow(
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "编辑于 ${formatEditTime(doc.updatedAt)}",
+                text = if (showEditPrefix) "编辑于 ${formatEditTime(doc.updatedAt)}" else formatEditTime(doc.updatedAt),
                 fontSize = 13.sp,
                 color = palette.hint,
                 maxLines = 1
@@ -171,7 +172,7 @@ fun DocRow(
         } else {
             IconButton(onClick = onMoreClick, modifier = Modifier.size(32.dp)) {
                 Icon(
-                    imageVector = Icons.Filled.MoreHoriz,
+                    imageVector = Icons.Outlined.MoreHoriz,
                     contentDescription = "更多操作",
                     tint = palette.hint
                 )

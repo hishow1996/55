@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -49,6 +48,7 @@ import com.xiaobu.app.data.Doc
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
+import com.xiaobu.app.util.formatEditTime
 import kotlinx.coroutines.launch
 
 /**
@@ -152,21 +152,24 @@ fun MovePickerScreen(nav: NavActions, docIds: List<String>) {
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Folder,
-                        contentDescription = null,
-                        tint = Color(0xFFFFCC00),
-                        modifier = Modifier.size(24.dp)
-                    )
+                    DocCover(folder)
                     Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = if (folder.title.isBlank()) "无标题" else folder.title,
-                        fontSize = 16.sp,
-                        color = palette.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (folder.title.isBlank()) "无标题" else folder.title,
+                            fontSize = 16.sp,
+                            color = palette.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "编辑于 ${formatEditTime(folder.updatedAt)}",
+                            fontSize = 13.sp,
+                            color = palette.hint,
+                            maxLines = 1
+                        )
+                    }
                     Icon(
                         imageVector = Icons.Filled.ChevronRight,
                         contentDescription = "进入",

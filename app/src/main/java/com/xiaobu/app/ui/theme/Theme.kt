@@ -32,6 +32,8 @@ object XiaobuColors {
     val LinkBlue = Color(0xFF3686FF)
     val Gold = Color(0xFF776000)
     val GoldLight = Color(0xFFDAA45A)
+    val GoldBg = Color(0xFFFFF6DB)
+    val GoldBorder = Color(0xFFF0D9A0)
     val Green = Color(0xFF4EB434)
     // 深色
     val DarkBg = Color(0xFF121212)

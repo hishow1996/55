@@ -3,6 +3,7 @@ package com.xiaobu.app.ui.settings
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -287,25 +288,29 @@ private fun AppLockPasswordDialog(isChange: Boolean, onDismiss: () -> Unit, onSa
 
 // ---------- 设置页共用的小组件（同包其他设置页复用） ----------
 
+// 设置页共用顶栏（对照 G26/G27：← + 居中标题）。
 @Composable
 fun SettingsTopBar(title: String, onBack: () -> Unit) {
     val palette = LocalPalette.current
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(palette.surface)
             .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+        contentAlignment = Alignment.Center
     ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
-        }
         Text(
             text = title,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             color = palette.text
         )
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier.align(Alignment.CenterStart)
+        ) {
+            Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
+        }
     }
 }
 

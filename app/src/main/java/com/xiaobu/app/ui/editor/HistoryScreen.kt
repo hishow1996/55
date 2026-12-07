@@ -11,18 +11,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.xiaobu.app.App
 import com.xiaobu.app.data.DocVersion
 import com.xiaobu.app.ui.nav.NavActions
+import com.xiaobu.app.ui.settings.SettingsTopBar
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
 import com.xiaobu.app.util.ExportUtil
@@ -60,16 +58,7 @@ fun HistoryScreen(nav: NavActions, docId: String) {
     var restoring by remember { mutableStateOf(false) }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("历史版本", color = palette.text, fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = { nav.back() }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
-                    }
-                }
-            )
-        },
+        topBar = { SettingsTopBar(title = "历史版本", onBack = { nav.back() }) },
         containerColor = palette.bg
     ) { padding ->
         if (versions.isEmpty()) {

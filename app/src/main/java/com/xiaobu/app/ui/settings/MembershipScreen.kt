@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -66,9 +67,9 @@ fun MembershipScreen(nav: NavActions) {
     var selected by remember { mutableStateOf(0) }
     var activated by remember { mutableStateOf(false) }
     val tier = Tiers[selected]
-    // proUnlocked 恒为 true：本地版全部权益已解锁。按钮仍可点按，
-    // 点按后切换为“已开通 · 本地解锁”状态，不产生任何支付。
-    val isUnlocked = activated
+    // proUnlocked 恒为 true：本地版全部权益已解锁，默认即“已开通 · 本地解锁”。
+    // 点按按钮后同样切换为已开通状态，不产生任何支付。
+    val isUnlocked = proUnlocked || activated
 
     Column(
         modifier = Modifier
@@ -77,6 +78,37 @@ fun MembershipScreen(nav: NavActions) {
     ) {
         SettingsTopBar(title = "开通会员", onBack = { nav.back() })
         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            // 金色会员头卡
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(XiaobuColors.GoldBg)
+                    .border(1.dp, XiaobuColors.GoldBorder, RoundedCornerShape(16.dp))
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.WorkspacePremium,
+                    contentDescription = null,
+                    tint = XiaobuColors.Gold,
+                    modifier = Modifier.size(40.dp)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "小布高级版",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = XiaobuColors.Gold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "全部权益本地已解锁，无需支付",
+                    fontSize = 14.sp,
+                    color = XiaobuColors.Gold
+                )
+            }
             // 三档切换
             Row(
                 modifier = Modifier
