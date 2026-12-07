@@ -1502,11 +1502,11 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 16.dp, end = 8.dp),
+                .padding(top = 8.dp, end = 8.dp),
             horizontalArrangement = Arrangement.End
         ) {
             Box {
-                IconButton(onClick = { showNotice = true }) {
+                IconButton(onClick = { showNotice = true }, modifier = Modifier.size(40.dp)) {
                     Icon(
                         imageVector = Icons.Outlined.Notifications,
                         contentDescription = "通知",
@@ -1517,7 +1517,7 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 10.dp, end = 10.dp)
+                        .padding(top = 8.dp, end = 8.dp)
                         .size(8.dp)
                         .clip(CircleShape)
                         .background(XiaobuColors.Danger2)
@@ -1527,18 +1527,18 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
         // 头像：紫底“布”字圆（本地无账号头像，用字标代替）
         Box(
             modifier = Modifier
-                .size(72.dp)
+                .size(64.dp)
                 .clip(CircleShape)
                 .background(XiaobuColors.Primary),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = "布", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(text = "布", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
-        Spacer(Modifier.height(12.dp))
-        Text(text = "小布用户", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.text)
+        Spacer(Modifier.height(8.dp))
+        Text(text = "小布用户", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = palette.text)
         Spacer(Modifier.height(4.dp))
-        Text(text = "ID: $localId", fontSize = 14.sp, color = palette.hint)
-        Spacer(Modifier.height(20.dp))
+        Text(text = "ID: $localId", fontSize = 13.sp, color = palette.hint)
+        Spacer(Modifier.height(16.dp))
         // 统计：使用天数 / 文档篇数 / 编辑字数，数字之间有竖细分隔线（对照 G6/G7）
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1546,12 +1546,12 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             StatItem(value = daysUsed.toString(), label = "使用天数")
-            Box(Modifier.width(1.dp).height(32.dp).background(palette.divider))
+            Box(Modifier.width(1.dp).height(28.dp).background(palette.divider))
             StatItem(value = docCount.toString(), label = "文档篇数")
-            Box(Modifier.width(1.dp).height(32.dp).background(palette.divider))
+            Box(Modifier.width(1.dp).height(28.dp).background(palette.divider))
             StatItem(value = wordsText, label = "编辑字数")
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         // 今日状态卡片（对照 G7）：左侧状态词 + 右侧 7×7 打卡圆点（淡紫为已打卡）
         Row(
             modifier = Modifier
@@ -1560,31 +1560,31 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
                 .clip(RoundedCornerShape(12.dp))
                 .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
                 .clickable { nav.openDayStatus() }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = "今日状态", fontSize = 13.sp, color = palette.hint)
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = todayStatusText ?: "蓄势待发",
-                    fontSize = 22.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.text
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(text = "点击打卡今日状态", fontSize = 12.sp, color = palette.hint)
             }
             Column {
                 last49Days.chunked(7).forEach { week ->
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(bottom = 4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(bottom = 3.dp)
                     ) {
                         week.forEach { day ->
                             Box(
                                 modifier = Modifier
-                                    .size(10.dp)
+                                    .size(8.dp)
                                     .clip(CircleShape)
                                     .background(
                                         if (day in checkedDates) Color(0xFFA5A3E8)
@@ -1688,9 +1688,9 @@ private fun monthPrefix(offset: Int): String {
 private fun StatItem(value: String, label: String) {
     val palette = LocalPalette.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = value, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = palette.text)
-        Spacer(Modifier.height(4.dp))
-        Text(text = label, fontSize = 13.sp, color = palette.hint)
+        Text(text = value, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.text)
+        Spacer(Modifier.height(3.dp))
+        Text(text = label, fontSize = 12.sp, color = palette.hint)
     }
 }
 
