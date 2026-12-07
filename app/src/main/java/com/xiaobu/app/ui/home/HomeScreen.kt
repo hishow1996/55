@@ -9,6 +9,7 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -73,7 +74,6 @@ import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Notifications
@@ -83,7 +83,6 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.ViewList
@@ -107,8 +106,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -1605,12 +1611,12 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
             )
             Divider(color = palette.divider, modifier = Modifier.padding(start = 52.dp))
             MineEntryRow(
-                icon = Icons.Outlined.Star, label = "我的精选收藏",
+                iconContent = { StarOutlineGlyph(tint = palette.icon) }, label = "我的精选收藏",
                 onClick = onOpenShortcuts
             )
             Divider(color = palette.divider, modifier = Modifier.padding(start = 52.dp))
             MineEntryRow(
-                icon = Icons.Outlined.MenuBook, label = "玩转幕布",
+                iconContent = { BookOutlineGlyph(tint = palette.icon) }, label = "玩转幕布",
                 onClick = { showHelp = true }
             )
         }
@@ -1711,7 +1717,8 @@ private fun MineEntryCard(content: @Composable () -> Unit) {
 
 @Composable
 private fun MineEntryRow(
-    icon: ImageVector,
+    icon: ImageVector? = null,
+    iconContent: (@Composable () -> Unit)? = null,
     label: String,
     sub: String? = null,
     redDot: Boolean = false,
@@ -1725,7 +1732,11 @@ private fun MineEntryRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = palette.icon, modifier = Modifier.size(20.dp))
+        if (iconContent != null) {
+            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { iconContent() }
+        } else if (icon != null) {
+            Icon(imageVector = icon, contentDescription = null, tint = palette.icon, modifier = Modifier.size(20.dp))
+        }
         Spacer(Modifier.width(14.dp))
         Text(
             text = label,
@@ -1747,6 +1758,61 @@ private fun MineEntryRow(
             Spacer(Modifier.width(8.dp))
         }
         Icon(imageVector = Icons.Filled.ChevronRight, contentDescription = null, tint = palette.hint)
+    }
+}
+
+/** 镂空五角星（1.5dp 细线自绘）：Material 的 Outlined.Star 在小尺寸下显实心，改自绘细线版。 */
+@Composable
+private fun StarOutlineGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(20.dp)) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val outer = size.width * 0.425f
+        val inner = size.width * 0.17f
+        val path = Path()
+        for (i in 0 until 5) {
+            val outerAngle = (-90 + i * 72) * Math.PI / 180.0
+            val innerAngle = (-54 + i * 72) * Math.PI / 180.0
+            val ox = (cx + outer * cos(outerAngle)).toFloat()
+            val oy = (cy + outer * sin(outerAngle)).toFloat()
+            val ix = (cx + inner * cos(innerAngle)).toFloat()
+            val iy = (cy + inner * sin(innerAngle)).toFloat()
+            if (i == 0) path.moveTo(ox, oy) else path.lineTo(ox, oy)
+            path.lineTo(ix, iy)
+        }
+        path.close()
+        drawPath(
+            path, tint,
+            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+/** 极简细线翻开书（1.5dp 细线自绘）：Material 的 Outlined.MenuBook 在小尺寸下显实心，改自绘细线版。 */
+@Composable
+private fun BookOutlineGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(20.dp)) {
+        val stroke = 1.5.dp.toPx()
+        val w = size.width
+        val h = size.height
+        val outline = Path().apply {
+            moveTo(w * 0.08f, h * 0.22f)
+            cubicTo(w * 0.30f, h * 0.12f, w * 0.42f, h * 0.14f, w * 0.5f, h * 0.24f)
+            cubicTo(w * 0.58f, h * 0.14f, w * 0.70f, h * 0.12f, w * 0.92f, h * 0.22f)
+            lineTo(w * 0.92f, h * 0.78f)
+            cubicTo(w * 0.70f, h * 0.68f, w * 0.58f, h * 0.70f, w * 0.5f, h * 0.80f)
+            cubicTo(w * 0.42f, h * 0.70f, w * 0.30f, h * 0.68f, w * 0.08f, h * 0.78f)
+            close()
+        }
+        drawPath(
+            outline, tint,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        drawLine(tint, Offset(w * 0.5f, h * 0.24f), Offset(w * 0.5f, h * 0.80f), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.17f, h * 0.38f), Offset(w * 0.40f, h * 0.33f), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.60f, h * 0.33f), Offset(w * 0.83f, h * 0.38f), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.17f, h * 0.52f), Offset(w * 0.40f, h * 0.47f), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.60f, h * 0.47f), Offset(w * 0.83f, h * 0.52f), strokeWidth = stroke, cap = StrokeCap.Round)
     }
 }
 
