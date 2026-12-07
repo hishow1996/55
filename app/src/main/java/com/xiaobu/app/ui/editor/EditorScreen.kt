@@ -1498,19 +1498,21 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             Divider(color = palette.divider)
                         }
                         else -> {
-                            // 键盘关闭：白色胶囊（对照官方图2实测：宽约 252dp、高约 52dp、离底 16dp，
-                            // 4 个 48dp 按钮、中心距 60dp、图标 20dp）。
+                            // 键盘关闭：白色胶囊（对照官方图 061715 实测：宽约 252dp、高约 48dp、
+                            // 离底约 12dp；4 个 48dp 按钮、中心距 60dp、图标墨迹约 20dp）。
+                            // 宽 252 = 横向内边距 12×2 + 按钮 48×4 + 间距 12×3；图标中心
+                            // 90/150/210/270dp，与官方 90/151/210/270 一致。
                             Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = 16.dp, top = 4.dp),
+                                    .padding(bottom = 12.dp, top = 4.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Row(
                                     Modifier
                                         .shadow(6.dp, RoundedCornerShape(28.dp))
                                         .background(palette.surface, RoundedCornerShape(28.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        .padding(horizontal = 12.dp, vertical = 0.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
@@ -1525,7 +1527,9 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                             if (anchor != null) addSiblingAfter(anchor) else addRootNode()
                                         }
                                     }, modifier = Modifier.size(48.dp)) {
-                                        Icon(Icons.Outlined.AddCircleOutline, contentDescription = "新增主题", tint = palette.icon, modifier = Modifier.size(20.dp))
+                                        // ⊕：Material 图标墨迹比标称小（20dp 时圆约 17dp），
+                                        // 用 24dp 使圆径约 20dp，与官方实测一致。
+                                        Icon(Icons.Outlined.AddCircleOutline, contentDescription = "新增主题", tint = palette.icon, modifier = Modifier.size(24.dp))
                                     }
                                     // ② 锁：阅读/书写模式切换。图2/图4 为开（可编辑），图5 为闭（阅读模式）。
                                     IconButton(onClick = {
@@ -1539,9 +1543,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                             toast("可编辑")
                                         }
                                     }, modifier = Modifier.size(48.dp)) {
+                                        // 锁：同上，24dp 时墨迹约 20dp，与官方 19dp 接近。
                                         Icon(
                                             if (readOnly) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                                            contentDescription = "锁定", tint = palette.icon, modifier = Modifier.size(20.dp)
+                                            contentDescription = "锁定", tint = palette.icon, modifier = Modifier.size(24.dp)
                                         )
                                     }
                                     // ③ 展开/折叠：菜单锚定在该按钮上方（对照官方图6）。
