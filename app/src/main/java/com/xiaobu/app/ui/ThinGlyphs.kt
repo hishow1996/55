@@ -59,14 +59,67 @@ fun PlusGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 20.dp)
 }
 
 @Composable
+/**
+ * 回退箭头（对照官方图 061715 编辑器顶栏与 054909 快速访问全部页）：
+ * 官方实测墨迹约 52×50px（17×17dp），箭头张角大、杆身长；
+ * 旧版箭头过小（墨迹约 12×11dp）。新版：尖 (0.14,0.50)，杆到 (0.86,0.50)，
+ * 两斜边到 (0.42,0.15)/(0.42,0.85)，线宽 1.7dp。
+ */
+@Composable
 fun ArrowBackGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 20.dp) {
     Canvas(modifier.size(glyphSize)) {
-        val s = 1.5.dp.toPx()
+        val s = 1.7.dp.toPx()
         val w = size.width
         val h = size.height
-        drawLine(tint, Offset(w * 0.78f, h * 0.50f), Offset(w * 0.24f, h * 0.50f), s, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.24f, h * 0.50f), Offset(w * 0.44f, h * 0.28f), s, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.24f, h * 0.50f), Offset(w * 0.44f, h * 0.72f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.86f, h * 0.50f), Offset(w * 0.14f, h * 0.50f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.14f, h * 0.50f), Offset(w * 0.42f, h * 0.15f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.14f, h * 0.50f), Offset(w * 0.42f, h * 0.85f), s, StrokeCap.Round)
+    }
+}
+
+/**
+ * 汉堡菜单（对照官方图 061715 编辑器顶栏）：三条细线、间距大。
+ * 官方实测墨迹 55×50px（18×17dp），线约 1.7dp 粗、间距约 6.3dp；
+ * Material Outlined.Menu 三线更密、整体更矮（墨迹约 15×10dp）。
+ */
+@Composable
+fun MenuGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val s = 1.7.dp.toPx()
+        val w = size.width
+        val h = size.height
+        for (relY in listOf(0.18f, 0.50f, 0.82f)) {
+            drawLine(tint, Offset(w * 0.12f, h * relY), Offset(w * 0.88f, h * relY), s, StrokeCap.Round)
+        }
+    }
+}
+
+/**
+ * 大纲/思维导图切换图标（对照官方图 061715 编辑器顶栏右一）：
+ * 左侧方括号 + 中间横线 + 右侧三条短横线（与三行同高，中间留约 2dp 缝）。
+ * 官方实测墨迹 63×52px（21×17dp）；Material AccountTree 是方块树形，与官方不同。
+ * 功能仍是打开思维导图，只换形状与大小。
+ */
+@Composable
+fun OutlineGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val s = 1.7.dp.toPx()
+        val w = size.width
+        val h = size.height
+        // 方括号：顶臂 + 左竖 + 底臂，圆角连接。
+        val bracket = Path().apply {
+            moveTo(w * 0.56f, h * 0.16f)
+            lineTo(w * 0.15f, h * 0.16f)
+            lineTo(w * 0.15f, h * 0.84f)
+            lineTo(w * 0.56f, h * 0.84f)
+        }
+        drawPath(bracket, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        // 中间横线（穿过括号）。
+        drawLine(tint, Offset(w * 0.12f, h * 0.50f), Offset(w * 0.56f, h * 0.50f), s, StrokeCap.Round)
+        // 右侧三条短横线。
+        for (relY in listOf(0.16f, 0.50f, 0.84f)) {
+            drawLine(tint, Offset(w * 0.68f, h * relY), Offset(w * 0.94f, h * relY), s, StrokeCap.Round)
+        }
     }
 }
 

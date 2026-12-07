@@ -56,12 +56,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.CheckBox
@@ -163,6 +161,8 @@ import com.xiaobu.app.R
 import com.xiaobu.app.data.Doc
 import com.xiaobu.app.data.Node
 import com.xiaobu.app.ui.ArrowBackGlyph
+import com.xiaobu.app.ui.MenuGlyph
+import com.xiaobu.app.ui.OutlineGlyph
 import com.xiaobu.app.ui.CheckGlyph
 import com.xiaobu.app.ui.ChevronUpGlyph
 import com.xiaobu.app.ui.CloseGlyph
@@ -397,15 +397,22 @@ fun EditorScreen(nav: NavActions, docId: String) {
             repo.addNode(docId, null, 0, "")
         }
     }
+    // 记住浏览位置：只在首次打开时恢复一次。LaunchedEffect(doc) 会在每次文档
+    // 写库后重跑，若每次都恢复，会把退出键盘时刚清掉的 focusedNodeId 又拉回
+    // lastNodeId，光标重现、键盘工具条也不消失（图一 061707 的 bug）。
+    var positionRestored by remember { mutableStateOf(false) }
     LaunchedEffect(doc) {
         val d = doc ?: return@LaunchedEffect
         if (!titleLoaded) {
             titleText = d.title
             titleLoaded = true
         }
-        if (rememberPositionPref && d.lastNodeId != null && focusedNodeId == null) {
-            focusedNodeId = d.lastNodeId
-            selectedNodeId = d.lastNodeId
+        if (!positionRestored) {
+            positionRestored = true
+            if (rememberPositionPref && d.lastNodeId != null && focusedNodeId == null) {
+                focusedNodeId = d.lastNodeId
+                selectedNodeId = d.lastNodeId
+            }
         }
     }
     // 标题防抖保存
@@ -1175,15 +1182,15 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         navigationIcon = {
                             if (focusRootId != null) {
                                 IconButton(onClick = { focusRootId = null }) {
-                                    ArrowBackGlyph(tint = palette.icon, glyphSize = 20.dp)
+                                    ArrowBackGlyph(tint = palette.icon, glyphSize = 24.dp)
                                 }
                             } else {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                        Icon(Icons.Outlined.Menu, contentDescription = "菜单", tint = palette.icon, modifier = Modifier.size(20.dp))
+                                        MenuGlyph(tint = palette.icon, glyphSize = 24.dp)
                                     }
                                     IconButton(onClick = { exitEditor() }) {
-                                        ArrowBackGlyph(tint = palette.icon, glyphSize = 20.dp)
+                                        ArrowBackGlyph(tint = palette.icon, glyphSize = 24.dp)
                                     }
                                 }
                             }
@@ -1203,10 +1210,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 }
                             } else {
                                 IconButton(onClick = { nav.openMindMap(docId) }) {
-                                    Icon(Icons.Outlined.AccountTree, contentDescription = "思维导图", tint = palette.icon, modifier = Modifier.size(20.dp))
+                                    OutlineGlyph(tint = palette.icon, glyphSize = 24.dp)
                                 }
                                 IconButton(onClick = { showMenu = true }) {
-                                    Icon(Icons.Outlined.MoreVert, contentDescription = "更多", tint = palette.icon, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Outlined.MoreHoriz, contentDescription = "更多", tint = palette.icon, modifier = Modifier.size(24.dp))
                                 }
                             }
                         },
@@ -1372,8 +1379,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             }
                             if (showStylePanel) stylePanel()
                         }
-                        imeVisible && !readOnly -> {
-                            // 键盘打开：样式面板 + 工具条（对照 G9）。
+                        imeVisible && focusedNodeId != null && !readOnly -> {
+                            // 键盘打开且有节点获得焦点：样式面板 + 工具条（对照 G9）。
+                            // focusedNodeId 条件是兜底：退出键盘清焦点后即使 imeVisible
+                            // 尚未回落，工具条也会立即收起、换回底部胶囊。
                             if (showStylePanel) stylePanel()
                             Row(
                                 Modifier.fillMaxWidth(),
