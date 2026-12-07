@@ -19,10 +19,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Folder
@@ -52,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.xiaobu.app.data.Doc
+import com.xiaobu.app.ui.CheckGlyph
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
 import com.xiaobu.app.util.formatEditTime
@@ -151,7 +151,7 @@ fun DocRow(
                 if (doc.isEncrypted) {
                     Spacer(Modifier.width(4.dp))
                     Icon(
-                        imageVector = Icons.Filled.Lock,
+                        imageVector = Icons.Outlined.Lock,
                         contentDescription = "已加密",
                         tint = palette.hint,
                         modifier = Modifier.size(14.dp)
@@ -182,12 +182,7 @@ fun DocRow(
                 contentAlignment = Alignment.Center
             ) {
                 if (selected) {
-                    Icon(
-                        imageVector = Icons.Filled.Check,
-                        contentDescription = "已选",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    CheckGlyph(tint = Color.White, glyphSize = 16.dp)
                 }
             }
         } else {
@@ -489,12 +484,7 @@ private fun CoverSwatch(color: Int?, selected: Boolean, onClick: () -> Unit) {
         if (color == null) {
             Text(text = "默认", fontSize = 9.sp, color = palette.hint)
         } else if (selected) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = "已选",
-                tint = Color.White,
-                modifier = Modifier.size(16.dp)
-            )
+            CheckGlyph(tint = Color.White, glyphSize = 16.dp)
         }
     }
 }

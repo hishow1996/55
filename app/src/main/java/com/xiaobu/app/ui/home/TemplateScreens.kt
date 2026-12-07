@@ -17,9 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaobu.app.App
 import com.xiaobu.app.data.Node
+import com.xiaobu.app.ui.ArrowBackGlyph
+import com.xiaobu.app.ui.PlusGlyph
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
@@ -75,7 +75,7 @@ fun TemplateCenterScreen(nav: NavActions) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { nav.back() }) {
-                Icon(imageVector = Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.icon, modifier = Modifier.size(20.dp))
+                ArrowBackGlyph(tint = palette.icon, glyphSize = 20.dp)
             }
             Text(
                 text = "模板中心",
@@ -86,7 +86,7 @@ fun TemplateCenterScreen(nav: NavActions) {
             )
             // 新建模板（对照 G20 命名弹窗）
             IconButton(onClick = { showCreateTemplate = true }) {
-                Icon(imageVector = Icons.Filled.Add, contentDescription = "新建模板", tint = palette.icon, modifier = Modifier.size(20.dp))
+                PlusGlyph(tint = palette.icon, glyphSize = 20.dp)
             }
         }
 
@@ -124,7 +124,7 @@ fun TemplateCenterScreen(nav: NavActions) {
                             )
                         }
                         Icon(
-                            imageVector = Icons.Filled.ChevronRight,
+                            imageVector = Icons.Outlined.ChevronRight,
                             contentDescription = "查看",
                             tint = palette.hint
                         )
@@ -185,7 +185,7 @@ fun TemplatePreviewScreen(nav: NavActions, templateId: String) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { nav.back() }) {
-                Icon(imageVector = Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.icon, modifier = Modifier.size(20.dp))
+                ArrowBackGlyph(tint = palette.icon, glyphSize = 20.dp)
             }
             Text(
                 text = template?.title?.ifBlank { "模板预览" } ?: "模板预览",

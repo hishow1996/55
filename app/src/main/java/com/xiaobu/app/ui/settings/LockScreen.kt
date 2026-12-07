@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaobu.app.App
+import com.xiaobu.app.ui.FingerprintGlyph
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
 import com.xiaobu.app.util.sha256
@@ -180,7 +180,7 @@ fun LockScreen(onUnlocked: () -> Unit) {
                     .fillMaxWidth()
                     .height(44.dp)
             ) {
-                Icon(Icons.Filled.Fingerprint, contentDescription = null, tint = XiaobuColors.Primary)
+                FingerprintGlyph(tint = XiaobuColors.Primary)
                 Spacer(modifier = Modifier.padding(start = 8.dp))
                 Text(text = "指纹解锁", fontSize = 15.sp, color = XiaobuColors.Primary)
             }

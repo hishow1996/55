@@ -42,18 +42,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.SentimentSatisfied
-import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.CheckCircleOutline
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -126,6 +123,8 @@ import com.xiaobu.app.App
 import com.xiaobu.app.MainActivity
 import com.xiaobu.app.R
 import com.xiaobu.app.data.Doc
+import com.xiaobu.app.ui.CheckGlyph
+import com.xiaobu.app.ui.CloseGlyph
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.settings.SettingsTextDialog
 import com.xiaobu.app.ui.theme.LocalPalette
@@ -391,7 +390,7 @@ fun HomeScreen(nav: NavActions) {
                             )
                             folderStack.forEachIndexed { index, folder ->
                                 Icon(
-                                    imageVector = Icons.Filled.ChevronRight,
+                                    imageVector = Icons.Outlined.ChevronRight,
                                     contentDescription = null,
                                     tint = palette.hint,
                                     modifier = Modifier.size(14.dp)
@@ -744,7 +743,7 @@ fun HomeScreen(nav: NavActions) {
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = { showCoverSheet = false }) {
-                        Icon(imageVector = Icons.Filled.Close, contentDescription = "关闭", tint = palette.hint)
+                        CloseGlyph(tint = palette.hint, glyphSize = 24.dp)
                     }
                 }
                 Text(
@@ -971,12 +970,7 @@ private fun DocGridCard(
                     contentAlignment = Alignment.Center
                 ) {
                     if (selected) {
-                        Icon(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = "已选",
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp)
-                        )
+                        CheckGlyph(tint = Color.White, glyphSize = 14.dp)
                     }
                 }
             }
@@ -1042,10 +1036,7 @@ private fun MultiSelectBar(
                     .size(28.dp)
                     .background(palette.capsuleBg, CircleShape)
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Close, contentDescription = "取消选择",
-                    tint = palette.hint, modifier = Modifier.size(18.dp)
-                )
+                CloseGlyph(tint = palette.hint, glyphSize = 18.dp)
             }
         }
         Row(
@@ -1181,10 +1172,7 @@ private fun NewDocSheet(
                     .size(28.dp)
                     .background(palette.capsuleBg, CircleShape)
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Close, contentDescription = "关闭",
-                    tint = palette.hint, modifier = Modifier.size(18.dp)
-                )
+                CloseGlyph(tint = palette.hint, glyphSize = 18.dp)
             }
         }
         Row(
@@ -1196,7 +1184,7 @@ private fun NewDocSheet(
             NewSheetItem(icon = Icons.Outlined.Description, label = "大纲笔记", tint = XiaobuColors.Primary, onClick = onOutline)
             NewSheetItem(icon = Icons.Outlined.AccountTree, label = "思维导图", tint = Color(0xFF4EB434), onClick = onMindMap)
             NewSheetItem(icon = Icons.Outlined.Folder, label = "文件夹", tint = Color(0xFF8E8E93), onClick = onFolder)
-            NewSheetItem(icon = Icons.Filled.UploadFile, label = "导入", tint = Color(0xFF8E8E93), onClick = { onUnsupported("导入") })
+            NewSheetItem(icon = Icons.Outlined.FileUpload, label = "导入", tint = Color(0xFF8E8E93), onClick = { onUnsupported("导入") })
         }
         Spacer(Modifier.height(12.dp))
         Row(
@@ -1225,7 +1213,7 @@ private fun NewDocSheet(
                 fontSize = 15.sp,
                 color = palette.text
             )
-            Icon(imageVector = Icons.Filled.ChevronRight, contentDescription = null, tint = palette.hint)
+            Icon(imageVector = Icons.Outlined.ChevronRight, contentDescription = null, tint = palette.hint)
         }
     }
 }
@@ -1297,10 +1285,7 @@ private fun DocMenuSheet(
                     .size(28.dp)
                     .background(palette.capsuleBg, CircleShape)
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Close, contentDescription = "关闭",
-                    tint = palette.hint, modifier = Modifier.size(18.dp)
-                )
+                CloseGlyph(tint = palette.hint, glyphSize = 18.dp)
             }
         }
         Row(
@@ -1396,7 +1381,7 @@ private fun ShareDocSheet(
                 modifier = Modifier.weight(1f)
             )
             IconButton(onClick = onDismiss) {
-                Icon(imageVector = Icons.Filled.Close, contentDescription = "关闭", tint = palette.hint)
+                CloseGlyph(tint = palette.hint, glyphSize = 24.dp)
             }
         }
         Text(
@@ -1753,7 +1738,7 @@ private fun MineEntryRow(
             Text(text = sub, fontSize = 12.sp, color = palette.hint)
             Spacer(Modifier.width(8.dp))
         }
-        Icon(imageVector = Icons.Filled.ChevronRight, contentDescription = null, tint = palette.hint)
+        Icon(imageVector = Icons.Outlined.ChevronRight, contentDescription = null, tint = palette.hint)
     }
 }
 

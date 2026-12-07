@@ -33,8 +33,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.AddCircle
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -109,6 +107,8 @@ import com.xiaobu.app.MainActivity
 import com.xiaobu.app.R
 import com.xiaobu.app.data.Doc
 import com.xiaobu.app.data.Node
+import com.xiaobu.app.ui.ArrowBackGlyph
+import com.xiaobu.app.ui.CloseGlyph
 import com.xiaobu.app.ui.home.ConfirmDialog
 import com.xiaobu.app.ui.home.InputDialog
 import com.xiaobu.app.ui.home.PasswordDialog
@@ -342,11 +342,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                 if (effectiveView == 0 && focusId != null) {
                     // 聚焦时顶栏内为 ← + 面包屑（对照 G32）：首页（下划线）/ 祖先 / 当前。
                     IconButton(onClick = { focusId = null }) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowBack,
-                            contentDescription = "返回",
-                            tint = palette.icon
-                        )
+                        ArrowBackGlyph(tint = palette.icon, glyphSize = 24.dp)
                     }
                     Row(
                         Modifier
@@ -380,11 +376,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                         )
                     }
                     IconButton(onClick = { nav.back() }) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowBack,
-                            contentDescription = "返回",
-                            tint = palette.icon
-                        )
+                        ArrowBackGlyph(tint = palette.icon, glyphSize = 24.dp)
                     }
                     Spacer(Modifier.weight(1f))
                 }
@@ -461,11 +453,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = { searchActive = false; searchQuery = "" }) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "关闭搜索",
-                            tint = palette.hint
-                        )
+                        CloseGlyph(tint = palette.hint, glyphSize = 24.dp)
                     }
                 }
             }
@@ -1358,7 +1346,7 @@ private fun MindMapSheetHeader(title: String, onDismiss: () -> Unit) {
             modifier = Modifier.weight(1f)
         )
         IconButton(onClick = onDismiss) {
-            Icon(imageVector = Icons.Filled.Close, contentDescription = "关闭", tint = palette.hint)
+            CloseGlyph(tint = palette.hint, glyphSize = 24.dp)
         }
     }
 }

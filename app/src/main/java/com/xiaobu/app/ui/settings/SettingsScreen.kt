@@ -24,8 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +52,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaobu.app.App
+import com.xiaobu.app.ui.ArrowBackGlyph
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
@@ -473,7 +473,7 @@ fun SettingsTopBar(title: String, onBack: () -> Unit) {
             onClick = onBack,
             modifier = Modifier.align(Alignment.CenterStart)
         ) {
-            Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.icon, modifier = Modifier.size(20.dp))
+            ArrowBackGlyph(tint = palette.icon, glyphSize = 20.dp)
         }
     }
 }
@@ -534,7 +534,7 @@ fun SettingsNavRow(title: String, value: String? = null, divider: Boolean = true
             Text(text = value, fontSize = 13.sp, color = palette.hint)
             Spacer(modifier = Modifier.width(4.dp))
         }
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = palette.hint)
+        Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = palette.hint)
     }
     if (divider) SettingsCardDivider()
 }

@@ -45,17 +45,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.CheckBox
@@ -141,6 +135,11 @@ import com.xiaobu.app.MainActivity
 import com.xiaobu.app.R
 import com.xiaobu.app.data.Doc
 import com.xiaobu.app.data.Node
+import com.xiaobu.app.ui.ArrowBackGlyph
+import com.xiaobu.app.ui.CheckGlyph
+import com.xiaobu.app.ui.ChevronUpGlyph
+import com.xiaobu.app.ui.CloseGlyph
+import com.xiaobu.app.ui.DragGripGlyph
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.settings.ToolbarDefaultHidden
 import com.xiaobu.app.ui.settings.ToolbarDefaultOrder
@@ -730,7 +729,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     ) {
                                         Text("查找", fontSize = 15.sp, color = palette.text)
                                         Icon(
-                                            Icons.Filled.ArrowDropDown, contentDescription = null,
+                                            Icons.Outlined.KeyboardArrowDown, contentDescription = null,
                                             tint = palette.hint, modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -770,7 +769,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 )
                             }
                             IconButton(onClick = { showSearch = false; searchQuery = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = "关闭查找", tint = palette.icon, modifier = Modifier.size(20.dp))
+                                CloseGlyph(tint = palette.icon, glyphSize = 20.dp)
                             }
                         }
                         if (searchReplaceMode && searchQuery.isNotBlank()) {
@@ -851,15 +850,15 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         navigationIcon = {
                             if (focusRootId != null) {
                                 IconButton(onClick = { focusRootId = null }) {
-                                    Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.icon, modifier = Modifier.size(20.dp))
+                                    ArrowBackGlyph(tint = palette.icon, glyphSize = 20.dp)
                                 }
                             } else {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                        Icon(Icons.Filled.Menu, contentDescription = "菜单", tint = palette.icon, modifier = Modifier.size(20.dp))
+                                        Icon(Icons.Outlined.Menu, contentDescription = "菜单", tint = palette.icon, modifier = Modifier.size(20.dp))
                                     }
                                     IconButton(onClick = { exitEditor() }) {
-                                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.icon, modifier = Modifier.size(20.dp))
+                                        ArrowBackGlyph(tint = palette.icon, glyphSize = 20.dp)
                                     }
                                 }
                             }
@@ -882,7 +881,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     Icon(Icons.Outlined.AccountTree, contentDescription = "思维导图", tint = palette.icon, modifier = Modifier.size(20.dp))
                                 }
                                 IconButton(onClick = { showMenu = true }) {
-                                    Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = palette.icon, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Outlined.MoreVert, contentDescription = "更多", tint = palette.icon, modifier = Modifier.size(20.dp))
                                 }
                             }
                         },
@@ -1522,10 +1521,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             .size(32.dp)
                             .background(palette.capsuleBg, CircleShape)
                     ) {
-                        Icon(
-                            Icons.Filled.Close, contentDescription = "关闭",
-                            tint = palette.hint, modifier = Modifier.size(18.dp)
-                        )
+                        CloseGlyph(tint = palette.hint, glyphSize = 18.dp)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -1771,15 +1767,9 @@ private fun SettingStepperRow(
         Text(value, color = palette.textSecond, fontSize = 15.sp)
         Spacer(Modifier.width(8.dp))
         Column {
+            ChevronUpGlyph(tint = palette.hint, modifier = Modifier.clickable { onUp() })
             Icon(
-                Icons.Filled.KeyboardArrowUp, contentDescription = "上一项",
-                tint = palette.hint,
-                modifier = Modifier
-                    .size(20.dp)
-                    .clickable { onUp() }
-            )
-            Icon(
-                Icons.Filled.KeyboardArrowDown, contentDescription = "下一项",
+                Icons.Outlined.KeyboardArrowDown, contentDescription = "下一项",
                 tint = palette.hint,
                 modifier = Modifier
                     .size(20.dp)
@@ -1893,14 +1883,7 @@ private fun NodeRow(
             var dragActive by remember { mutableStateOf(false) }
             var moved by remember { mutableStateOf(false) }
             if (dragActive) {
-                Icon(
-                    Icons.Filled.DragHandle,
-                    contentDescription = "拖拽排序",
-                    tint = palette.hint,
-                    modifier = Modifier
-                        .padding(top = 10.dp)
-                        .size(18.dp)
-                )
+                DragGripGlyph(tint = palette.hint, modifier = Modifier.padding(top = 10.dp), glyphSize = 18.dp)
                 Spacer(Modifier.width(2.dp))
             }
             // 待办复选框（方形）/ 小实心圆点
@@ -2123,10 +2106,7 @@ private fun NodeRow(
                     contentAlignment = Alignment.Center
                 ) {
                     if (multiSelected) {
-                        Icon(
-                            Icons.Filled.Check, contentDescription = "已选",
-                            tint = Color.White, modifier = Modifier.size(16.dp)
-                        )
+                        CheckGlyph(tint = Color.White, glyphSize = 16.dp)
                     }
                 }
             }
@@ -2253,7 +2233,7 @@ private fun MenuCardRow(
         Spacer(Modifier.width(12.dp))
         Text(label, fontSize = 15.sp, color = color, modifier = Modifier.weight(1f))
         if (trailingChevron) {
-            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = palette.hint, modifier = Modifier.size(18.dp))
+            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = palette.hint, modifier = Modifier.size(18.dp))
         }
     }
 }

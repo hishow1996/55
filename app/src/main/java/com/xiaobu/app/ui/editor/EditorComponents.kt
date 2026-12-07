@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
@@ -40,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.xiaobu.app.data.Node
+import com.xiaobu.app.ui.CheckGlyph
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
 import java.text.SimpleDateFormat
@@ -465,12 +465,7 @@ fun TodoCheckbox(
         contentAlignment = Alignment.Center
     ) {
         if (checked) {
-            Icon(
-                Icons.Filled.Check,
-                contentDescription = "已完成",
-                tint = Color.White,
-                modifier = Modifier.size(16.dp)
-            )
+            CheckGlyph(tint = Color.White, glyphSize = 16.dp)
         }
     }
 }

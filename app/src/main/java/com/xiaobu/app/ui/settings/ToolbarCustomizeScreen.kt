@@ -16,11 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.RemoveCircle
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -62,6 +57,11 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaobu.app.App
+import com.xiaobu.app.ui.ArrowDownGlyph
+import com.xiaobu.app.ui.ArrowUpGlyph
+import com.xiaobu.app.ui.DragGripGlyph
+import com.xiaobu.app.ui.PlusGlyph
+import com.xiaobu.app.ui.RemoveCircleGlyph
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
@@ -182,12 +182,11 @@ fun ToolbarCustomizeScreen(nav: NavActions, onBack: (() -> Unit)? = null) {
                     IconButton(onClick = {
                         persistSub(if (isHidden) subHidden - key else subHidden + key)
                     }) {
-                        Icon(
-                            if (isHidden) Icons.Filled.Add else Icons.Filled.RemoveCircle,
-                            contentDescription = if (isHidden) "恢复显示" else "隐藏",
-                            tint = if (isHidden) XiaobuColors.Primary else XiaobuColors.Danger,
-                            modifier = Modifier.size(26.dp)
-                        )
+                        if (isHidden) {
+                            PlusGlyph(tint = XiaobuColors.Primary, glyphSize = 26.dp)
+                        } else {
+                            RemoveCircleGlyph(tint = XiaobuColors.Danger, glyphSize = 26.dp)
+                        }
                     }
                     SubItemIcon(key)
                     Spacer(modifier = Modifier.size(12.dp))
@@ -197,12 +196,7 @@ fun ToolbarCustomizeScreen(nav: NavActions, onBack: (() -> Unit)? = null) {
                         color = if (isHidden) palette.hint else palette.text,
                         modifier = Modifier.weight(1f)
                     )
-                    Icon(
-                        Icons.Filled.DragHandle,
-                        contentDescription = null,
-                        tint = palette.hint,
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
+                    DragGripGlyph(tint = palette.hint, modifier = Modifier.padding(end = 8.dp), glyphSize = 24.dp)
                 }
                 Spacer(
                     modifier = Modifier
@@ -254,12 +248,7 @@ fun ToolbarCustomizeScreen(nav: NavActions, onBack: (() -> Unit)? = null) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = { persist(order, hidden - key) }) {
-                            Icon(
-                                Icons.Filled.Add,
-                                contentDescription = "恢复显示",
-                                tint = XiaobuColors.Primary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            PlusGlyph(tint = XiaobuColors.Primary, glyphSize = 20.dp)
                         }
                         Text(
                             text = ToolbarLabels[key] ?: key,
@@ -328,12 +317,7 @@ private fun ToolbarRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(onClick = onHide) {
-            Icon(
-                Icons.Filled.RemoveCircle,
-                contentDescription = "隐藏",
-                tint = XiaobuColors.Danger,
-                modifier = Modifier.size(26.dp)
-            )
+            RemoveCircleGlyph(tint = XiaobuColors.Danger, glyphSize = 26.dp)
         }
         ToolbarItemIcon(iconKey)
         Spacer(modifier = Modifier.size(12.dp))
@@ -344,25 +328,12 @@ private fun ToolbarRow(
             modifier = Modifier.weight(1f)
         )
         IconButton(onClick = onUp, enabled = showUp) {
-            Icon(
-                Icons.Filled.ArrowUpward,
-                contentDescription = "上移",
-                tint = if (showUp) palette.hint else palette.divider
-            )
+            ArrowUpGlyph(tint = if (showUp) palette.hint else palette.divider, glyphSize = 24.dp)
         }
         IconButton(onClick = onDown, enabled = showDown) {
-            Icon(
-                Icons.Filled.ArrowDownward,
-                contentDescription = "下移",
-                tint = if (showDown) palette.hint else palette.divider
-            )
+            ArrowDownGlyph(tint = if (showDown) palette.hint else palette.divider, glyphSize = 24.dp)
         }
-        Icon(
-            Icons.Filled.DragHandle,
-            contentDescription = null,
-            tint = palette.hint,
-            modifier = Modifier.padding(end = 8.dp)
-        )
+        DragGripGlyph(tint = palette.hint, modifier = Modifier.padding(end = 8.dp), glyphSize = 24.dp)
     }
     Spacer(
         modifier = Modifier

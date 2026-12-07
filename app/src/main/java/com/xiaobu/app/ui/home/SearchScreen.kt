@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.DropdownMenu
@@ -55,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaobu.app.App
 import com.xiaobu.app.data.Doc
+import com.xiaobu.app.ui.CloseGlyph
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
@@ -165,10 +165,7 @@ fun SearchScreen(nav: NavActions) {
                 )
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { query = "" }, modifier = Modifier.size(26.dp)) {
-                        Icon(
-                            imageVector = Icons.Filled.Close, contentDescription = "清除",
-                            tint = palette.hint, modifier = Modifier.size(16.dp)
-                        )
+                        CloseGlyph(tint = palette.hint, glyphSize = 16.dp)
                     }
                 }
                 // 筛选：全部 / 文档 / 文件夹（框内右侧）
