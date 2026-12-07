@@ -87,7 +87,7 @@ fun HistoryScreen(nav: NavActions, docId: String) {
                 )
             }
             if (versions.isEmpty()) {
-                Column(Modifier.padding(24.dp)) {
+                Column(Modifier.padding(16.dp)) {
                     Text("暂无历史版本", color = palette.hint, fontSize = 16.sp)
                     Spacer(Modifier.height(8.dp))
                     Text(

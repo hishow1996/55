@@ -1083,7 +1083,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         val tint = if (disabled) palette.hint else palette.icon
                                         Box(
                                             Modifier
-                                                .size(36.dp)
+                                                .size(32.dp)
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .clickable(enabled = !disabled) { onToolbarKey(key) },
                                             contentAlignment = Alignment.Center
@@ -1137,7 +1137,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 )
                                 Box(
                                     Modifier
-                                        .size(36.dp)
+                                        .size(32.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable(enabled = undoStack.isNotEmpty()) { undo() },
                                     contentAlignment = Alignment.Center
@@ -1150,7 +1150,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 }
                                 Box(
                                     Modifier
-                                        .size(36.dp)
+                                        .size(32.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable(enabled = redoStack.isNotEmpty()) { redo() },
                                     contentAlignment = Alignment.Center

@@ -514,7 +514,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                                 },
                                 fontSize = 15.sp,
                                 color = palette.hint,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
                             )
                         }
                     }

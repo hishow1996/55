@@ -1099,13 +1099,13 @@ private fun BottomCapsuleNav(
     val palette = LocalPalette.current
     Row(
         modifier = modifier
-            .padding(bottom = 12.dp)
-            .shadow(6.dp, RoundedCornerShape(28.dp))
+            .padding(bottom = 6.dp)
+            .shadow(4.dp, RoundedCornerShape(28.dp))
             .clip(RoundedCornerShape(28.dp))
             .background(palette.capsuleBg)
             .padding(horizontal = 30.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(56.dp)
+        horizontalArrangement = Arrangement.spacedBy(48.dp)
     ) {
         IconButton(onClick = onHomeClick, modifier = Modifier.size(36.dp)) {
             Icon(
@@ -1117,8 +1117,8 @@ private fun BottomCapsuleNav(
         }
         Box(
             modifier = Modifier
-                .size(width = 76.dp, height = 38.dp)
-                .clip(RoundedCornerShape(21.dp))
+                .size(width = 68.dp, height = 34.dp)
+                .clip(RoundedCornerShape(17.dp))
                 .background(Color.Black)
                 .clickable { onAddClick() },
             contentAlignment = Alignment.Center
@@ -1127,7 +1127,7 @@ private fun BottomCapsuleNav(
                 imageVector = Icons.Filled.Add,
                 contentDescription = "新建",
                 tint = Color.White,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(22.dp)
             )
         }
         IconButton(onClick = onMineClick, modifier = Modifier.size(36.dp)) {

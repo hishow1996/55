@@ -219,16 +219,16 @@ fun EmptyState(text: String, icon: androidx.compose.ui.graphics.vector.ImageVect
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 96.dp),
+            .padding(top = 80.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = palette.hint,
-            modifier = Modifier.size(56.dp)
+            modifier = Modifier.size(48.dp)
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         Text(text = text, fontSize = 15.sp, color = palette.hint)
     }
 }

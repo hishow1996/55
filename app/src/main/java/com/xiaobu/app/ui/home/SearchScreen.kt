@@ -301,7 +301,7 @@ private fun SearchEmptyState() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 96.dp),
+            .padding(top = 80.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Canvas(Modifier.size(140.dp)) {

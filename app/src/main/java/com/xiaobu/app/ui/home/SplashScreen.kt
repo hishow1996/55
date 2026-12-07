@@ -30,7 +30,7 @@ fun SplashScreen(onDone: () -> Unit) {
     ) {
         Text(
             text = "小布",
-            fontSize = 44.sp,
+            fontSize = 40.sp,
             fontWeight = FontWeight.Bold,
             color = if (palette.isDark) palette.text else Color(0xFF1D1D1F)
         )
