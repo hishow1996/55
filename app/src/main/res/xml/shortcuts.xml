@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="create"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_note"
+        android:shortcutShortLabel="@string/shortcut_create"
+        android:shortcutLongLabel="@string/shortcut_create_desc">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.xiaobu.app.MainActivity"
+            android:targetPackage="com.xiaobu.app">
+            <extra android:name="xiaobu_action" android:value="create" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_note"
+        android:shortcutShortLabel="@string/shortcut_search"
+        android:shortcutLongLabel="@string/shortcut_search_desc">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.xiaobu.app.MainActivity"
+            android:targetPackage="com.xiaobu.app">
+            <extra android:name="xiaobu_action" android:value="search" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="daily_note"
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_note"
+        android:shortcutShortLabel="@string/shortcut_daily_note"
+        android:shortcutLongLabel="@string/shortcut_daily_note_desc">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.xiaobu.app.MainActivity"
+            android:targetPackage="com.xiaobu.app">
+            <extra android:name="xiaobu_action" android:value="daily_note" />
+        </intent>
+    </shortcut>
+</shortcuts>

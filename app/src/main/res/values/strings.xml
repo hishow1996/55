@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">小布</string>
+    <string name="widget_daily_note">今日速记</string>
+    <string name="widget_daily_note_desc">今日速记 - 快速记录灵感</string>
+    <string name="tile_create">新建文档</string>
+    <string name="tile_search">搜索</string>
+    <string name="tile_daily_note">速记</string>
+    <string name="shortcut_create">新建文档</string>
+    <string name="shortcut_create_desc">新建一篇大纲笔记</string>
+    <string name="shortcut_search">搜索</string>
+    <string name="shortcut_search_desc">搜索文档</string>
+    <string name="shortcut_daily_note">速记</string>
+    <string name="shortcut_daily_note_desc">打开今日速记</string>
+</resources>

@@ -1,0 +1,239 @@
+package com.xiaobu.app.ui.home
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.xiaobu.app.App
+import com.xiaobu.app.data.Node
+import com.xiaobu.app.ui.nav.NavActions
+import com.xiaobu.app.ui.theme.LocalPalette
+import com.xiaobu.app.ui.theme.XiaobuColors
+import kotlinx.coroutines.launch
+
+/**
+ * 模板中心：模板列表，点按进预览。
+ * 模板来自内置种子模板（会议纪要 / 读书笔记 / 旅行计划 / 学习计划 / 项目管理 / 周报）。
+ */
+@Composable
+fun TemplateCenterScreen(nav: NavActions) {
+    val palette = LocalPalette.current
+    val repo = App.repo
+    val templates by repo.templates().collectAsState(initial = emptyList())
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.bg)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { nav.back() }) {
+                Icon(imageVector = Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
+            }
+            Text(
+                text = "模板中心",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.text
+            )
+        }
+
+        if (templates.isEmpty()) {
+            EmptyState(text = "暂无模板", icon = Icons.Filled.Description)
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 16.dp)
+            ) {
+                items(templates, key = { it.id }) { tpl ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { nav.openTemplatePreview(tpl.id) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DocCover(tpl)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (tpl.title.isBlank()) "无标题" else tpl.title,
+                                fontSize = 16.sp,
+                                color = palette.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = if (tpl.nodeCount > 0) "${tpl.nodeCount} 个主题" else "模板",
+                                fontSize = 13.sp,
+                                color = palette.hint,
+                                maxLines = 1
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Filled.ChevronRight,
+                            contentDescription = "查看",
+                            tint = palette.hint
+                        )
+                    }
+                    RowDivider()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 模板预览：只读展示模板节点大纲 + “使用此模板”按钮，
+ * 点击后 repo.createFromTemplate 创建文档并打开编辑器。
+ */
+@Composable
+fun TemplatePreviewScreen(nav: NavActions, templateId: String) {
+    val palette = LocalPalette.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repo = App.repo
+    val templates by repo.templates().collectAsState(initial = emptyList())
+    val template = templates.firstOrNull { it.id == templateId }
+    val nodes by repo.nodesOf(templateId).collectAsState(initial = emptyList())
+
+    fun toast(msg: String) =
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.bg)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { nav.back() }) {
+                Icon(imageVector = Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
+            }
+            Text(
+                text = template?.title?.ifBlank { "模板预览" } ?: "模板预览",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        if (template == null) {
+            EmptyState(text = "模板不存在或已被删除", icon = Icons.Filled.Description)
+        } else {
+            // 只读大纲：按 parentId 缩进展示
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp, bottom = 16.dp)
+            ) {
+                if (nodes.isEmpty()) {
+                    item {
+                        Text(
+                            text = "该模板暂无内容",
+                            fontSize = 14.sp,
+                            color = palette.hint,
+                            modifier = Modifier.padding(vertical = 24.dp)
+                        )
+                    }
+                }
+                items(nodes, key = { it.id }) { node ->
+                    val depth = nodeDepth(nodes, node)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = (depth * 20).dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(
+                            text = "• ",
+                            fontSize = 15.sp,
+                            color = palette.hint
+                        )
+                        Text(
+                            text = if (node.text.isBlank()) "无标题" else node.text,
+                            fontSize = 15.sp,
+                            color = palette.text
+                        )
+                    }
+                }
+            }
+
+            // 使用此模板
+            Button(
+                onClick = {
+                    scope.launch {
+                        val doc = repo.createFromTemplate(template)
+                        toast("已创建文档")
+                        nav.openEditor(doc.id)
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = XiaobuColors.Primary),
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                    .height(48.dp)
+            ) {
+                Text(text = "使用此模板", fontSize = 16.sp, color = Color.White)
+            }
+        }
+    }
+}
+
+/** 计算节点在模板树中的层级（顶级=0），防止异常 parentId 造成死循环。 */
+private fun nodeDepth(all: List<Node>, node: Node): Int {
+    var depth = 0
+    var current = node.parentId
+    var guard = 0
+    while (current != null && guard < 50) {
+        val parent = all.firstOrNull { it.id == current } ?: break
+        depth++
+        current = parent.parentId
+        guard++
+    }
+    return depth
+}

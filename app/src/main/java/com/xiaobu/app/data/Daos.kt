@@ -1,0 +1,120 @@
+package com.xiaobu.app.data
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface DocDao {
+    @Query("SELECT * FROM docs WHERE isTrash=0 AND isTemplate=0 AND parentId IS :parentId ORDER BY isFolder DESC, updatedAt DESC")
+    fun docsIn(parentId: String?): Flow<List<Doc>>
+
+    @Query("SELECT * FROM docs WHERE isTrash=0 AND isTemplate=0 AND parentId IS NULL ORDER BY isFolder DESC, updatedAt DESC")
+    fun rootDocs(): Flow<List<Doc>>
+
+    @Query("SELECT * FROM docs WHERE isTrash=1 AND isTemplate=0 ORDER BY trashedAt DESC")
+    fun trashDocs(): Flow<List<Doc>>
+
+    @Query("SELECT * FROM docs WHERE isTemplate=1 ORDER BY createdAt DESC")
+    fun templates(): Flow<List<Doc>>
+
+    @Query("SELECT * FROM docs WHERE isTrash=0 AND isTemplate=0 AND isShortcut=1 ORDER BY updatedAt DESC")
+    fun shortcutDocs(): Flow<List<Doc>>
+
+    @Query("SELECT * FROM docs WHERE isTrash=0 AND isTemplate=0 ORDER BY updatedAt DESC LIMIT :limit")
+    fun recentDocs(limit: Int): Flow<List<Doc>>
+
+    @Query("SELECT * FROM docs WHERE id=:id")
+    suspend fun getById(id: String): Doc?
+
+    @Query("SELECT * FROM docs WHERE isTrash=0 AND isTemplate=0 AND (title LIKE '%'||:q||'%') ORDER BY updatedAt DESC")
+    fun searchByTitle(q: String): Flow<List<Doc>>
+
+    @Query("SELECT COUNT(*) FROM docs WHERE isTrash=0 AND isTemplate=0 AND isFolder=0")
+    fun docCount(): Flow<Int>
+
+    @Query("SELECT COALESCE(SUM(wordCount),0) FROM docs WHERE isTrash=0 AND isTemplate=0")
+    fun totalWords(): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(doc: Doc)
+
+    @Update
+    suspend fun update(doc: Doc)
+
+    @Delete
+    suspend fun delete(doc: Doc)
+
+    @Query("DELETE FROM docs WHERE id=:id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface NodeDao {
+    @Query("SELECT * FROM nodes WHERE docId=:docId ORDER BY `order` ASC")
+    fun nodesOf(docId: String): Flow<List<Node>>
+
+    @Query("SELECT * FROM nodes WHERE docId=:docId ORDER BY `order` ASC")
+    suspend fun nodesOfNow(docId: String): List<Node>
+
+    @Query("SELECT * FROM nodes WHERE id=:id")
+    suspend fun getById(id: String): Node?
+
+    @Query("SELECT * FROM nodes WHERE docId=:docId AND (text LIKE '%'||:q||'%' OR `desc` LIKE '%'||:q||'%')")
+    suspend fun searchInDoc(docId: String, q: String): List<Node>
+
+    @Query("SELECT DISTINCT docId FROM nodes WHERE text LIKE '%'||:q||'%' OR `desc` LIKE '%'||:q||'%'")
+    suspend fun docIdsContaining(q: String): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(node: Node)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(nodes: List<Node>)
+
+    @Update
+    suspend fun update(node: Node)
+
+    @Query("DELETE FROM nodes WHERE id=:id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM nodes WHERE docId=:docId")
+    suspend fun deleteByDoc(docId: String)
+
+    @Query("SELECT COUNT(*) FROM nodes WHERE docId=:docId")
+    suspend fun countOf(docId: String): Int
+}
+
+@Dao
+interface VersionDao {
+    @Query("SELECT * FROM versions WHERE docId=:docId ORDER BY createdAt DESC")
+    fun versionsOf(docId: String): Flow<List<DocVersion>>
+
+    @Query("SELECT * FROM versions WHERE id=:id")
+    suspend fun getById(id: String): DocVersion?
+
+    @Insert
+    suspend fun insert(v: DocVersion)
+
+    @Query("DELETE FROM versions WHERE docId=:docId AND id NOT IN (SELECT id FROM versions WHERE docId=:docId ORDER BY createdAt DESC LIMIT 20)")
+    suspend fun trimOld(docId: String)
+
+    @Query("DELETE FROM versions WHERE id=:id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface DayStatusDao {
+    @Query("SELECT * FROM day_status WHERE date=:date")
+    suspend fun get(date: String): DayStatus?
+
+    @Query("SELECT * FROM day_status WHERE date LIKE :monthPrefix || '%' ORDER BY date ASC")
+    fun ofMonth(monthPrefix: String): Flow<List<DayStatus>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(s: DayStatus)
+}
