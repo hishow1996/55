@@ -1188,7 +1188,7 @@ private fun NewDocSheet(
             NewSheetItem(icon = Icons.Outlined.Description, label = "大纲笔记", tint = XiaobuColors.Primary, onClick = onOutline)
             NewSheetItem(icon = Icons.Outlined.AccountTree, label = "思维导图", tint = Color(0xFF4EB434), onClick = onMindMap)
             NewSheetItem(icon = Icons.Outlined.Folder, label = "文件夹", tint = Color(0xFF8E8E93), onClick = onFolder)
-            NewSheetItem(icon = Icons.Outlined.UploadFile, label = "导入", tint = Color(0xFF8E8E93), onClick = { onUnsupported("导入") })
+            NewSheetItem(icon = Icons.Filled.UploadFile, label = "导入", tint = Color(0xFF8E8E93), onClick = { onUnsupported("导入") })
         }
         Spacer(Modifier.height(12.dp))
         Row(

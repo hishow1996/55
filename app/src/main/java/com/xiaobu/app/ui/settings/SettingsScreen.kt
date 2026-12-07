@@ -397,6 +397,7 @@ private fun LockSettingsContent(onBack: () -> Unit) {
 
 @Composable
 private fun AppLockPasswordDialog(isChange: Boolean, onDismiss: () -> Unit, onSaved: () -> Unit) {
+    val palette = LocalPalette.current
     val prefs = App.repo.prefs
     var pwd by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
