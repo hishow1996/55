@@ -280,11 +280,12 @@ fun CollapseTriangleGlyph(expanded: Boolean, tint: Color, modifier: Modifier = M
 }
 
 /**
- * 笑脸未选中态（对照官方图 152808 裁图，全部页，逐像素复核 2026-12-07）：
- * 2dp 近黑细线圆圈 + 两条近黑圆头竖条眼 + U 形微笑嘴。眼睛中心在盘的 (0.30, 0.37)
- * 与 (0.49, 0.37)，竖条约 1.7dp 宽、4.3dp 高；嘴是 U 形（不是斜线）：两端点
- * (0.27, 0.47) 与 (0.74, 0.47) 同高，中间下沉到 0.73，线宽约 2dp。
- * 旧版把嘴画成了从左下甩到右上的对角斜线，看着像斜杠，是“太丑”的主因，已按实测改回 U 形。
+ * 笑脸未选中态（对照官方图 152808 裁图，全部页，逐像素复核 2026-12-08）：
+ * 2dp 近黑细线圆圈 + 两条近黑圆头竖条眼 + 右下小弧嘴。眼睛中心在盘的 (0.30, 0.37)
+ * 与 (0.49, 0.37)，竖条约 1.7dp 宽、4.3dp 高；嘴不是一整条 U，只在右下：
+ * 左端 (0.52, 0.68)，右端 (0.72, 0.52)，控制点 (0.70, 0.71)，线宽约 2dp。
+ * 旧版把嘴画成横跨整张脸的 U，左端贴到左眼、看着像大嘴，是“显示有问题”的主因，
+ * 2026-12-08 按 152658/152808 放大复核改回右下小弧。
  * Material 的 SentimentSatisfied 是圆点眼 + 对称小微笑，与官方不同，故自绘。
  * 选中态与未选中态同一张脸、只做填充与反色（用户 2026-12-07 选“跟官方”）。
  */
@@ -304,7 +305,7 @@ fun SmileyOutlineGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp
 
 /**
  * 笑脸选中态（对照官方图 152658 裁图，我的页）：实心黑圆盘 + 两条白色圆头竖条眼
- * + 白色 U 形微笑嘴，五官位置与未选中态相同，只做填充与反色，来回切换用。
+ * + 白色右下小弧嘴，五官位置与未选中态相同，只做填充与反色，来回切换用。
  * featureColor 传胶囊底色（palette.capsuleBg），深色模式下也正常反色。
  */
 @Composable
@@ -320,7 +321,7 @@ fun SmileyFilledGlyph(featureColor: Color, modifier: Modifier = Modifier, glyphS
     }
 }
 
-/** 笑脸五官：两条竖条眼 + U 形微笑嘴，位置按圆盘相对坐标（见 SmileyOutlineGlyph 注释）。 */
+/** 笑脸五官：两条竖条眼 + 右下小弧嘴，位置按圆盘相对坐标（见 SmileyOutlineGlyph 注释）。 */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSmileyFeatures(
     color: Color,
     cx: Float,
@@ -334,14 +335,15 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSmileyFeatures(
         val ey = cy + (0.37f - 0.5f) * 2f * r
         drawLine(color, Offset(ex, ey - barHalf), Offset(ex, ey + barHalf), barW, StrokeCap.Round)
     }
-    // U 形微笑：两端点同高 (0.27, 0.47) 与 (0.74, 0.47)，控制点 (0.50, 0.97) 使弧底下沉到约 0.72。
+    // 嘴：右下小弧（官方实测 152658/152808：只在右下，不是一整条 U；
+    // 左端 (0.52, 0.68)，右端 (0.72, 0.52)，控制点 (0.70, 0.71) 使弧向右下鼓）。
     val path = Path().apply {
-        val startX = cx + (0.27f - 0.5f) * 2f * r
-        val startY = cy + (0.47f - 0.5f) * 2f * r
-        val ctrlX = cx + (0.50f - 0.5f) * 2f * r
-        val ctrlY = cy + (0.97f - 0.5f) * 2f * r
-        val endX = cx + (0.74f - 0.5f) * 2f * r
-        val endY = cy + (0.47f - 0.5f) * 2f * r
+        val startX = cx + (0.52f - 0.5f) * 2f * r
+        val startY = cy + (0.68f - 0.5f) * 2f * r
+        val ctrlX = cx + (0.70f - 0.5f) * 2f * r
+        val ctrlY = cy + (0.71f - 0.5f) * 2f * r
+        val endX = cx + (0.72f - 0.5f) * 2f * r
+        val endY = cy + (0.52f - 0.5f) * 2f * r
         moveTo(startX, startY)
         quadraticBezierTo(ctrlX, ctrlY, endX, endY)
     }
