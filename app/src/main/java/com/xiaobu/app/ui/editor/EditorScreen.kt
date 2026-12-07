@@ -9,6 +9,9 @@ import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
+import android.view.KeyEvent
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -118,8 +121,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -1987,78 +1994,96 @@ private fun NodeRow(
                         color = palette.hint, fontSize = 12.sp
                     )
                 } else {
-                    BasicTextField(
-                        value = text,
-                        onValueChange = { if (!readOnly) text = it },
-                        readOnly = readOnly,
-                        textStyle = textStyle,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                        keyboardActions = KeyboardActions(onNext = { onEnter(node, text) }),
-                        decorationBox = { inner ->
-                            // 空子节点占位“添加”（对照 122442）；根级空节点无占位。
-                            if (text.isEmpty() && flat.depth > 0) {
-                                Box {
-                                    Text("添加", color = palette.hint, fontSize = fontSize.sp)
-                                    inner()
+                    // 软键盘删除键拦截：空文本时删节点（硬件键盘走 onKeyEvent；
+                    // 软键盘删除不走 KeyEvent，见文件尾 BackspaceInterceptInput）。
+                    BackspaceInterceptInput(
+                        isEmpty = { text.isEmpty() },
+                        onEmptyBackspace = { if (!readOnly) onBackspaceEmpty(node) }
+                    ) {
+                        BasicTextField(
+                            value = text,
+                            onValueChange = { if (!readOnly) text = it },
+                            readOnly = readOnly,
+                            textStyle = textStyle,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            keyboardActions = KeyboardActions(onNext = { onEnter(node, text) }),
+                            decorationBox = { inner ->
+                                // 空子节点占位“添加”（对照 122442）；根级空节点无占位。
+                                if (text.isEmpty() && flat.depth > 0) {
+                                    Box {
+                                        Text("添加", color = palette.hint, fontSize = fontSize.sp)
+                                        inner()
+                                    }
+                                } else inner()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { if (it.isFocused) onFocus(node) }
+                                .onKeyEvent { event ->
+                                    // 回车由 keyboardActions.onNext 统一处理（软键盘与硬件键盘都走 IME），
+                                    // 这里只处理空节点退格，避免一次回车新建两个节点。
+                                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                                    if (event.key == Key.Backspace && text.isEmpty()) {
+                                        onBackspaceEmpty(node)
+                                        true
+                                    } else false
                                 }
-                            } else inner()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                            .onFocusChanged { if (it.isFocused) onFocus(node) }
-                            .onKeyEvent { event ->
-                                // 回车由 keyboardActions.onNext 统一处理（软键盘与硬件键盘都走 IME），
-                                // 这里只处理空节点退格，避免一次回车新建两个节点。
-                                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                                if (event.key == Key.Backspace && text.isEmpty()) {
-                                    onBackspaceEmpty(node)
-                                    true
-                                } else false
-                            }
-                            .clickable(enabled = enterTopicMode == 1 && flat.hasChildren && !isSelected) {
-                                onTextClickEnterTopic(node)
-                            }
-                    )
+                                .clickable(enabled = enterTopicMode == 1 && flat.hasChildren && !isSelected) {
+                                    onTextClickEnterTopic(node)
+                                }
+                        )
+                    }
                 }
                 // 描述：非编辑时显示灰色文字（保持“第一行/全部”显示逻辑）；
                 // 点描述进入行内编辑；编辑态即使为空也显示输入框（占位“添加描述”），
                 // 退出后若为空则收起、不占行高。回车换行，不新建节点。
                 if (isDescEditing) {
-                    BasicTextField(
-                        value = descText,
-                        onValueChange = { if (!readOnly) descText = it },
-                        readOnly = readOnly,
-                        textStyle = TextStyle(
-                            color = palette.hint,
-                            fontSize = (bodySp - 2f).sp,
-                            lineHeight = ((bodySp - 2f) * lineMult).sp
-                        ),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                        decorationBox = { inner ->
-                            if (descText.isEmpty()) {
-                                Box {
-                                    Text("添加描述", color = palette.hint, fontSize = (bodySp - 2f).sp)
-                                    inner()
-                                }
-                            } else inner()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(descFocusRequester)
-                            .onFocusChanged {
-                                descHasFocus = it.isFocused
-                                if (!it.isFocused) {
-                                    // 延迟退出：切到另一节点描述时 onDescEdit 会先改状态，
-                                    // 200ms 内焦点回到本框则不退出，避免误清。
-                                    descBlurScope.launch {
-                                        delay(200)
-                                        if (!descHasFocus) onDescBlur(node)
+                    // 软键盘删除键拦截：描述删空后再按删除，先收起描述行并把焦点交回标题。
+                    BackspaceInterceptInput(
+                        isEmpty = { descText.isEmpty() },
+                        onEmptyBackspace = {
+                            if (!readOnly) {
+                                onDescBlur(node)
+                                runCatching { focusRequester.requestFocus() }
+                            }
+                        }
+                    ) {
+                        BasicTextField(
+                            value = descText,
+                            onValueChange = { if (!readOnly) descText = it },
+                            readOnly = readOnly,
+                            textStyle = TextStyle(
+                                color = palette.hint,
+                                fontSize = (bodySp - 2f).sp,
+                                lineHeight = ((bodySp - 2f) * lineMult).sp
+                            ),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                            decorationBox = { inner ->
+                                if (descText.isEmpty()) {
+                                    Box {
+                                        Text("添加描述", color = palette.hint, fontSize = (bodySp - 2f).sp)
+                                        inner()
+                                    }
+                                } else inner()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(descFocusRequester)
+                                .onFocusChanged {
+                                    descHasFocus = it.isFocused
+                                    if (!it.isFocused) {
+                                        // 延迟退出：切到另一节点描述时 onDescEdit 会先改状态，
+                                        // 200ms 内焦点回到本框则不退出，避免误清。
+                                        descBlurScope.launch {
+                                            delay(200)
+                                            if (!descHasFocus) onDescBlur(node)
+                                        }
                                     }
                                 }
-                            }
-                            .padding(top = 2.dp)
-                    )
+                                .padding(top = 2.dp)
+                        )
+                    }
                 } else if (node.desc.isNotBlank()) {
                     val descTextShown = if (descStylePref == 0) node.desc.lineSequence().first() else node.desc
                     Text(
@@ -2383,5 +2408,75 @@ private fun IndentGlyph(decrease: Boolean, tint: Color, modifier: Modifier = Mod
         val headX = if (decrease) x1 + size.width * 0.18f else x1 - size.width * 0.18f
         drawLine(tint, Offset(x1, midY), Offset(headX, midY - 6.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
         drawLine(tint, Offset(x1, midY), Offset(headX, midY + 6.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+    }
+}
+
+/**
+ * 软键盘删除键拦截（Compose 1.7.0，BOM 2024.09.00）。
+ *
+ * 为什么不用 LocalTextInputService 包 TextInputService：1.7.0 的 CoreTextField 根本不读
+ * 这个 CompositionLocal，它在内部自己创建 TextInputService（foundation 1.7.0
+ * CoreTextField.kt 约 224 行），所以包一层 TextInputService 不会生效。
+ *
+ * 实际链路：软键盘删除键 → InputConnection.deleteSurroundingText(1, 0)
+ * （部分输入法走 sendKeyEvent KEYCODE_DEL）→ RecordingInputConnection 转成
+ * DeleteSurroundingTextCommand → EditProcessor 在空文本上是空操作，onValueChange
+ * 不触发，所以空节点按删除没反应。拦截点是 1.7 的 InterceptPlatformTextInput：
+ * 拦截器在输入法会话建立时拿到 request，把 createInputConnection 返回的连接包一层，
+ * 在删除操作上先判断文本是否为空。
+ *
+ * 硬件键盘不走 InputConnection（走 View 按键分发 → Modifier.onKeyEvent），与这条路
+ * 互斥，不会一次删除触发两次。
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun BackspaceInterceptInput(
+    isEmpty: () -> Boolean,
+    onEmptyBackspace: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    InterceptPlatformTextInput(
+        interceptor = PlatformTextInputInterceptor { request, nextHandler ->
+            val wrapped = PlatformTextInputMethodRequest { outAttributes ->
+                BackspaceInterceptConnection(
+                    request.createInputConnection(outAttributes),
+                    isEmpty,
+                    onEmptyBackspace
+                )
+            }
+            nextHandler.startInputMethod(wrapped)
+        },
+        content = content
+    )
+}
+
+/** 包在输入法连接外层：空文本上向前删一个字符时消费掉并触发回调，其余原样透传。 */
+private class BackspaceInterceptConnection(
+    target: InputConnection,
+    private val isEmpty: () -> Boolean,
+    private val onEmptyBackspace: () -> Unit
+) : InputConnectionWrapper(target, true) {
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+        if (afterLength == 0 && beforeLength > 0 && isEmpty()) {
+            onEmptyBackspace()
+            return true
+        }
+        return super.deleteSurroundingText(beforeLength, afterLength)
+    }
+
+    override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean {
+        if (afterLength == 0 && beforeLength > 0 && isEmpty()) {
+            onEmptyBackspace()
+            return true
+        }
+        return super.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
+    }
+
+    override fun sendKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DEL && isEmpty()) {
+            onEmptyBackspace()
+            return true
+        }
+        return super.sendKeyEvent(event)
     }
 }
