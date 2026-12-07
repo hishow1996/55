@@ -2,6 +2,7 @@ package com.xiaobu.app.ui.editor
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
@@ -9,6 +10,8 @@ import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.view.KeyEvent
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
@@ -21,11 +24,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -35,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -61,6 +68,7 @@ import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.GridOn
@@ -122,6 +130,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
@@ -137,6 +146,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import coil.compose.AsyncImage
 import com.xiaobu.app.App
@@ -166,6 +177,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import java.util.Calendar
 
 /**
@@ -252,6 +264,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
     }
     var fullscreenImage by remember { mutableStateOf<Node?>(null) }
+    var annotatingNode by remember { mutableStateOf<Node?>(null) }
+    var resizingImageNodeId by remember { mutableStateOf<String?>(null) }
     var tableNode by remember { mutableStateOf<Node?>(null) }
     var inputTarget by remember { mutableStateOf<Pair<String, Node>?>(null) } // kind to node
     var deleteImageNode by remember { mutableStateOf<Node?>(null) }
@@ -273,6 +287,50 @@ fun EditorScreen(nav: NavActions, docId: String) {
     }
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+
+    /** 把节点图片存到系统相册（Android 10+ 用 MediaStore，无需额外权限）。 */
+    fun downloadImageToGallery(node: Node) {
+        val path = node.imagePath ?: return
+        val file = privateImageFile(context, path)
+        if (!file.exists()) {
+            toast("图片不存在")
+            return
+        }
+        try {
+            val resolver = context.contentResolver
+            val name = "xiaobu_${System.currentTimeMillis()}.jpg"
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/小布")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+            }
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            if (uri == null) {
+                toast("保存失败")
+                return
+            }
+            var ok = false
+            resolver.openOutputStream(uri)?.use { out ->
+                file.inputStream().use { input -> input.copyTo(out) }
+                ok = true
+            }
+            if (!ok) {
+                toast("保存失败")
+                return
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                resolver.update(uri, done, null, null)
+            }
+            toast("已保存到相册")
+        } catch (e: Exception) {
+            e.printStackTrace()
+            toast("保存失败：${e.message}")
+        }
+    }
 
     // ---------- 文档加载 / 空文档补一个空节点 / 记住位置 ----------
     LaunchedEffect(docId) {
@@ -477,8 +535,9 @@ fun EditorScreen(nav: NavActions, docId: String) {
     }
 
     BackHandler {
-        // 描述编辑中按返回：先退出描述编辑；否则退出编辑器。
-        if (descEditingNodeId != null) descEditingNodeId = null
+        // 图片调大小选中态按返回：先退出选中态；描述编辑中按返回：先退出描述编辑；否则退出编辑器。
+        if (resizingImageNodeId != null) resizingImageNodeId = null
+        else if (descEditingNodeId != null) descEditingNodeId = null
         else exitEditor()
     }
 
@@ -1334,8 +1393,9 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             onFocus = { node ->
                                 selectedNodeId = node.id
                                 focusedNodeId = node.id
-                                // 点标题编辑：退出描述编辑。
+                                // 点标题编辑：退出描述编辑与图片调大小选中态。
                                 descEditingNodeId = null
+                                resizingImageNodeId = null
                             },
                             onBulletClick = { node ->
                                 descEditingNodeId = null
@@ -1354,8 +1414,20 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 descEditingNodeId = null
                                 scope.launch { repo.updateNode(node.copy(todoDone = !node.todoDone)) }
                             },
-                            onImageClick = { descEditingNodeId = null; fullscreenImage = it },
-                            onImageLongPress = { descEditingNodeId = null; deleteImageNode = it },
+                            onImageClick = { node ->
+                                descEditingNodeId = null
+                                // 已在调大小选中态时点图片：退出选中态，不进查看页。
+                                if (resizingImageNodeId == node.id) resizingImageNodeId = null
+                                else {
+                                    resizingImageNodeId = null
+                                    fullscreenImage = node
+                                }
+                            },
+                            onImageLongPress = { descEditingNodeId = null; resizingImageNodeId = it.id },
+                            isImageResizing = flat.node.id == resizingImageNodeId,
+                            onImageResizeEnd = { node, widthDp ->
+                                scope.launch { repo.updateNode(node.copy(imageWidthDp = widthDp)) }
+                            },
                             onMove = { node, up -> moveNode(node, up) },
                             onLinkClick = { url ->
                                 try {
@@ -1713,26 +1785,92 @@ fun EditorScreen(nav: NavActions, docId: String) {
         )
     }
 
-    fullscreenImage?.let { node ->
-        AlertDialog(
+    // 全屏图片查看页（对照官方图三 170321）：黑底、图片 Fit 居中；左下角 x/y 药丸；
+    // 右下角编辑/删除/下载；左右滑动切换本文档其他带图节点；点图片或按返回关闭。
+    fullscreenImage?.let { startNode ->
+        val imageNodes = remember(allNodes) {
+            visible.map { it.node }.filter { it.imagePath != null }
+        }
+        val startIndex = imageNodes.indexOfFirst { it.id == startNode.id }.coerceAtLeast(0)
+        var page by remember(startNode.id) { mutableStateOf(startIndex) }
+        val currentNode = imageNodes.getOrNull(page) ?: startNode
+        Dialog(
             onDismissRequest = { fullscreenImage = null },
-            title = { Text("图片", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
-            text = {
-                if (node.imagePath != null) {
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+            ) {
+                var dragOffsetX by remember { mutableStateOf(0f) }
+                if (currentNode.imagePath != null) {
                     AsyncImage(
-                        model = privateImageFile(context, node.imagePath!!),
+                        model = privateImageFile(context, currentNode.imagePath!!),
                         contentDescription = "图片",
-                        modifier = Modifier.fillMaxWidth()
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .offset { IntOffset(dragOffsetX.roundToInt(), 0) }
+                            .pointerInput(imageNodes.size, page) {
+                                detectHorizontalDragGestures(
+                                    onDragEnd = {
+                                        when {
+                                            dragOffsetX < -160f && page < imageNodes.size - 1 -> page++
+                                            dragOffsetX > 160f && page > 0 -> page--
+                                        }
+                                        dragOffsetX = 0f
+                                    },
+                                    onDragCancel = { dragOffsetX = 0f },
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragOffsetX = (dragOffsetX + dragAmount).coerceIn(-600f, 600f)
+                                    }
+                                )
+                            }
+                            .clickable { fullscreenImage = null }
                     )
                 } else {
-                    Text("图片不存在", color = palette.hint)
+                    Text(
+                        "图片不存在",
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 15.sp,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { fullscreenImage = null }) { Text("关闭", color = XiaobuColors.Primary, fontSize = 15.sp) }
-            },
-            containerColor = palette.surface
-        )
+                // 左下角 x/y 药丸（y 为本文档带图节点数）。
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 20.dp, bottom = 24.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        "${page + 1}/${imageNodes.size.coerceAtLeast(1)}",
+                        color = Color.White,
+                        fontSize = 14.sp
+                    )
+                }
+                // 右下角三个黑色圆形按钮：编辑 / 删除 / 下载。
+                Row(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 20.dp, bottom = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    ViewerCircleButton(icon = Icons.Outlined.Edit, desc = "编辑") {
+                        annotatingNode = currentNode
+                    }
+                    ViewerCircleButton(icon = Icons.Outlined.Delete, desc = "删除") {
+                        deleteImageNode = currentNode
+                    }
+                    ViewerCircleButton(icon = Icons.Outlined.FileDownload, desc = "下载") {
+                        downloadImageToGallery(currentNode)
+                    }
+                }
+            }
+        }
     }
 
     deleteImageNode?.let { node ->
@@ -1742,11 +1880,34 @@ fun EditorScreen(nav: NavActions, docId: String) {
             confirmText = "删除",
             danger = true,
             onConfirm = {
-                scope.launch { repo.updateNode(node.copy(imagePath = null)) }
+                scope.launch { repo.updateNode(node.copy(imagePath = null, imageWidthDp = null)) }
                 deleteImageNode = null
+                fullscreenImage = null
             },
             onDismiss = { deleteImageNode = null }
         )
+    }
+
+    // 图片标注页（对照官方图四 170328）：取消丢弃回查看页，完成合成保存回编辑器。
+    annotatingNode?.let { node ->
+        if (node.imagePath != null) {
+            Dialog(
+                onDismissRequest = { annotatingNode = null },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                ImageAnnotationEditor(
+                    sourceFile = privateImageFile(context, node.imagePath!!),
+                    onCancel = { annotatingNode = null },
+                    onDone = { newFile ->
+                        scope.launch {
+                            repo.updateNode(node.copy(imagePath = "images/${newFile.name}"))
+                        }
+                        annotatingNode = null
+                        fullscreenImage = null
+                    }
+                )
+            }
+        }
     }
 
     tableNode?.let { node ->
@@ -1863,6 +2024,8 @@ private fun NodeRow(
     onTodoToggle: (Node) -> Unit,
     onImageClick: (Node) -> Unit,
     onImageLongPress: (Node) -> Unit,
+    isImageResizing: Boolean = false,
+    onImageResizeEnd: (Node, Float) -> Unit = { _, _ -> },
     onMove: (Node, Boolean) -> Unit,
     onLinkClick: (String) -> Unit,
     onClozeToggle: (Node) -> Unit,
@@ -1963,50 +2126,50 @@ private fun NodeRow(
                 DragGripGlyph(tint = palette.hint, modifier = Modifier.padding(top = 10.dp), glyphSize = 18.dp)
                 Spacer(Modifier.width(2.dp))
             }
-            // 待办复选框（方形）/ 小实心圆点
+            // 圆点始终画；待办时在圆点后、正文前再加一个复选框（对照官方 165955）。
+            Box(
+                Modifier
+                    .size(24.dp)
+                    .pointerInput(node.id) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                accumulated = 0f
+                                dragActive = true
+                                moved = false
+                            },
+                            onDragEnd = {
+                                dragActive = false
+                                // 长按圆点后未拖动：进入节点多选（对照 G22–G24）。
+                                if (!moved) onBulletLongPress(node)
+                            },
+                            onDragCancel = { dragActive = false },
+                            onDrag = { _, dragAmount ->
+                                accumulated += dragAmount.y
+                                val threshold = 48f * density.density
+                                if (accumulated > threshold) {
+                                    onMove(node, false)
+                                    accumulated = 0f
+                                    moved = true
+                                } else if (accumulated < -threshold) {
+                                    onMove(node, true)
+                                    accumulated = 0f
+                                    moved = true
+                                }
+                            }
+                        )
+                    }
+                    .clickable { onBulletClick(node) },
+                contentAlignment = Alignment.Center
+            ) {
+                NodeBullet(filled = flat.hasChildren, collapsed = node.collapsed, color = palette.text)
+            }
             if (node.isTodo) {
+                Spacer(Modifier.width(10.dp))
                 TodoCheckbox(
                     checked = node.todoDone,
                     onClick = { onTodoToggle(node) },
                     modifier = Modifier.padding(top = 1.dp)
                 )
-            } else {
-                Box(
-                    Modifier
-                        .size(24.dp)
-                        .pointerInput(node.id) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = {
-                                    accumulated = 0f
-                                    dragActive = true
-                                    moved = false
-                                },
-                                onDragEnd = {
-                                    dragActive = false
-                                    // 长按圆点后未拖动：进入节点多选（对照 G22–G24）。
-                                    if (!moved) onBulletLongPress(node)
-                                },
-                                onDragCancel = { dragActive = false },
-                                onDrag = { _, dragAmount ->
-                                    accumulated += dragAmount.y
-                                    val threshold = 48f * density.density
-                                    if (accumulated > threshold) {
-                                        onMove(node, false)
-                                        accumulated = 0f
-                                        moved = true
-                                    } else if (accumulated < -threshold) {
-                                        onMove(node, true)
-                                        accumulated = 0f
-                                        moved = true
-                                    }
-                                }
-                            )
-                        }
-                        .clickable { onBulletClick(node) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    NodeBullet(filled = flat.hasChildren, collapsed = node.collapsed, color = palette.text)
-                }
             }
             Spacer(Modifier.width(10.dp))
             // 图标 emoji
@@ -2201,26 +2364,79 @@ private fun NodeRow(
                     }
                 }
                 // 图片节点：按原始长宽比显示（官方约 180dp 宽、约占屏宽一半），
-                // 大图/小图偏好改控制宽度，不再固定高度裁切。
+                // 大图/小图偏好改控制宽度，不再固定高度裁切；长按进入选中态可拖手柄调宽度。
                 if (node.imagePath != null) {
-                    AsyncImage(
-                        model = privateImageFile(context, node.imagePath!!),
-                        contentDescription = "节点图片",
-                        onSuccess = { state ->
-                            val drawable = state.result.drawable
-                            val w = drawable.intrinsicWidth
-                            val h = drawable.intrinsicHeight
-                            if (w > 0 && h > 0) imageRatio = w.toFloat() / h
-                        },
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .fillMaxWidth(if (imageSizePref == 1) 0.63f else 0.4f)
-                            .aspectRatio(imageRatio)
-                            .combinedClickable(
-                                onClick = { onImageClick(node) },
-                                onLongClick = { onImageLongPress(node) }
-                            )
-                    )
+                    BoxWithConstraints(Modifier.padding(top = 4.dp)) {
+                        val colWidthDp = maxWidth.value
+                        val defaultWidthDp = colWidthDp * if (imageSizePref == 1) 0.63f else 0.4f
+                        // 拖动中的实时宽度；初始为已保存宽度或偏好默认。
+                        var dragWidthDp by remember(node.id, node.imageWidthDp) {
+                            mutableStateOf(node.imageWidthDp ?: defaultWidthDp)
+                        }
+                        // 未手动调过宽度时，跟随大小偏好默认宽度。
+                        LaunchedEffect(imageSizePref) {
+                            if (node.imageWidthDp == null) dragWidthDp = defaultWidthDp
+                        }
+                        val widthDp = dragWidthDp.coerceIn(100f, colWidthDp)
+                        val selected = isImageResizing
+                        Box {
+                            Box(
+                                Modifier
+                                    .width(widthDp.dp)
+                                    .aspectRatio(imageRatio)
+                                    .then(
+                                        if (selected) Modifier.border(
+                                            2.dp,
+                                            XiaobuColors.Primary,
+                                            RoundedCornerShape(2.dp)
+                                        ) else Modifier
+                                    )
+                                    .combinedClickable(
+                                        onClick = { onImageClick(node) },
+                                        onLongClick = { onImageLongPress(node) }
+                                    )
+                            ) {
+                                AsyncImage(
+                                    model = privateImageFile(context, node.imagePath!!),
+                                    contentDescription = "节点图片",
+                                    onSuccess = { state ->
+                                        val drawable = state.result.drawable
+                                        val w = drawable.intrinsicWidth
+                                        val h = drawable.intrinsicHeight
+                                        if (w > 0 && h > 0) imageRatio = w.toFloat() / h
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            // 选中态手柄：右下角 22dp 蓝色圆角方块，半压在图片右下角外；拖动调宽度。
+                            if (selected) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .offset(x = 11.dp, y = 11.dp)
+                                        .size(22.dp)
+                                        .background(
+                                            XiaobuColors.Primary,
+                                            RoundedCornerShape(6.dp)
+                                        )
+                                        .pointerInput(node.id) {
+                                            detectDragGestures(
+                                                onDragEnd = { onImageResizeEnd(node, dragWidthDp) },
+                                                onDragCancel = {
+                                                    dragWidthDp =
+                                                        node.imageWidthDp ?: defaultWidthDp
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    dragWidthDp = (dragWidthDp + dragAmount.x / density.density)
+                                                        .coerceIn(100f, colWidthDp)
+                                                }
+                                            )
+                                        }
+                                )
+                            }
+                        }
+                    }
                 }
             }
             // 行尾：多选模式为复选框；折叠只走点圆点，行尾不再显示折叠三角。
@@ -2451,6 +2667,24 @@ private fun IndentGlyph(decrease: Boolean, tint: Color, modifier: Modifier = Mod
         val headX = if (decrease) x1 + size.width * 0.18f else x1 - size.width * 0.18f
         drawLine(tint, Offset(x1, midY), Offset(headX, midY - 6.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
         drawLine(tint, Offset(x1, midY), Offset(headX, midY + 6.dp.toPx()), strokeWidth = stroke, cap = StrokeCap.Round)
+    }
+}
+
+/** 全屏图片查看页右下角的黑色圆形按钮（对照官方图三，约 36dp）。 */
+@Composable
+private fun ViewerCircleButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    desc: String,
+    onClick: () -> Unit
+) {
+    Box(
+        Modifier
+            .size(36.dp)
+            .background(Color.Black.copy(alpha = 0.85f), CircleShape)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = desc, tint = Color.White, modifier = Modifier.size(20.dp))
     }
 }
 

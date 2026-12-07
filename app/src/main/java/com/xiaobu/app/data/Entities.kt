@@ -60,6 +60,7 @@ data class Node(
     var textColor: Int = 0, // 0=默认，否则 ARGB
     var isTitle: Boolean = false, // 标题样式
     var imagePath: String? = null, // 应用私有目录相对路径，如 images/xxx.jpg
+    var imageWidthDp: Float? = null, // 图片显示宽度（dp）；null=按大图/小图偏好默认
     var tableJson: String? = null, // 表格：{"rows":[[...]]} JSON
     var clozeHidden: Boolean = false, // 挖空
     var tag: String? = null,
