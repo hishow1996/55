@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -92,12 +91,12 @@ fun MovePickerScreen(nav: NavActions, docIds: List<String>) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "选择移动位置",
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.text
             )
@@ -113,7 +112,7 @@ fun MovePickerScreen(nav: NavActions, docIds: List<String>) {
         ) {
             Text(
                 text = "根目录",
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 color = if (folderStack.isEmpty()) palette.text else XiaobuColors.Primary,
                 modifier = Modifier.clickable { folderStack = emptyList() }
             )
@@ -122,11 +121,11 @@ fun MovePickerScreen(nav: NavActions, docIds: List<String>) {
                     imageVector = Icons.Filled.ChevronRight,
                     contentDescription = null,
                     tint = palette.hint,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(14.dp)
                 )
                 Text(
                     text = folder.title.ifBlank { "无标题" },
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     color = if (index == folderStack.lastIndex) palette.text else XiaobuColors.Primary,
                     modifier = Modifier.clickable { folderStack = folderStack.take(index + 1) }
                 )
@@ -142,7 +141,7 @@ fun MovePickerScreen(nav: NavActions, docIds: List<String>) {
                 item {
                     Text(
                         text = "这里没有子文件夹",
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         color = palette.hint,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
                     )
@@ -153,7 +152,7 @@ fun MovePickerScreen(nav: NavActions, docIds: List<String>) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { folderStack = folderStack + folder }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     DocCover(folder)
@@ -161,7 +160,7 @@ fun MovePickerScreen(nav: NavActions, docIds: List<String>) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (folder.title.isBlank()) "无标题" else folder.title,
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             color = palette.text,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -177,7 +176,7 @@ fun MovePickerScreen(nav: NavActions, docIds: List<String>) {
                     Box {
                         IconButton(
                             onClick = { menuFolderId = folder.id },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(28.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.MoreHoriz,
@@ -208,18 +207,18 @@ fun MovePickerScreen(nav: NavActions, docIds: List<String>) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(
                 onClick = { nav.back() },
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(44.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .background(palette.capsuleBg)
             ) {
-                Text(text = "取消", fontSize = 16.sp, color = palette.text)
+                Text(text = "取消", fontSize = 15.sp, color = palette.text)
             }
             Spacer(Modifier.width(12.dp))
             Button(
@@ -236,9 +235,9 @@ fun MovePickerScreen(nav: NavActions, docIds: List<String>) {
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(44.dp)
             ) {
-                Text(text = "放到当前位置", fontSize = 16.sp, color = Color.White)
+                Text(text = "放到当前位置", fontSize = 15.sp, color = Color.White)
             }
         }
     }

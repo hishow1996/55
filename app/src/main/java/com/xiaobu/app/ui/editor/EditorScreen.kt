@@ -51,7 +51,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
@@ -176,7 +175,7 @@ import java.util.Calendar
  * - 文本变化防抖 500ms 写库；离开时保存一个历史版本。
  * - 图片/表格/挖空/待办/提醒/样式/标签/链接/图标/描述均按 Node 字段实现。
  */
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditorScreen(nav: NavActions, docId: String) {
     val repo = App.repo
@@ -629,6 +628,14 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 val n = requireSelected() ?: return
                 duplicateNode(n)
             }
+            "indent" -> {
+                val n = requireSelected() ?: return
+                indentNode(n)
+            }
+            "outdent" -> {
+                val n = requireSelected() ?: return
+                outdentNode(n)
+            }
             "undo" -> undo()
             "redo" -> redo()
         }
@@ -763,7 +770,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 )
                             }
                             IconButton(onClick = { showSearch = false; searchQuery = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = "关闭查找", tint = palette.text)
+                                Icon(Icons.Filled.Close, contentDescription = "关闭查找", tint = palette.icon, modifier = Modifier.size(20.dp))
                             }
                         }
                         if (searchReplaceMode && searchQuery.isNotBlank()) {
@@ -844,15 +851,15 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         navigationIcon = {
                             if (focusRootId != null) {
                                 IconButton(onClick = { focusRootId = null }) {
-                                    Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
+                                    Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.icon, modifier = Modifier.size(20.dp))
                                 }
                             } else {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                        Icon(Icons.Filled.Menu, contentDescription = "菜单", tint = palette.text)
+                                        Icon(Icons.Filled.Menu, contentDescription = "菜单", tint = palette.icon, modifier = Modifier.size(20.dp))
                                     }
                                     IconButton(onClick = { exitEditor() }) {
-                                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
+                                        Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.icon, modifier = Modifier.size(20.dp))
                                     }
                                 }
                             }
@@ -872,10 +879,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 }
                             } else {
                                 IconButton(onClick = { nav.openMindMap(docId) }) {
-                                    Icon(Icons.Outlined.AccountTree, contentDescription = "思维导图", tint = palette.text)
+                                    Icon(Icons.Outlined.AccountTree, contentDescription = "思维导图", tint = palette.icon, modifier = Modifier.size(20.dp))
                                 }
                                 IconButton(onClick = { showMenu = true }) {
-                                    Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = palette.text)
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "更多", tint = palette.icon, modifier = Modifier.size(20.dp))
                                 }
                             }
                         },
@@ -914,7 +921,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Icon(
                                             Icons.Outlined.Highlight, contentDescription = "荧光笔",
-                                            tint = palette.text, modifier = Modifier.size(22.dp)
+                                            tint = palette.icon, modifier = Modifier.size(20.dp)
                                         )
                                         Box(Modifier.width(20.dp).height(2.dp).background(Color(0xFFFFEB3B)))
                                     }
@@ -987,7 +994,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 TextButton(onClick = { showStylePanel = !showStylePanel; fontExpanded = showStylePanel }) {
-                                    Text("Aa", color = palette.textSecond, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Text("Aa", color = palette.icon, fontWeight = FontWeight.Normal, fontSize = 15.sp)
                                 }
                                 IconButton(onClick = {
                                     scope.launch {
@@ -996,10 +1003,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         }
                                     }
                                 }) {
-                                    Icon(Icons.Outlined.CheckBox, contentDescription = "待办", tint = palette.textSecond, modifier = Modifier.size(24.dp))
+                                    Icon(Icons.Outlined.CheckBox, contentDescription = "待办", tint = palette.icon, modifier = Modifier.size(20.dp))
                                 }
                                 IconButton(onClick = { toast("本地版暂不支持编号") }) {
-                                    Icon(Icons.Outlined.FormatListNumbered, contentDescription = "编号", tint = palette.textSecond, modifier = Modifier.size(24.dp))
+                                    Icon(Icons.Outlined.FormatListNumbered, contentDescription = "编号", tint = palette.icon, modifier = Modifier.size(20.dp))
                                 }
                                 IconButton(onClick = {
                                     scope.launch {
@@ -1007,7 +1014,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         toast("已复制 ${multiSelected.size} 个节点")
                                     }
                                 }) {
-                                    Icon(Icons.Outlined.ContentCopy, contentDescription = "复制", tint = palette.textSecond, modifier = Modifier.size(24.dp))
+                                    Icon(Icons.Outlined.ContentCopy, contentDescription = "复制", tint = palette.icon, modifier = Modifier.size(20.dp))
                                 }
                                 IconButton(onClick = {
                                     scope.launch {
@@ -1015,13 +1022,13 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         exitMultiSelect()
                                     }
                                 }) {
-                                    Icon(Icons.Outlined.Delete, contentDescription = "删除", tint = palette.textSecond, modifier = Modifier.size(24.dp))
+                                    Icon(Icons.Outlined.Delete, contentDescription = "删除", tint = palette.icon, modifier = Modifier.size(20.dp))
                                 }
                                 Box(
                                     Modifier
                                         .padding(horizontal = 8.dp)
                                         .width(1.dp)
-                                        .height(24.dp)
+                                        .height(20.dp)
                                         .background(palette.divider)
                                 )
                                 IconButton(onClick = {
@@ -1029,14 +1036,14 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         allNodes.filter { it.id in multiSelected }.forEach { indentNode(it) }
                                     }
                                 }) {
-                                    IndentGlyph(decrease = true, tint = palette.textSecond)
+                                    IndentGlyph(decrease = true, tint = palette.icon)
                                 }
                                 IconButton(onClick = {
                                     scope.launch {
                                         allNodes.filter { it.id in multiSelected }.forEach { outdentNode(it) }
                                     }
                                 }) {
-                                    IndentGlyph(decrease = false, tint = palette.textSecond)
+                                    IndentGlyph(decrease = false, tint = palette.icon)
                                 }
                             }
                             if (showStylePanel) stylePanel()
@@ -1051,6 +1058,12 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 val inTable = selectedNode?.tableJson?.isNotBlank() == true
                                 val emptyNode = selectedNode != null && selectedNode.text.isBlank() &&
                                     selectedNode.imagePath == null && selectedNode.tableJson.isNullOrBlank()
+                                // 降级 / 升级是否可用（供滚动条内的 indent / outdent 项用）。
+                                val siblingsOfSelected = selectedNode?.let { n ->
+                                    allNodes.filter { it.parentId == n.parentId }
+                                } ?: emptyList()
+                                val canIndent = selectedNode != null && siblingsOfSelected.indexOf(selectedNode) > 0
+                                val canOutdent = selectedNode?.parentId != null
                                 Row(
                                     Modifier
                                         .weight(1f)
@@ -1063,20 +1076,22 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         val disabled = when (key) {
                                             "image", "todo" -> inTable || emptyNode
                                             "cloze" -> inTable
+                                            "indent" -> !canIndent
+                                            "outdent" -> !canOutdent
                                             else -> false
                                         }
-                                        val tint = if (disabled) palette.hint else palette.text
+                                        val tint = if (disabled) palette.hint else palette.icon
                                         Box(
                                             Modifier
-                                                .size(40.dp)
+                                                .size(36.dp)
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .clickable(enabled = !disabled) { onToolbarKey(key) },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             when (key) {
                                                 "font" -> Text(
-                                                    "Aa", fontWeight = FontWeight.Bold, fontSize = 16.sp,
-                                                    color = palette.text,
+                                                    "Aa", fontWeight = FontWeight.Normal, fontSize = 15.sp,
+                                                    color = palette.icon,
                                                     modifier = Modifier
                                                         .background(
                                                             if (showStylePanel) palette.capsuleBg else Color.Transparent,
@@ -1085,61 +1100,66 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                                 )
                                                 "desc" -> DescGlyphIcon(tint)
-                                                "image" -> Icon(Icons.Outlined.Image, contentDescription = "图片", tint = tint, modifier = Modifier.size(24.dp))
+                                                "image" -> Icon(Icons.Outlined.Image, contentDescription = "图片", tint = tint, modifier = Modifier.size(20.dp))
                                                 "todo" -> Icon(
                                                     Icons.Outlined.CheckBox, contentDescription = "待办",
                                                     tint = if (selectedNode?.isTodo == true) XiaobuColors.Primary else tint,
-                                                    modifier = Modifier.size(24.dp)
+                                                    modifier = Modifier.size(20.dp)
                                                 )
-                                                "remind" -> Icon(Icons.Outlined.AccessTime, contentDescription = "日期提醒", tint = tint, modifier = Modifier.size(24.dp))
+                                                "remind" -> Icon(Icons.Outlined.AccessTime, contentDescription = "日期提醒", tint = tint, modifier = Modifier.size(20.dp))
                                                 "table" -> Icon(
                                                     Icons.Outlined.GridOn, contentDescription = "表格",
                                                     tint = if (inTable) XiaobuColors.Primary else tint,
-                                                    modifier = Modifier.size(24.dp)
+                                                    modifier = Modifier.size(20.dp)
                                                 )
-                                                "cloze" -> Text("[…]", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = tint)
-                                                "quote" -> Text("@", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = tint)
-                                                "tag" -> Text("#", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = tint)
-                                                "link" -> Icon(Icons.Outlined.Link, contentDescription = "链接", tint = tint, modifier = Modifier.size(24.dp))
-                                                "icon" -> Icon(Icons.Outlined.InsertEmoticon, contentDescription = "主题图标", tint = tint, modifier = Modifier.size(24.dp))
-                                                "delete" -> Icon(Icons.Outlined.Delete, contentDescription = "删除", tint = tint, modifier = Modifier.size(24.dp))
-                                                "copy" -> Icon(Icons.Outlined.ContentCopy, contentDescription = "复制", tint = tint, modifier = Modifier.size(24.dp))
-                                                "undo" -> Icon(Icons.Outlined.Undo, contentDescription = "撤销", tint = if (undoStack.isEmpty()) palette.hint else tint, modifier = Modifier.size(24.dp))
-                                                "redo" -> Icon(Icons.Outlined.Redo, contentDescription = "重做", tint = if (redoStack.isEmpty()) palette.hint else tint, modifier = Modifier.size(24.dp))
+                                                "cloze" -> Text("[…]", fontWeight = FontWeight.Normal, fontSize = 14.sp, color = tint)
+                                                "quote" -> Text("@", fontWeight = FontWeight.Normal, fontSize = 16.sp, color = tint)
+                                                "tag" -> Text("#", fontWeight = FontWeight.Normal, fontSize = 16.sp, color = tint)
+                                                "link" -> Icon(Icons.Outlined.Link, contentDescription = "链接", tint = tint, modifier = Modifier.size(20.dp))
+                                                "icon" -> Icon(Icons.Outlined.InsertEmoticon, contentDescription = "主题图标", tint = tint, modifier = Modifier.size(20.dp))
+                                                "delete" -> Icon(Icons.Outlined.Delete, contentDescription = "删除", tint = tint, modifier = Modifier.size(20.dp))
+                                                "copy" -> Icon(Icons.Outlined.ContentCopy, contentDescription = "复制", tint = tint, modifier = Modifier.size(20.dp))
+                                                "indent" -> IndentGlyph(decrease = true, tint = tint)
+                                                "outdent" -> IndentGlyph(decrease = false, tint = tint)
+                                                "undo" -> Icon(Icons.Outlined.Undo, contentDescription = "撤销", tint = if (undoStack.isEmpty()) palette.hint else tint, modifier = Modifier.size(20.dp))
+                                                "redo" -> Icon(Icons.Outlined.Redo, contentDescription = "重做", tint = if (redoStack.isEmpty()) palette.hint else tint, modifier = Modifier.size(20.dp))
                                             }
                                         }
                                     }
                                 }
-                                // 固定右侧：竖分隔线 + 降级 / 升级。
+                                // 固定右侧：竖分隔线 + 撤销 / 重做（弯曲箭头，对照官方 G9）。
                                 Box(
                                     Modifier
                                         .padding(horizontal = 4.dp)
                                         .width(1.dp)
-                                        .height(24.dp)
+                                        .height(20.dp)
                                         .background(palette.divider)
                                 )
-                                val siblingsOfSelected = selectedNode?.let { n ->
-                                    allNodes.filter { it.parentId == n.parentId }
-                                } ?: emptyList()
-                                val canIndent = selectedNode != null && siblingsOfSelected.indexOf(selectedNode) > 0
-                                val canOutdent = selectedNode?.parentId != null
                                 Box(
                                     Modifier
-                                        .size(40.dp)
+                                        .size(36.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = canIndent) { requireSelected()?.let { indentNode(it) } },
+                                        .clickable(enabled = undoStack.isNotEmpty()) { undo() },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    IndentGlyph(decrease = true, tint = if (canIndent) palette.text else palette.hint)
+                                    Icon(
+                                        Icons.Outlined.Undo, contentDescription = "撤销",
+                                        tint = if (undoStack.isEmpty()) palette.hint else palette.icon,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                                 Box(
                                     Modifier
-                                        .size(40.dp)
+                                        .size(36.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = canOutdent) { requireSelected()?.let { outdentNode(it) } },
+                                        .clickable(enabled = redoStack.isNotEmpty()) { redo() },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    IndentGlyph(decrease = false, tint = if (canOutdent) palette.text else palette.hint)
+                                    Icon(
+                                        Icons.Outlined.Redo, contentDescription = "重做",
+                                        tint = if (redoStack.isEmpty()) palette.hint else palette.icon,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                                 Spacer(Modifier.width(4.dp))
                             }
@@ -1163,23 +1183,23 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 ) {
                                     IconButton(onClick = {
                                         if (readOnly) toast("只读模式下不能新增主题") else addRootNode()
-                                    }) {
-                                        Icon(Icons.Outlined.AddCircleOutline, contentDescription = "新增主题", tint = palette.text, modifier = Modifier.size(26.dp))
+                                    }, modifier = Modifier.size(40.dp)) {
+                                        Icon(Icons.Outlined.AddCircleOutline, contentDescription = "新增主题", tint = palette.icon, modifier = Modifier.size(20.dp))
                                     }
                                     IconButton(onClick = {
                                         readOnly = !readOnly
                                         toast(if (readOnly) "已切换为只读" else "已切换为可编辑")
-                                    }) {
+                                    }, modifier = Modifier.size(40.dp)) {
                                         Icon(
                                             if (readOnly) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                                            contentDescription = "锁定", tint = palette.text, modifier = Modifier.size(26.dp)
+                                            contentDescription = "锁定", tint = palette.icon, modifier = Modifier.size(20.dp)
                                         )
                                     }
-                                    IconButton(onClick = { showExpandMenu = true }) {
-                                        Icon(Icons.Outlined.UnfoldMore, contentDescription = "展开/折叠", tint = palette.text, modifier = Modifier.size(26.dp))
+                                    IconButton(onClick = { showExpandMenu = true }, modifier = Modifier.size(40.dp)) {
+                                        Icon(Icons.Outlined.UnfoldMore, contentDescription = "展开/折叠", tint = palette.icon, modifier = Modifier.size(20.dp))
                                     }
-                                    IconButton(onClick = { showSearch = true }) {
-                                        Icon(Icons.Outlined.ManageSearch, contentDescription = "查找", tint = palette.text, modifier = Modifier.size(26.dp))
+                                    IconButton(onClick = { showSearch = true }, modifier = Modifier.size(40.dp)) {
+                                        Icon(Icons.Outlined.ManageSearch, contentDescription = "查找", tint = palette.icon, modifier = Modifier.size(20.dp))
                                     }
                                 }
                             }
@@ -1206,18 +1226,18 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         textStyle = TextStyle(
                             color = palette.text,
                             fontSize = titleFontSizeSp(fontSizePref).sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Normal
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 16.dp, bottom = 10.dp),
+                            .padding(top = 12.dp, bottom = 6.dp),
                         decorationBox = { inner ->
                             if (titleText.isEmpty()) {
                                 Text(
                                     "无标题",
                                     color = Color(0xFF9AA0A6),
                                     fontSize = titleFontSizeSp(fontSizePref).sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Normal
                                 )
                             }
                             inner()
@@ -1446,7 +1466,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                     .padding(vertical = 8.dp)
             ) {
                 Text(
-                    "展开 / 折叠", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    "展开 / 折叠", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
                 )
                 Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 20.dp))
@@ -1463,7 +1483,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 )
                 levels.forEachIndexed { idx, (label, action) ->
                     Text(
-                        label, color = palette.text, fontSize = 18.sp,
+                        label, color = palette.text, fontSize = 17.sp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { action() }
@@ -1493,7 +1513,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "显示/功能设置", color = palette.text, fontSize = 20.sp,
+                        "显示/功能设置", color = palette.text, fontSize = 18.sp,
                         fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)
                     )
                     IconButton(
@@ -1855,7 +1875,7 @@ private fun NodeRow(
             )
             .drawBehind {
                 val lineW = 1.dp.toPx()
-                val bulletY = 18.dp.toPx()
+                val bulletY = 17.dp.toPx()
                 if (flat.depth > 0) {
                     val parentX = ((flat.depth - 1) * 30 + 12).dp.toPx()
                     drawLine(guideColor, Offset(parentX, 0f), Offset(parentX, bulletY), strokeWidth = lineW)
@@ -2086,7 +2106,7 @@ private fun NodeRow(
                     )
                 }
             }
-            // 行尾：多选模式为复选框；否则有子节点时显示折叠三角（展开 ▼ / 折叠 ◀）。
+            // 行尾：多选模式为复选框；折叠只走点圆点，行尾不再显示折叠三角。
             if (multiSelecting) {
                 Box(
                     Modifier
@@ -2108,20 +2128,6 @@ private fun NodeRow(
                             tint = Color.White, modifier = Modifier.size(16.dp)
                         )
                     }
-                }
-            } else if (flat.hasChildren) {
-                IconButton(
-                    onClick = { onBulletClick(node) },
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .size(28.dp)
-                ) {
-                    Icon(
-                        if (node.collapsed) Icons.Filled.KeyboardArrowLeft else Icons.Filled.KeyboardArrowDown,
-                        contentDescription = if (node.collapsed) "展开" else "折叠",
-                        tint = palette.hint,
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
             }
         }
@@ -2214,13 +2220,13 @@ private fun RowScope.MenuTopAction(
     ) {
         Icon(
             icon, contentDescription = label,
-            tint = if (enabled) palette.text else palette.hint,
-            modifier = Modifier.size(22.dp)
+            tint = if (enabled) palette.icon else palette.hint,
+            modifier = Modifier.size(20.dp)
         )
         Spacer(Modifier.height(4.dp))
         Text(
             label, fontSize = 13.sp,
-            color = if (enabled) palette.text else palette.hint
+            color = if (enabled) palette.icon else palette.hint
         )
     }
 }
@@ -2235,15 +2241,15 @@ private fun MenuCardRow(
     onClick: () -> Unit
 ) {
     val palette = LocalPalette.current
-    val color = if (danger) XiaobuColors.Danger else palette.text
+    val color = if (danger) XiaobuColors.Danger else palette.icon
     Row(
         Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         Text(label, fontSize = 15.sp, color = color, modifier = Modifier.weight(1f))
         if (trailingChevron) {
@@ -2288,8 +2294,8 @@ private fun StyleGlyph(
 /** 描述图标（对照 G27）：三横线，中间一行缩进。 */
 @Composable
 private fun DescGlyphIcon(tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(24.dp)) {
-        val stroke = 2.dp.toPx()
+    Canvas(modifier.size(20.dp)) {
+        val stroke = 1.5.dp.toPx()
         drawLine(
             tint, Offset(size.width * 0.08f, size.height * 0.25f),
             Offset(size.width * 0.92f, size.height * 0.25f),
@@ -2311,8 +2317,8 @@ private fun DescGlyphIcon(tint: Color, modifier: Modifier = Modifier) {
 /** 降级 / 升级字形（对照 G9）：竖线 + 箭头，无横线。decrease=true 为降级（⇤）。 */
 @Composable
 private fun IndentGlyph(decrease: Boolean, tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(24.dp)) {
-        val stroke = 2.dp.toPx()
+    Canvas(modifier.size(20.dp)) {
+        val stroke = 1.5.dp.toPx()
         val midY = size.height / 2f
         val barX = if (decrease) size.width * 0.82f else size.width * 0.18f
         drawLine(

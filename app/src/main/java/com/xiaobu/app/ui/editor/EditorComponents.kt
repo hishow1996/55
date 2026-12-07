@@ -59,11 +59,11 @@ fun bodyFontSizeSp(fontSizePref: Int): Float = when (fontSizePref) {
     else -> 17f
 }
 
-/** fontSize 偏好 0/1/2 -> 文档标题 30/32/34sp（幕布标题约 30-34sp）。 */
+/** fontSize 偏好 0/1/2 -> 文档标题 26/28/30sp（幕布标题约 26-28sp，默认 28sp）。 */
 fun titleFontSizeSp(fontSizePref: Int): Float = when (fontSizePref) {
-    0 -> 30f
-    2 -> 34f
-    else -> 32f
+    0 -> 26f
+    2 -> 30f
+    else -> 28f
 }
 
 /** lineSpacing 偏好 0/1/2 -> 1.0/1.25/1.5 倍行高。 */
@@ -427,7 +427,7 @@ fun NodeBullet(
             )
             Box(
                 Modifier
-                    .size(8.dp)
+                    .size(7.dp)
                     .clip(CircleShape)
                     .background(color)
             )
@@ -435,7 +435,7 @@ fun NodeBullet(
     } else {
         Box(
             modifier = m
-                .size(8.dp)
+                .size(7.dp)
                 .clip(CircleShape)
                 .background(color)
         )

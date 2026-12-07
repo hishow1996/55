@@ -28,6 +28,8 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Highlight
+import androidx.compose.material.icons.outlined.FormatIndentDecrease
+import androidx.compose.material.icons.outlined.FormatIndentIncrease
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Link
@@ -70,7 +72,7 @@ import com.xiaobu.app.ui.theme.XiaobuColors
 // 这里用每行的上移/下移按钮实现同样的排序结果（见 CONTRACT 硬约束：拿不准时选最简单可用的实现）。
 val ToolbarDefaultOrder: List<String> = listOf(
     "font", "desc", "image", "todo", "remind", "table", "cloze",
-    "quote", "tag", "link", "icon", "delete", "copy", "undo", "redo"
+    "quote", "tag", "link", "icon", "delete", "copy", "indent", "outdent"
 )
 
 /** 编辑器工具条默认隐藏项：日期提醒默认不在条上（对照 G9/G27）。 */
@@ -90,8 +92,8 @@ val ToolbarLabels: Map<String, String> = mapOf(
     "icon" to "主题图标",
     "delete" to "删除",
     "copy" to "复制",
-    "undo" to "撤销",
-    "redo" to "重做"
+    "indent" to "降级",
+    "outdent" to "升级"
 )
 
 /** 把保存的逗号分隔顺序还原为完整顺序：缺失的补默认、未知的丢弃。 */
@@ -191,7 +193,7 @@ fun ToolbarCustomizeScreen(nav: NavActions, onBack: (() -> Unit)? = null) {
                     Spacer(modifier = Modifier.size(12.dp))
                     Text(
                         text = label,
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         color = if (isHidden) palette.hint else palette.text,
                         modifier = Modifier.weight(1f)
                     )
@@ -256,12 +258,12 @@ fun ToolbarCustomizeScreen(nav: NavActions, onBack: (() -> Unit)? = null) {
                                 Icons.Filled.Add,
                                 contentDescription = "恢复显示",
                                 tint = XiaobuColors.Primary,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                         Text(
                             text = ToolbarLabels[key] ?: key,
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             color = palette.hint,
                             modifier = Modifier.weight(1f)
                         )
@@ -290,7 +292,7 @@ fun ToolbarCustomizeScreen(nav: NavActions, onBack: (() -> Unit)? = null) {
                     .height(56.dp),
                 shape = RoundedCornerShape(28.dp)
             ) {
-                Text("恢复默认设置", fontSize = 18.sp, color = Color.White)
+                Text("恢复默认设置", fontSize = 17.sp, color = Color.White)
             }
             if (resetMsg.isNotEmpty()) {
                 Text(
@@ -337,7 +339,7 @@ private fun ToolbarRow(
         Spacer(modifier = Modifier.size(12.dp))
         Text(
             text = label,
-            fontSize = 18.sp,
+            fontSize = 17.sp,
             color = palette.text,
             modifier = Modifier.weight(1f)
         )
@@ -375,32 +377,34 @@ private fun ToolbarRow(
 @Composable
 private fun ToolbarItemIcon(key: String) {
     val palette = LocalPalette.current
-    val size = Modifier.size(22.dp)
+    val size = Modifier.size(20.dp)
     when (key) {
         "font" -> Text(
-            text = "Aa", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.text
+            text = "Aa", fontSize = 15.sp, fontWeight = FontWeight.Normal, color = palette.icon
         )
-        "desc" -> DescGlyphIcon(tint = palette.text)
-        "image" -> Icon(Icons.Outlined.Image, null, tint = palette.text, modifier = size)
-        "todo" -> Icon(Icons.Outlined.CheckBox, null, tint = palette.text, modifier = size)
-        "remind" -> Icon(Icons.Outlined.AccessTime, null, tint = palette.text, modifier = size)
-        "table" -> Icon(Icons.Outlined.GridOn, null, tint = palette.text, modifier = size)
+        "desc" -> DescGlyphIcon(tint = palette.icon)
+        "image" -> Icon(Icons.Outlined.Image, null, tint = palette.icon, modifier = size)
+        "todo" -> Icon(Icons.Outlined.CheckBox, null, tint = palette.icon, modifier = size)
+        "remind" -> Icon(Icons.Outlined.AccessTime, null, tint = palette.icon, modifier = size)
+        "table" -> Icon(Icons.Outlined.GridOn, null, tint = palette.icon, modifier = size)
         "cloze" -> Text(
-            text = "[…]", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = palette.text
+            text = "[…]", fontSize = 14.sp, fontWeight = FontWeight.Normal, color = palette.icon
         )
         "quote" -> Text(
-            text = "@", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.text
+            text = "@", fontSize = 16.sp, fontWeight = FontWeight.Normal, color = palette.icon
         )
         "tag" -> Text(
-            text = "#", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.text
+            text = "#", fontSize = 16.sp, fontWeight = FontWeight.Normal, color = palette.icon
         )
-        "link" -> Icon(Icons.Outlined.Link, null, tint = palette.text, modifier = size)
-        "icon" -> Icon(Icons.Outlined.EmojiEmotions, null, tint = palette.text, modifier = size)
-        "delete" -> Icon(Icons.Outlined.Delete, null, tint = palette.text, modifier = size)
-        "copy" -> Icon(Icons.Outlined.ContentCopy, null, tint = palette.text, modifier = size)
-        "undo" -> Icon(Icons.Outlined.Undo, null, tint = palette.text, modifier = size)
-        "redo" -> Icon(Icons.Outlined.Redo, null, tint = palette.text, modifier = size)
-        else -> Icon(Icons.Outlined.FormatListBulleted, null, tint = palette.text, modifier = size)
+        "link" -> Icon(Icons.Outlined.Link, null, tint = palette.icon, modifier = size)
+        "icon" -> Icon(Icons.Outlined.EmojiEmotions, null, tint = palette.icon, modifier = size)
+        "delete" -> Icon(Icons.Outlined.Delete, null, tint = palette.icon, modifier = size)
+        "copy" -> Icon(Icons.Outlined.ContentCopy, null, tint = palette.icon, modifier = size)
+        "indent" -> Icon(Icons.Outlined.FormatIndentDecrease, null, tint = palette.icon, modifier = size)
+        "outdent" -> Icon(Icons.Outlined.FormatIndentIncrease, null, tint = palette.icon, modifier = size)
+        "undo" -> Icon(Icons.Outlined.Undo, null, tint = palette.icon, modifier = size)
+        "redo" -> Icon(Icons.Outlined.Redo, null, tint = palette.icon, modifier = size)
+        else -> Icon(Icons.Outlined.FormatListBulleted, null, tint = palette.icon, modifier = size)
     }
 }
 
@@ -410,13 +414,13 @@ private fun SubItemIcon(key: String) {
     val palette = LocalPalette.current
     when (key) {
         "b" -> Text(
-            text = "B", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.text
+            text = "B", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.text
         )
         "i" -> Text(
-            text = "I", fontSize = 17.sp, fontStyle = FontStyle.Italic, color = palette.text
+            text = "I", fontSize = 16.sp, fontStyle = FontStyle.Italic, color = palette.text
         )
         "u" -> Text(
-            text = "U", fontSize = 17.sp,
+            text = "U", fontSize = 16.sp,
             textDecoration = TextDecoration.Underline, color = palette.text
         )
         "strike" -> Text(
@@ -424,7 +428,7 @@ private fun SubItemIcon(key: String) {
             textDecoration = TextDecoration.LineThrough, color = palette.text
         )
         "highlight" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Outlined.Highlight, null, tint = palette.text, modifier = Modifier.size(22.dp))
+            Icon(Icons.Outlined.Highlight, null, tint = palette.icon, modifier = Modifier.size(20.dp))
             Box(Modifier.size(20.dp, 2.dp).background(Color(0xFFFFEB3B)))
         }
         "textcolor" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -468,8 +472,8 @@ private fun DashedHintBox(text: String) {
 /** 描述图标：三横线，中间一行缩进（对照 G27；与编辑器同款）。 */
 @Composable
 private fun DescGlyphIcon(tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(22.dp)) {
-        val stroke = 2.dp.toPx()
+    Canvas(modifier.size(20.dp)) {
+        val stroke = 1.5.dp.toPx()
         drawLine(
             tint, Offset(size.width * 0.08f, size.height * 0.25f),
             Offset(size.width * 0.92f, size.height * 0.25f),

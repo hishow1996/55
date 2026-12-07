@@ -78,26 +78,26 @@ fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
     if (doc.coverColor != 0) {
         Box(
             modifier = modifier
-                .size(40.dp, 48.dp)
+                .size(36.dp, 42.dp)
                 .clip(RoundedCornerShape(4.dp))
                 .background(Color(doc.coverColor))
         )
     } else if (doc.isFolder) {
         Box(
-            modifier = modifier.size(32.dp, 30.dp),
+            modifier = modifier.size(30.dp, 28.dp),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Outlined.Folder,
                 contentDescription = null,
                 tint = Color(0xFF8E8E93),
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(22.dp)
             )
         }
     } else {
         Box(
             modifier = modifier
-                .size(28.dp, 36.dp)
+                .size(24.dp, 32.dp)
                 .clip(RoundedCornerShape(4.dp))
                 .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
                 .border(1.dp, palette.divider, RoundedCornerShape(4.dp)),
@@ -107,7 +107,7 @@ fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
                 imageVector = Icons.Outlined.FormatListBulleted,
                 contentDescription = null,
                 tint = palette.hint,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
     }
@@ -142,7 +142,7 @@ fun DocRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (doc.title.isBlank()) "无标题" else doc.title,
-                    fontSize = 20.sp,
+                    fontSize = 18.sp,
                     color = palette.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -161,7 +161,7 @@ fun DocRow(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = if (showEditPrefix) "编辑于 ${formatEditTime(doc.updatedAt)}" else formatEditTime(doc.updatedAt),
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 color = palette.hint,
                 maxLines = 1
             )
@@ -191,7 +191,7 @@ fun DocRow(
                 }
             }
         } else {
-            IconButton(onClick = onMoreClick, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onMoreClick, modifier = Modifier.size(28.dp)) {
                 Icon(
                     imageVector = Icons.Outlined.MoreHoriz,
                     contentDescription = "更多操作",
@@ -414,7 +414,7 @@ fun SectionHeader(text: String) {
     val palette = LocalPalette.current
     Text(
         text = text,
-        fontSize = 14.sp,
+        fontSize = 13.sp,
         color = palette.hint,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
     )
@@ -487,7 +487,7 @@ private fun CoverSwatch(color: Int?, selected: Boolean, onClick: () -> Unit) {
                 imageVector = Icons.Filled.Check,
                 contentDescription = "已选",
                 tint = Color.White,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
     }

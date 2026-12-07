@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -117,18 +116,18 @@ private fun SettingsListContent(nav: NavActions, onOpenToolbar: () -> Unit, onOp
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(50.dp)
                             .clip(CircleShape)
                             .background(XiaobuColors.Primary),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text = "布", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(text = "布", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
-                        Text(text = "小布用户", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = palette.text)
+                        Text(text = "小布用户", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.text)
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(text = "ID: $localId", fontSize = 14.sp, color = palette.hint)
+                        Text(text = "ID: $localId", fontSize = 13.sp, color = palette.hint)
                     }
                 }
                 SettingsCardDivider()
@@ -228,13 +227,13 @@ private fun SettingsListContent(nav: NavActions, onOpenToolbar: () -> Unit, onOp
             SettingsCard {
                 Text(
                     text = "退出登录",
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     color = XiaobuColors.Danger,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { exitDialog = true }
-                        .padding(vertical = 15.dp)
+                        .padding(vertical = 12.dp)
                 )
             }
             Text(
@@ -256,8 +255,10 @@ private fun SettingsListContent(nav: NavActions, onOpenToolbar: () -> Unit, onOp
             title = { Text("永久删除账号") },
             text = {
                 Text(
-                    text = "小布是本地应用，没有云端账号。\n\n如需清除本机全部文档与设置，请在手机系统设置 → 应用管理 → 小布 → 存储中清除应用数据，此操作不可恢复。",
-                    fontSize = 14.sp, color = palette.text
+                    text = "小布是本地应用，没有云端账号。
+
+如需清除本机全部文档与设置，请在手机系统设置 → 应用管理 → 小布 → 存储中清除应用数据，此操作不可恢复。",
+                    fontSize = 13.sp, color = palette.text
                 )
             },
             confirmButton = {
@@ -272,7 +273,7 @@ private fun SettingsListContent(nav: NavActions, onOpenToolbar: () -> Unit, onOp
             text = {
                 Text(
                     text = "小布是本地应用，无需登录账号，当前没有可退出的登录状态。",
-                    fontSize = 14.sp, color = palette.text
+                    fontSize = 13.sp, color = palette.text
                 )
             },
             confirmButton = {
@@ -464,7 +465,7 @@ fun SettingsTopBar(title: String, onBack: () -> Unit) {
     ) {
         Text(
             text = title,
-            fontSize = 18.sp,
+            fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             color = palette.text
         )
@@ -472,7 +473,7 @@ fun SettingsTopBar(title: String, onBack: () -> Unit) {
             onClick = onBack,
             modifier = Modifier.align(Alignment.CenterStart)
         ) {
-            Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
+            Icon(Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.icon, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -525,12 +526,12 @@ fun SettingsNavRow(title: String, value: String? = null, divider: Boolean = true
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 15.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = title, fontSize = 16.sp, color = palette.text, modifier = Modifier.weight(1f))
+        Text(text = title, fontSize = 15.sp, color = palette.text, modifier = Modifier.weight(1f))
         if (value != null) {
-            Text(text = value, fontSize = 14.sp, color = palette.hint)
+            Text(text = value, fontSize = 13.sp, color = palette.hint)
             Spacer(modifier = Modifier.width(4.dp))
         }
         Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = palette.hint)
@@ -547,7 +548,7 @@ fun SettingsSwitchRow(title: String, checked: Boolean, divider: Boolean = true, 
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = title, fontSize = 16.sp, color = palette.text, modifier = Modifier.weight(1f))
+        Text(text = title, fontSize = 15.sp, color = palette.text, modifier = Modifier.weight(1f))
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
@@ -568,11 +569,11 @@ fun SettingsInfoRow(title: String, value: String, divider: Boolean = true) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 15.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = title, fontSize = 16.sp, color = palette.text, modifier = Modifier.weight(1f))
-        Text(text = value, fontSize = 14.sp, color = palette.hint)
+        Text(text = title, fontSize = 15.sp, color = palette.text, modifier = Modifier.weight(1f))
+        Text(text = value, fontSize = 13.sp, color = palette.hint)
     }
     if (divider) SettingsCardDivider()
 }
@@ -600,7 +601,7 @@ fun SettingsChoiceDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(selected = index == selected, onClick = { onSelect(index) })
-                        Text(text = option, fontSize = 16.sp, color = palette.text)
+                        Text(text = option, fontSize = 15.sp, color = palette.text)
                     }
                 }
             }
@@ -620,7 +621,7 @@ fun SettingsTextDialog(title: String, text: String, onDismiss: () -> Unit) {
         text = {
             Text(
                 text = text,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 color = palette.text,
                 modifier = Modifier.verticalScroll(rememberScrollState())
             )

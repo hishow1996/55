@@ -139,14 +139,14 @@ fun SearchScreen(nav: NavActions) {
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Search, contentDescription = null,
-                    tint = palette.hint, modifier = Modifier.size(22.dp)
+                    tint = palette.hint, modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it },
                     singleLine = true,
-                    textStyle = TextStyle(color = palette.text, fontSize = 15.sp),
+                    textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = {
                         val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
@@ -159,26 +159,26 @@ fun SearchScreen(nav: NavActions) {
                         .weight(1f)
                         .focusRequester(focusRequester),
                     decorationBox = { inner ->
-                        if (query.isEmpty()) Text("搜索文档、文件夹", color = palette.hint, fontSize = 15.sp)
+                        if (query.isEmpty()) Text("搜索文档、文件夹", color = palette.hint, fontSize = 14.sp)
                         inner()
                     }
                 )
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = { query = "" }, modifier = Modifier.size(26.dp)) {
                         Icon(
                             imageVector = Icons.Filled.Close, contentDescription = "清除",
-                            tint = palette.hint, modifier = Modifier.size(18.dp)
+                            tint = palette.hint, modifier = Modifier.size(16.dp)
                         )
                     }
                 }
                 // 筛选：全部 / 文档 / 文件夹（框内右侧）
                 Box {
-                    IconButton(onClick = { showFilterMenu = true }, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = { showFilterMenu = true }, modifier = Modifier.size(26.dp)) {
                         Icon(
                             imageVector = Icons.Outlined.Tune,
                             contentDescription = "筛选",
                             tint = if (filter == 0) palette.hint else XiaobuColors.Primary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     DropdownMenu(
@@ -252,7 +252,7 @@ fun SearchScreen(nav: NavActions) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (hit.doc.title.isBlank()) "无标题" else hit.doc.title,
-                                    fontSize = 16.sp,
+                                    fontSize = 15.sp,
                                     color = palette.text,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -260,7 +260,7 @@ fun SearchScreen(nav: NavActions) {
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = hit.snippet,
-                                    fontSize = 13.sp,
+                                    fontSize = 12.sp,
                                     color = palette.hint,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
@@ -304,7 +304,7 @@ private fun SearchEmptyState() {
             .padding(top = 96.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Canvas(Modifier.size(160.dp)) {
+        Canvas(Modifier.size(140.dp)) {
             val docColor = Color(0xFFEDEDEF)
             val lineColor = Color(0xFFC7C7CC)
             val magColor = Color(0xFF9AA0A6)
@@ -342,6 +342,6 @@ private fun SearchEmptyState() {
             )
         }
         Spacer(Modifier.height(16.dp))
-        Text(text = "搜索您的文档或文件夹", fontSize = 16.sp, color = palette.hint)
+        Text(text = "搜索您的文档或文件夹", fontSize = 15.sp, color = palette.hint)
     }
 }

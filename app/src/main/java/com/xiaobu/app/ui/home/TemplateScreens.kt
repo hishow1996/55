@@ -1,6 +1,7 @@
 package com.xiaobu.app.ui.home
 
 import android.widget.Toast
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -74,18 +75,18 @@ fun TemplateCenterScreen(nav: NavActions) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { nav.back() }) {
-                Icon(imageVector = Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
+                Icon(imageVector = Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.icon, modifier = Modifier.size(20.dp))
             }
             Text(
                 text = "模板中心",
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.text,
                 modifier = Modifier.weight(1f)
             )
             // 新建模板（对照 G20 命名弹窗）
             IconButton(onClick = { showCreateTemplate = true }) {
-                Icon(imageVector = Icons.Filled.Add, contentDescription = "新建模板", tint = palette.text)
+                Icon(imageVector = Icons.Filled.Add, contentDescription = "新建模板", tint = palette.icon, modifier = Modifier.size(20.dp))
             }
         }
 
@@ -101,7 +102,7 @@ fun TemplateCenterScreen(nav: NavActions) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { nav.openTemplatePreview(tpl.id) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         DocCover(tpl)
@@ -109,7 +110,7 @@ fun TemplateCenterScreen(nav: NavActions) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (tpl.title.isBlank()) "无标题" else tpl.title,
-                                fontSize = 16.sp,
+                                fontSize = 15.sp,
                                 color = palette.text,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -184,11 +185,11 @@ fun TemplatePreviewScreen(nav: NavActions, templateId: String) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { nav.back() }) {
-                Icon(imageVector = Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.text)
+                Icon(imageVector = Icons.Filled.ArrowBack, contentDescription = "返回", tint = palette.icon, modifier = Modifier.size(20.dp))
             }
             Text(
                 text = template?.title?.ifBlank { "模板预览" } ?: "模板预览",
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.text,
                 maxLines = 1,
@@ -220,17 +221,17 @@ fun TemplatePreviewScreen(nav: NavActions, templateId: String) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = (depth * 20).dp, top = 6.dp, bottom = 6.dp),
+                            .padding(start = (depth * 20).dp, top = 5.dp, bottom = 5.dp),
                         verticalAlignment = Alignment.Top
                     ) {
                         Text(
                             text = "• ",
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             color = palette.hint
                         )
                         Text(
                             text = if (node.text.isBlank()) "无标题" else node.text,
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             color = palette.text
                         )
                     }
@@ -250,10 +251,10 @@ fun TemplatePreviewScreen(nav: NavActions, templateId: String) {
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
-                    .height(48.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .height(44.dp)
             ) {
-                Text(text = "使用此模板", fontSize = 16.sp, color = Color.White)
+                Text(text = "使用此模板", fontSize = 15.sp, color = Color.White)
             }
         }
     }

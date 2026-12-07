@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -293,7 +294,7 @@ fun HomeScreen(nav: NavActions) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = "全部",
-                            fontSize = if (topTab == 0) 28.sp else 26.sp,
+                            fontSize = if (topTab == 0) 24.sp else 22.sp,
                             fontWeight = if (topTab == 0) FontWeight.Bold else FontWeight.Normal,
                             color = if (topTab == 0) palette.text else palette.hint,
                             modifier = Modifier.clickable { topTab = 0 }
@@ -301,7 +302,7 @@ fun HomeScreen(nav: NavActions) {
                         Spacer(Modifier.height(4.dp))
                         Box(
                             Modifier
-                                .width(24.dp)
+                                .width(20.dp)
                                 .height(3.dp)
                                 .clip(RoundedCornerShape(2.dp))
                                 .background(if (topTab == 0) palette.text else Color.Transparent)
@@ -311,7 +312,7 @@ fun HomeScreen(nav: NavActions) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = "捷径",
-                            fontSize = if (topTab == 1) 28.sp else 26.sp,
+                            fontSize = if (topTab == 1) 24.sp else 22.sp,
                             fontWeight = if (topTab == 1) FontWeight.Bold else FontWeight.Normal,
                             color = if (topTab == 1) palette.text else palette.hint,
                             modifier = Modifier.clickable { topTab = 1 }
@@ -319,7 +320,7 @@ fun HomeScreen(nav: NavActions) {
                         Spacer(Modifier.height(4.dp))
                         Box(
                             Modifier
-                                .width(24.dp)
+                                .width(20.dp)
                                 .height(3.dp)
                                 .clip(RoundedCornerShape(2.dp))
                                 .background(if (topTab == 1) palette.text else Color.Transparent)
@@ -328,15 +329,15 @@ fun HomeScreen(nav: NavActions) {
                     Spacer(Modifier.weight(1f))
                     if (selecting) {
                         TextButton(onClick = { exitSelecting() }) {
-                            Text(text = "完成", color = XiaobuColors.Primary, fontSize = 20.sp)
+                            Text(text = "完成", color = XiaobuColors.Primary, fontSize = 18.sp)
                         }
                     } else {
                         IconButton(onClick = { nav.openSearch() }) {
                             Icon(
                                 imageVector = Icons.Outlined.Search,
                                 contentDescription = "搜索",
-                                tint = palette.text,
-                                modifier = Modifier.size(24.dp)
+                                tint = palette.icon,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                         // 顶栏 ··· 菜单：右侧浮动卡片（对照 G0 082946 / G2 083015）。
@@ -345,8 +346,8 @@ fun HomeScreen(nav: NavActions) {
                                 Icon(
                                     imageVector = Icons.Outlined.MoreVert,
                                     contentDescription = "更多",
-                                    tint = palette.text,
-                                    modifier = Modifier.size(24.dp)
+                                    tint = palette.icon,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                             if (showTopMenu) {
@@ -378,7 +379,7 @@ fun HomeScreen(nav: NavActions) {
                         ) {
                             Text(
                                 text = "全部",
-                                fontSize = 14.sp,
+                                fontSize = 13.sp,
                                 color = XiaobuColors.Primary,
                                 modifier = Modifier.clickable { folderStack = emptyList() }
                             )
@@ -387,11 +388,11 @@ fun HomeScreen(nav: NavActions) {
                                     imageVector = Icons.Filled.ChevronRight,
                                     contentDescription = null,
                                     tint = palette.hint,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = folder.title.ifBlank { "无标题" },
-                                    fontSize = 14.sp,
+                                    fontSize = 13.sp,
                                     color = if (index == folderStack.lastIndex) palette.text else XiaobuColors.Primary,
                                     modifier = Modifier.clickable {
                                         folderStack = folderStack.take(index + 1)
@@ -504,17 +505,17 @@ fun HomeScreen(nav: NavActions) {
                                     imageVector = Icons.Outlined.FlashOn,
                                     contentDescription = null,
                                     tint = palette.hint,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                Text(text = "快速访问", fontSize = 14.sp, color = palette.hint)
+                                Text(text = "快速访问", fontSize = 13.sp, color = palette.hint)
                             }
                         }
                         if (shortcutDocs.isEmpty()) {
                             item {
                                 Text(
                                     text = "暂无快速访问，可在文档菜单中开启",
-                                    fontSize = 14.sp,
+                                    fontSize = 13.sp,
                                     color = palette.hint,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                 )
@@ -547,10 +548,10 @@ fun HomeScreen(nav: NavActions) {
                                     imageVector = Icons.Outlined.AccessTime,
                                     contentDescription = null,
                                     tint = palette.hint,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                Text(text = "最近编辑", fontSize = 14.sp, color = palette.hint)
+                                Text(text = "最近编辑", fontSize = 13.sp, color = palette.hint)
                             }
                         }
                         if (recentDocs.isEmpty()) {
@@ -880,11 +881,11 @@ private fun ShortcutCard(doc: Doc, modifier: Modifier = Modifier, onClick: () ->
             .clip(RoundedCornerShape(8.dp))
             .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
             .clickable { onClick() }
-            .padding(12.dp)
+            .padding(10.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp, 44.dp)
+                .size(32.dp, 40.dp)
                 .clip(RoundedCornerShape(4.dp))
                 .background(palette.surface)
                 .border(1.dp, palette.divider, RoundedCornerShape(4.dp)),
@@ -894,13 +895,13 @@ private fun ShortcutCard(doc: Doc, modifier: Modifier = Modifier, onClick: () ->
                 imageVector = Icons.Outlined.FormatListBulleted,
                 contentDescription = null,
                 tint = palette.hint,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
         Spacer(Modifier.height(8.dp))
         Text(
             text = if (doc.title.isBlank()) "无标题" else doc.title,
-            fontSize = 20.sp,
+            fontSize = 18.sp,
             color = palette.text,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -925,12 +926,12 @@ private fun DocGridCard(
             .clip(RoundedCornerShape(12.dp))
             .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(12.dp)
+            .padding(10.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(96.dp)
+                .height(88.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(palette.surface)
                 .border(1.dp, palette.divider, RoundedCornerShape(8.dp)),
@@ -947,7 +948,7 @@ private fun DocGridCard(
                     imageVector = Icons.Outlined.Description,
                     contentDescription = null,
                     tint = palette.hint,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(28.dp)
                 )
             }
             if (selecting) {
@@ -970,7 +971,7 @@ private fun DocGridCard(
                             imageVector = Icons.Filled.Check,
                             contentDescription = "已选",
                             tint = Color.White,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }
@@ -980,19 +981,19 @@ private fun DocGridCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = if (doc.title.isBlank()) "无标题" else doc.title,
-                fontSize = 15.sp,
+                fontSize = 14.sp,
                 color = palette.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             if (!selecting) {
-                IconButton(onClick = onMoreClick, modifier = Modifier.size(28.dp)) {
+                IconButton(onClick = onMoreClick, modifier = Modifier.size(26.dp)) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
                         contentDescription = "更多操作",
                         tint = palette.hint,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -1026,7 +1027,7 @@ private fun MultiSelectBar(
         ) {
             Text(
                 text = "已选择 $count 项",
-                fontSize = 20.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.text,
                 modifier = Modifier.weight(1f)
@@ -1034,7 +1035,7 @@ private fun MultiSelectBar(
             IconButton(
                 onClick = onClose,
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(28.dp)
                     .background(palette.capsuleBg, CircleShape)
             ) {
                 Icon(
@@ -1074,13 +1075,13 @@ private fun MultiSelectAction(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (danger) XiaobuColors.Danger else palette.text,
-            modifier = Modifier.size(24.dp)
+            tint = if (danger) XiaobuColors.Danger else palette.icon,
+            modifier = Modifier.size(20.dp)
         )
         Spacer(Modifier.height(4.dp))
         Text(
             text = label,
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             color = if (danger) XiaobuColors.Danger else palette.text
         )
     }
@@ -1102,21 +1103,21 @@ private fun BottomCapsuleNav(
             .shadow(6.dp, RoundedCornerShape(28.dp))
             .clip(RoundedCornerShape(28.dp))
             .background(palette.capsuleBg)
-            .padding(horizontal = 36.dp, vertical = 6.dp),
+            .padding(horizontal = 30.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(64.dp)
+        horizontalArrangement = Arrangement.spacedBy(56.dp)
     ) {
-        IconButton(onClick = onHomeClick, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onHomeClick, modifier = Modifier.size(36.dp)) {
             Icon(
                 imageVector = if (bottomTab == 0) Icons.Filled.Home else Icons.Outlined.Home,
                 contentDescription = "首页",
-                tint = if (bottomTab == 0) palette.text else palette.hint,
-                modifier = Modifier.size(26.dp)
+                tint = if (bottomTab == 0) palette.icon else palette.hint,
+                modifier = Modifier.size(20.dp)
             )
         }
         Box(
             modifier = Modifier
-                .size(width = 84.dp, height = 42.dp)
+                .size(width = 76.dp, height = 38.dp)
                 .clip(RoundedCornerShape(21.dp))
                 .background(Color.Black)
                 .clickable { onAddClick() },
@@ -1126,15 +1127,15 @@ private fun BottomCapsuleNav(
                 imageVector = Icons.Filled.Add,
                 contentDescription = "新建",
                 tint = Color.White,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(24.dp)
             )
         }
-        IconButton(onClick = onMineClick, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onMineClick, modifier = Modifier.size(36.dp)) {
             Icon(
                 imageVector = if (bottomTab == 1) Icons.Filled.SentimentSatisfied else Icons.Outlined.SentimentSatisfied,
                 contentDescription = "我的",
-                tint = if (bottomTab == 1) palette.text else palette.hint,
-                modifier = Modifier.size(26.dp)
+                tint = if (bottomTab == 1) palette.icon else palette.hint,
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -1161,7 +1162,7 @@ private fun NewDocSheet(
         ) {
             Text(
                 text = "新建",
-                fontSize = 20.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.text,
                 modifier = Modifier.weight(1f)
@@ -1169,7 +1170,7 @@ private fun NewDocSheet(
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(28.dp)
                     .background(palette.capsuleBg, CircleShape)
             ) {
                 Icon(
@@ -1184,10 +1185,10 @@ private fun NewDocSheet(
                 .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            NewSheetItem(icon = Icons.Filled.Description, label = "大纲笔记", tint = XiaobuColors.Primary, onClick = onOutline)
-            NewSheetItem(icon = Icons.Filled.AccountTree, label = "思维导图", tint = Color(0xFF4EB434), onClick = onMindMap)
-            NewSheetItem(icon = Icons.Filled.Folder, label = "文件夹", tint = Color(0xFF8E8E93), onClick = onFolder)
-            NewSheetItem(icon = Icons.Filled.UploadFile, label = "导入", tint = Color(0xFF8E8E93), onClick = { onUnsupported("导入") })
+            NewSheetItem(icon = Icons.Outlined.Description, label = "大纲笔记", tint = XiaobuColors.Primary, onClick = onOutline)
+            NewSheetItem(icon = Icons.Outlined.AccountTree, label = "思维导图", tint = Color(0xFF4EB434), onClick = onMindMap)
+            NewSheetItem(icon = Icons.Outlined.Folder, label = "文件夹", tint = Color(0xFF8E8E93), onClick = onFolder)
+            NewSheetItem(icon = Icons.Outlined.UploadFile, label = "导入", tint = Color(0xFF8E8E93), onClick = { onUnsupported("导入") })
         }
         Spacer(Modifier.height(12.dp))
         Row(
@@ -1196,10 +1197,10 @@ private fun NewDocSheet(
                 .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            NewSheetItem(icon = Icons.Outlined.ContentPaste, label = "粘贴文字", tint = palette.text, onClick = onPaste)
-            NewSheetItem(icon = Icons.Outlined.PhotoCamera, label = "拍照扫描", tint = palette.text, onClick = { onUnsupported("拍照扫描") })
-            NewSheetItem(icon = Icons.Outlined.PictureAsPdf, label = "文档提取", tint = palette.text, onClick = { onUnsupported("文档提取") })
-            NewSheetItem(icon = Icons.Outlined.Mic, label = "语音转大纲", tint = palette.text, onClick = { onUnsupported("语音转大纲") })
+            NewSheetItem(icon = Icons.Outlined.ContentPaste, label = "粘贴文字", tint = palette.icon, onClick = onPaste)
+            NewSheetItem(icon = Icons.Outlined.PhotoCamera, label = "拍照扫描", tint = palette.icon, onClick = { onUnsupported("拍照扫描") })
+            NewSheetItem(icon = Icons.Outlined.PictureAsPdf, label = "文档提取", tint = palette.icon, onClick = { onUnsupported("文档提取") })
+            NewSheetItem(icon = Icons.Outlined.Mic, label = "语音转大纲", tint = palette.icon, onClick = { onUnsupported("语音转大纲") })
         }
         Spacer(Modifier.height(16.dp))
         Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))
@@ -1213,7 +1214,7 @@ private fun NewDocSheet(
         ) {
             Text(
                 text = "从模板创建",
-                fontSize = 16.sp,
+                fontSize = 15.sp,
                 color = palette.text
             )
             Icon(imageVector = Icons.Filled.ChevronRight, contentDescription = null, tint = palette.hint)
@@ -1245,9 +1246,9 @@ private fun NewSheetItem(
             .clickable { onClick() }
             .padding(horizontal = if (card) 14.dp else 8.dp, vertical = if (card) 12.dp else 4.dp)
     ) {
-        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(28.dp))
+        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(24.dp))
         Spacer(Modifier.height(6.dp))
-        Text(text = label, fontSize = 14.sp, color = palette.text)
+        Text(text = label, fontSize = 13.sp, color = palette.text)
     }
 }
 
@@ -1275,7 +1276,7 @@ private fun DocMenuSheet(
         ) {
             Text(
                 text = if (doc.title.isBlank()) "无标题" else doc.title,
-                fontSize = 20.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.text,
                 maxLines = 1,
@@ -1285,7 +1286,7 @@ private fun DocMenuSheet(
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(28.dp)
                     .background(palette.capsuleBg, CircleShape)
             ) {
                 Icon(
@@ -1300,10 +1301,10 @@ private fun DocMenuSheet(
                 .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            NewSheetItem(icon = Icons.Outlined.Edit, label = "重命名", tint = palette.text, onClick = onRename, card = true)
-            NewSheetItem(icon = Icons.Outlined.DriveFileMove, label = "移动", tint = palette.text, onClick = onMove, card = true)
-            NewSheetItem(icon = Icons.Outlined.ContentCopy, label = "复制", tint = palette.text, onClick = onDuplicate, card = true)
-            NewSheetItem(icon = Icons.Outlined.Share, label = "分享与协作", tint = palette.text, onClick = onShare, card = true)
+            NewSheetItem(icon = Icons.Outlined.Edit, label = "重命名", tint = palette.icon, onClick = onRename, card = true)
+            NewSheetItem(icon = Icons.Outlined.DriveFileMove, label = "移动", tint = palette.icon, onClick = onMove, card = true)
+            NewSheetItem(icon = Icons.Outlined.ContentCopy, label = "复制", tint = palette.icon, onClick = onDuplicate, card = true)
+            NewSheetItem(icon = Icons.Outlined.Share, label = "分享与协作", tint = palette.icon, onClick = onShare, card = true)
         }
         Spacer(Modifier.height(12.dp))
         // 列表在一个白色圆角容器内、行间细分隔线；各行左侧无图标（对照 G3）。
@@ -1320,8 +1321,8 @@ private fun DocMenuSheet(
                     Icon(
                         imageVector = if (doc.isShortcut) Icons.Outlined.FlashOff else Icons.Outlined.FlashOn,
                         contentDescription = null,
-                        tint = palette.text,
-                        modifier = Modifier.size(20.dp)
+                        tint = palette.icon,
+                        modifier = Modifier.size(18.dp)
                     )
                 },
                 onClick = onToggleShortcut
@@ -1334,7 +1335,7 @@ private fun DocMenuSheet(
                         imageVector = Icons.Outlined.Lock,
                         contentDescription = null,
                         tint = palette.hint,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 },
                 onClick = onEncrypt
@@ -1347,7 +1348,7 @@ private fun DocMenuSheet(
                         imageVector = Icons.Outlined.AddToHomeScreen,
                         contentDescription = null,
                         tint = palette.hint,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 },
                 onClick = onAddToDesktop
@@ -1361,7 +1362,7 @@ private fun DocMenuSheet(
                         imageVector = Icons.Outlined.Delete,
                         contentDescription = null,
                         tint = XiaobuColors.Danger,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 },
                 onClick = onDelete
@@ -1436,7 +1437,7 @@ private fun MenuListRow(
     ) {
         Text(
             text = label,
-            fontSize = 16.sp,
+            fontSize = 15.sp,
             color = if (danger) XiaobuColors.Danger else palette.text,
             modifier = Modifier.weight(1f)
         )
@@ -1487,9 +1488,12 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
     var showHelp by remember { mutableStateOf(false) }
     var showChangelog by remember { mutableStateOf(false) }
 
+    // 顶部留出状态栏高度 + 额外留白：避免内容顶到屏幕边缘、统计数字被截半
+    // （实机截图里统计数字只露一半，即顶部留白不足 / 中途滚动所致）。
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(bottom = 110.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1498,7 +1502,7 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, end = 8.dp),
+                .padding(top = 16.dp, end = 8.dp),
             horizontalArrangement = Arrangement.End
         ) {
             Box {
@@ -1506,8 +1510,8 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
                     Icon(
                         imageVector = Icons.Outlined.Notifications,
                         contentDescription = "通知",
-                        tint = palette.text,
-                        modifier = Modifier.size(26.dp)
+                        tint = palette.icon,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 Box(
@@ -1523,17 +1527,17 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
         // 头像：紫底“布”字圆（本地无账号头像，用字标代替）
         Box(
             modifier = Modifier
-                .size(80.dp)
+                .size(72.dp)
                 .clip(CircleShape)
                 .background(XiaobuColors.Primary),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = "布", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(text = "布", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
         Spacer(Modifier.height(12.dp))
-        Text(text = "小布用户", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = palette.text)
+        Text(text = "小布用户", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.text)
         Spacer(Modifier.height(4.dp))
-        Text(text = "ID: $localId", fontSize = 15.sp, color = palette.hint)
+        Text(text = "ID: $localId", fontSize = 14.sp, color = palette.hint)
         Spacer(Modifier.height(20.dp))
         // 统计：使用天数 / 文档篇数 / 编辑字数，数字之间有竖细分隔线（对照 G6/G7）
         Row(
@@ -1557,13 +1561,13 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
                 .background(XiaobuColors.GoldBg)
                 .border(1.dp, XiaobuColors.GoldBorder, RoundedCornerShape(12.dp))
                 .clickable { nav.openMembership() }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "开通高级版",
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = XiaobuColors.Gold
                 )
@@ -1592,7 +1596,7 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
                 .clip(RoundedCornerShape(12.dp))
                 .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
                 .clickable { nav.openDayStatus() }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -1600,7 +1604,7 @@ private fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = todayStatusText ?: "蓄势待发",
-                    fontSize = 24.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.text
                 )
@@ -1720,9 +1724,9 @@ private fun monthPrefix(offset: Int): String {
 private fun StatItem(value: String, label: String) {
     val palette = LocalPalette.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = value, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = palette.text)
+        Text(text = value, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = palette.text)
         Spacer(Modifier.height(4.dp))
-        Text(text = label, fontSize = 14.sp, color = palette.hint)
+        Text(text = label, fontSize = 13.sp, color = palette.hint)
     }
 }
 
@@ -1754,14 +1758,14 @@ private fun MineEntryRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(22.dp))
+        Icon(imageVector = icon, contentDescription = null, tint = palette.icon, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(14.dp))
         Text(
             text = label,
-            fontSize = 18.sp,
+            fontSize = 17.sp,
             color = palette.text,
             modifier = Modifier.weight(1f)
         )
@@ -1775,7 +1779,7 @@ private fun MineEntryRow(
             Spacer(Modifier.width(8.dp))
         }
         if (sub != null) {
-            Text(text = sub, fontSize = 13.sp, color = palette.hint)
+            Text(text = sub, fontSize = 12.sp, color = palette.hint)
             Spacer(Modifier.width(8.dp))
         }
         Icon(imageVector = Icons.Filled.ChevronRight, contentDescription = null, tint = palette.hint)
@@ -1871,7 +1875,7 @@ private fun TopMenuRow(label: String, icon: ImageVector, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, fontSize = 15.sp, color = palette.text, modifier = Modifier.weight(1f))
-        Icon(icon, contentDescription = null, tint = palette.text, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = palette.icon, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -1900,11 +1904,11 @@ private fun SortPill(
         horizontalArrangement = Arrangement.Center
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = if (selected) XiaobuColors.Primary else palette.text, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, tint = if (selected) XiaobuColors.Primary else palette.icon, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
         }
         Text(
-            label, fontSize = 14.sp,
+            label, fontSize = 13.sp,
             color = if (selected) XiaobuColors.Primary else palette.text,
             maxLines = 1
         )

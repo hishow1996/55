@@ -115,17 +115,17 @@ fun HistoryScreen(nav: NavActions, docId: String) {
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     formatVersionTime(v.createdAt),
-                                    color = XiaobuColors.Primary, fontSize = 20.sp
+                                    color = XiaobuColors.Primary, fontSize = 18.sp
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     "有编辑操作",
-                                    color = palette.text, fontSize = 20.sp
+                                    color = palette.text, fontSize = 18.sp
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     "小布用户",
-                                    color = palette.hint, fontSize = 18.sp
+                                    color = palette.hint, fontSize = 16.sp
                                 )
                             }
                             TextButton(onClick = {

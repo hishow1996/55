@@ -149,8 +149,8 @@ fun MindMapScreen(nav: NavActions, docId: String) {
     val descStyle by prefs.descStyle.collectAsState()
     val markdownOn by prefs.markdownEnabled.collectAsState()
     val hideWatermark by prefs.hideWatermark.collectAsState()
-    val nodeFontSize = 15f + (fontSizePref - 1) * 2f
-    val outlineFontSize = (16 + (fontSizePref - 1) * 2).sp
+    val nodeFontSize = 14f + (fontSizePref - 1) * 2f
+    val outlineFontSize = (15 + (fontSizePref - 1) * 2).sp
     val rowPadding = when (lineSpacingPref) {
         0 -> 4.dp
         2 -> 12.dp
@@ -345,7 +345,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                         Icon(
                             imageVector = Icons.Filled.ArrowBack,
                             contentDescription = "返回",
-                            tint = palette.text
+                            tint = palette.icon
                         )
                     }
                     Row(
@@ -355,7 +355,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "首页", color = palette.text, fontSize = 16.sp,
+                            "首页", color = palette.text, fontSize = 15.sp,
                             textDecoration = TextDecoration.Underline,
                             modifier = Modifier.clickable { focusId = null }
                         )
@@ -363,7 +363,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                             Text(" / ", color = palette.hint, fontSize = 16.sp)
                             Text(
                                 text = if (node.text.isBlank()) "无标题" else node.text,
-                                fontSize = 16.sp,
+                                fontSize = 15.sp,
                                 color = if (node.id == focusId) palette.text else palette.textSecond,
                                 fontWeight = if (node.id == focusId) FontWeight.Bold else FontWeight.Normal,
                                 maxLines = 1,
@@ -376,14 +376,14 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                         Icon(
                             imageVector = Icons.Outlined.Menu,
                             contentDescription = "目录",
-                            tint = palette.text
+                            tint = palette.icon
                         )
                     }
                     IconButton(onClick = { nav.back() }) {
                         Icon(
                             imageVector = Icons.Filled.ArrowBack,
                             contentDescription = "返回",
-                            tint = palette.text
+                            tint = palette.icon
                         )
                     }
                     Spacer(Modifier.weight(1f))
@@ -392,7 +392,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                     Icon(
                         imageVector = if (effectiveView == 0) Icons.Outlined.AccountTree else Icons.Outlined.List,
                         contentDescription = if (effectiveView == 0) "切换到导图" else "切换到大纲",
-                        tint = palette.text
+                        tint = palette.icon
                     )
                 }
                 Box {
@@ -400,7 +400,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                         Icon(
                             imageVector = Icons.Outlined.MoreVert,
                             contentDescription = "更多",
-                            tint = palette.text
+                            tint = palette.icon
                         )
                     }
                     DropdownMenu(
@@ -483,7 +483,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                             } else {
                                 docTitle.ifBlank { "无标题" }
                             },
-                            fontSize = 28.sp,
+                            fontSize = 26.sp,
                             fontWeight = FontWeight.Bold,
                             color = palette.text,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -495,7 +495,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                         if (focusNode?.imagePath != null) {
                             item {
                                 NodeImage(
-                                    imagePath = focusNode.imagePath!!,
+                                    imagePath = focusNode.imagePath,
                                     imageSize = imageSize,
                                     modifier = Modifier.padding(
                                         start = 16.dp, end = 16.dp, bottom = 8.dp
@@ -744,11 +744,11 @@ fun MindMapScreen(nav: NavActions, docId: String) {
         // 画布选中节点：加子级 / 加同级 / 插入上级 | 布局 / 主题（5 图标工具条，对照 G11）。
         val capsuleModifier = Modifier
             .align(Alignment.BottomCenter)
-            .padding(bottom = 12.dp)
+            .padding(bottom = 10.dp)
             .shadow(6.dp, RoundedCornerShape(28.dp))
             .clip(RoundedCornerShape(28.dp))
             .background(palette.capsuleBg)
-            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
         val lockAction = {
             lockError = null
             lockMode = if (doc?.isEncrypted == true) 2 else 1
@@ -759,17 +759,17 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                IconButton(onClick = { addParentId = null; showAddNode = true }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.AddCircle, contentDescription = "新增主题", tint = palette.text, modifier = Modifier.size(26.dp))
+                IconButton(onClick = { addParentId = null; showAddNode = true }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.AddCircle, contentDescription = "新增主题", tint = palette.icon, modifier = Modifier.size(20.dp))
                 }
-                IconButton(onClick = lockAction, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.Lock, contentDescription = "加密", tint = palette.text, modifier = Modifier.size(26.dp))
+                IconButton(onClick = lockAction, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.Lock, contentDescription = "加密", tint = palette.icon, modifier = Modifier.size(20.dp))
                 }
-                IconButton(onClick = { showExpandMenu = true }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.UnfoldMore, contentDescription = "展开/折叠", tint = palette.text, modifier = Modifier.size(26.dp))
+                IconButton(onClick = { showExpandMenu = true }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.UnfoldMore, contentDescription = "展开/折叠", tint = palette.icon, modifier = Modifier.size(20.dp))
                 }
-                IconButton(onClick = { setView(0); searchActive = true }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.ManageSearch, contentDescription = "搜索", tint = palette.text, modifier = Modifier.size(26.dp))
+                IconButton(onClick = { setView(0); searchActive = true }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.ManageSearch, contentDescription = "搜索", tint = palette.icon, modifier = Modifier.size(20.dp))
                 }
             }
         } else if (selectedNodeId != null) {
@@ -779,14 +779,14 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                IconButton(onClick = { addParentId = selectedNodeId; showAddNode = true }, modifier = Modifier.size(40.dp)) {
-                    MindMapAddGlyph(kind = 0, tint = palette.text)
+                IconButton(onClick = { addParentId = selectedNodeId; showAddNode = true }, modifier = Modifier.size(36.dp)) {
+                    MindMapAddGlyph(kind = 0, tint = palette.icon)
                 }
-                IconButton(onClick = { selectedNode?.let { addSiblingAfter(it) } }, modifier = Modifier.size(40.dp)) {
-                    MindMapAddGlyph(kind = 1, tint = palette.text)
+                IconButton(onClick = { selectedNode?.let { addSiblingAfter(it) } }, modifier = Modifier.size(36.dp)) {
+                    MindMapAddGlyph(kind = 1, tint = palette.icon)
                 }
-                IconButton(onClick = { selectedNode?.let { insertParent(it) } }, modifier = Modifier.size(40.dp)) {
-                    MindMapAddGlyph(kind = 2, tint = palette.text)
+                IconButton(onClick = { selectedNode?.let { insertParent(it) } }, modifier = Modifier.size(36.dp)) {
+                    MindMapAddGlyph(kind = 2, tint = palette.icon)
                 }
                 Box(
                     Modifier
@@ -795,11 +795,11 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                         .height(24.dp)
                         .background(palette.divider)
                 )
-                IconButton(onClick = { horizontal = !horizontal }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.SwapHoriz, contentDescription = "切换布局方向", tint = palette.text, modifier = Modifier.size(24.dp))
+                IconButton(onClick = { horizontal = !horizontal }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.SwapHoriz, contentDescription = "切换布局方向", tint = palette.icon, modifier = Modifier.size(20.dp))
                 }
-                IconButton(onClick = { themeIndex = (themeIndex + 1) % MindMapThemes.size }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.Palette, contentDescription = "主题", tint = palette.text, modifier = Modifier.size(24.dp))
+                IconButton(onClick = { themeIndex = (themeIndex + 1) % MindMapThemes.size }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.Palette, contentDescription = "主题", tint = palette.icon, modifier = Modifier.size(20.dp))
                 }
             }
         } else {
@@ -808,14 +808,14 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                IconButton(onClick = { themeIndex = (themeIndex + 1) % MindMapThemes.size }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.Palette, contentDescription = "主题", tint = palette.text, modifier = Modifier.size(26.dp))
+                IconButton(onClick = { themeIndex = (themeIndex + 1) % MindMapThemes.size }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.Palette, contentDescription = "主题", tint = palette.icon, modifier = Modifier.size(20.dp))
                 }
-                IconButton(onClick = { showExpandMenu = true }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.UnfoldMore, contentDescription = "展开/折叠", tint = palette.text, modifier = Modifier.size(26.dp))
+                IconButton(onClick = { showExpandMenu = true }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.UnfoldMore, contentDescription = "展开/折叠", tint = palette.icon, modifier = Modifier.size(20.dp))
                 }
-                IconButton(onClick = lockAction, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.Lock, contentDescription = "加密", tint = palette.text, modifier = Modifier.size(26.dp))
+                IconButton(onClick = lockAction, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.Lock, contentDescription = "加密", tint = palette.icon, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -878,7 +878,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "隐藏水印", fontSize = 16.sp, color = palette.text)
+                    Text(text = "隐藏水印", fontSize = 15.sp, color = palette.text)
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = "导出 PDF、图片时不显示幕布 Logo 和用户名",
@@ -973,7 +973,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
             ) {
                 Text(
                     text = "Markdown",
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     color = palette.text,
                     modifier = Modifier.weight(1f)
                 )
@@ -1270,7 +1270,7 @@ private fun MindMapOutlineRow(
         if (node.imagePath != null) {
             Spacer(Modifier.height(8.dp))
             NodeImage(
-                imagePath = node.imagePath!!,
+                imagePath = node.imagePath,
                 imageSize = imageSize,
                 modifier = Modifier.padding(start = 20.dp)
             )
@@ -1382,12 +1382,12 @@ private fun MindMapMenuRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = palette.text,
-                modifier = Modifier.size(22.dp)
+                tint = palette.icon,
+                modifier = Modifier.size(20.dp)
             )
             Spacer(Modifier.width(14.dp))
         }
-        Text(text = text, fontSize = 16.sp, color = palette.text)
+        Text(text = text, fontSize = 15.sp, color = palette.text)
     }
 }
 
@@ -1404,7 +1404,7 @@ private fun MindMapSettingRow(title: String, value: String, onClick: () -> Unit)
     ) {
         Text(
             text = title,
-            fontSize = 16.sp,
+            fontSize = 15.sp,
             color = palette.text,
             modifier = Modifier.weight(1f)
         )

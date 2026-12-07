@@ -93,18 +93,18 @@ fun DayStatusScreen(nav: NavActions) {
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Text(
                 text = "今天感觉怎么样？",
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.text
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = SimpleDateFormat("yyyy年MM月dd日", Locale.getDefault()).format(Date()),
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 color = palette.hint
             )
             Spacer(modifier = Modifier.height(16.dp))
@@ -125,7 +125,7 @@ fun DayStatusScreen(nav: NavActions) {
                         ) {
                             Text(
                                 text = preset,
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 color = if (isSelected) Color.White else palette.text
                             )
                         }
@@ -161,7 +161,7 @@ fun DayStatusScreen(nav: NavActions) {
                     .fillMaxWidth()
                     .height(48.dp)
             ) {
-                Text("保存", fontSize = 16.sp, color = Color.White)
+                Text("保存", fontSize = 15.sp, color = Color.White)
             }
             if (savedMsg.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -172,7 +172,7 @@ fun DayStatusScreen(nav: NavActions) {
                 Text(
                     text = "今日已打卡：${today?.status}" +
                         (today?.note?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     color = palette.textSecond
                 )
             }
@@ -180,7 +180,7 @@ fun DayStatusScreen(nav: NavActions) {
             Spacer(modifier = Modifier.height(28.dp))
             Text(
                 text = "打卡热力图",
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.text
             )

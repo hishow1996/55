@@ -19,7 +19,7 @@ object XiaobuColors {
     val TitleBlack = Color(0xFF1D1D1F)
     val TextMain = Color(0xFF16181A)
     val TextSecond = Color(0xFF26282A)
-    val TextHint = Color(0xFF75757D)
+    val TextHint = Color(0xFF8E8E93)
     val TextFaint = Color(0xFF9B9B9B)
     val Divider = Color(0xFFEBECEC)
     val DividerLight = Color(0xFFF0EFEE)
@@ -87,6 +87,8 @@ data class XiaobuPalette(
     val hint: Color,
     val divider: Color,
     val capsuleBg: Color,
+    /** 功能图标柔和色：浅色 #3D3D3F，深色白 75%（图标精致度打磨）。 */
+    val icon: Color,
     val isDark: Boolean
 )
 
@@ -94,7 +96,8 @@ val LocalPalette = staticCompositionLocalOf {
     XiaobuPalette(
         bg = XiaobuColors.Bg, surface = XiaobuColors.Bg, text = XiaobuColors.TextMain,
         textSecond = XiaobuColors.TextSecond, hint = XiaobuColors.TextHint,
-        divider = XiaobuColors.Divider, capsuleBg = XiaobuColors.CapsuleBg, isDark = false
+        divider = XiaobuColors.Divider, capsuleBg = XiaobuColors.CapsuleBg,
+        icon = Color(0xFF3D3D3F), isDark = false
     )
 }
 
@@ -114,14 +117,14 @@ fun XiaobuTheme(appearance: Int = 0, content: @Composable () -> Unit) {
             bg = XiaobuColors.DarkBg, surface = XiaobuColors.DarkSurface,
             text = XiaobuColors.DarkText, textSecond = Color(0xFFBFBFC1),
             hint = XiaobuColors.DarkHint, divider = XiaobuColors.DarkDivider,
-            capsuleBg = Color(0xFF2A2A2A), isDark = true
+            capsuleBg = Color(0xFF2A2A2A), icon = Color.White.copy(alpha = 0.75f), isDark = true
         )
     } else {
         XiaobuPalette(
             bg = XiaobuColors.Bg, surface = XiaobuColors.Bg,
             text = XiaobuColors.TextMain, textSecond = XiaobuColors.TextSecond,
             hint = XiaobuColors.TextHint, divider = XiaobuColors.Divider,
-            capsuleBg = XiaobuColors.CapsuleBg, isDark = false
+            capsuleBg = XiaobuColors.CapsuleBg, icon = Color(0xFF3D3D3F), isDark = false
         )
     }
     CompositionLocalProvider(LocalPalette provides palette) {
