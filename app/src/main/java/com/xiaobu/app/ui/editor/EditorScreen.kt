@@ -106,6 +106,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -266,6 +267,9 @@ fun EditorScreen(nav: NavActions, docId: String) {
 
     var doc by remember { mutableStateOf<Doc?>(null) }
     var titleText by remember { mutableStateOf("") }
+    // 上次敲字的时间（毫秒）：退出编辑器时只等防抖保存真正需要的时间，
+    // 没敲过字或超过 600ms 没敲字就立即返回，侧滑/返回键不再有 600ms 的“没反应”。
+    var lastEditAt by remember { mutableLongStateOf(0L) }
     var titleLoaded by remember { mutableStateOf(false) }
     var focusRootId by remember { mutableStateOf<String?>(null) }
     var selectedNodeId by remember { mutableStateOf<String?>(null) }
@@ -574,9 +578,11 @@ fun EditorScreen(nav: NavActions, docId: String) {
     }
 
     fun exitEditor() {
+        // 只等防抖保存真正需要的时间：上次敲字超过 600ms，防抖早已落盘，立即返回；
+        // 刚敲过字才等剩余时间（最多 600ms），保证最后一笔不丢。
+        val waitMs = (600L - (System.currentTimeMillis() - lastEditAt)).coerceIn(0L, 600L)
         scope.launch {
-            // 等一等，让节点/标题的 500ms 防抖保存先落盘，再存历史版本。
-            delay(600)
+            if (waitMs > 0) delay(waitMs)
             val d = repo.getDoc(docId)
             if (d != null) {
                 if (titleText != d.title) repo.updateDoc(d.copy(title = titleText))
@@ -1561,7 +1567,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 item {
                     BasicTextField(
                         value = titleText,
-                        onValueChange = { if (!readOnly) titleText = it },
+                        onValueChange = { if (!readOnly) { titleText = it; lastEditAt = System.currentTimeMillis() } },
                         singleLine = true,
                         readOnly = readOnly,
                         textStyle = TextStyle(
@@ -1622,6 +1628,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 addSiblingAfter(node)
                             },
                             onBackspaceEmpty = { backspaceEmpty(it) },
+                            onEdit = { lastEditAt = System.currentTimeMillis() },
                             onFocus = { node ->
                                 // 阅读模式：点节点不聚焦、不出光标、不弹键盘。
                                 if (!readOnly) {
@@ -2081,18 +2088,27 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             .fillMaxSize()
                             .offset { IntOffset(dragOffsetX.roundToInt(), 0) }
                             .pointerInput(imageNodes.size, page) {
+                                // 从屏幕两侧 24dp 内开始的横滑属于系统返回手势区：不消费、不跟手，
+                                // 让侧滑返回接管；中间区域的横滑才切图。
+                                var edgeDrag = false
                                 detectHorizontalDragGestures(
+                                    onDragStart = { edgeDrag = it.x < 24.dp.toPx() || it.x > size.width - 24.dp.toPx() },
                                     onDragEnd = {
-                                        when {
-                                            dragOffsetX < -160f && page < imageNodes.size - 1 -> page++
-                                            dragOffsetX > 160f && page > 0 -> page--
+                                        if (!edgeDrag) {
+                                            when {
+                                                dragOffsetX < -160f && page < imageNodes.size - 1 -> page++
+                                                dragOffsetX > 160f && page > 0 -> page--
+                                            }
                                         }
                                         dragOffsetX = 0f
+                                        edgeDrag = false
                                     },
-                                    onDragCancel = { dragOffsetX = 0f },
+                                    onDragCancel = { dragOffsetX = 0f; edgeDrag = false },
                                     onHorizontalDrag = { change, dragAmount ->
-                                        change.consume()
-                                        dragOffsetX = (dragOffsetX + dragAmount).coerceIn(-600f, 600f)
+                                        if (!edgeDrag) {
+                                            change.consume()
+                                            dragOffsetX = (dragOffsetX + dragAmount).coerceIn(-600f, 600f)
+                                        }
                                     }
                                 )
                             }
@@ -2305,7 +2321,9 @@ private fun NodeRow(
     multiSelecting: Boolean = false,
     multiSelected: Boolean = false,
     onBulletLongPress: (Node) -> Unit = {},
-    onRowSelectToggle: (Node) -> Unit = {}
+    onRowSelectToggle: (Node) -> Unit = {},
+    // 敲字上报：编辑器用它记上次敲字时间，退出时只等防抖真正需要的时间。
+    onEdit: () -> Unit = {}
 ) {
     val node = flat.node
     val palette = LocalPalette.current
@@ -2478,7 +2496,7 @@ private fun NodeRow(
                     ) {
                         BasicTextField(
                             value = text,
-                            onValueChange = { if (!readOnly) text = it },
+                            onValueChange = { if (!readOnly) { text = it; onEdit() } },
                             readOnly = readOnly,
                             textStyle = textStyle,
                             // 匹配文字橙色高亮（对照官方图12），不改原文。
@@ -2533,7 +2551,7 @@ private fun NodeRow(
                     ) {
                         BasicTextField(
                             value = descText,
-                            onValueChange = { if (!readOnly) descText = it },
+                            onValueChange = { if (!readOnly) { descText = it; onEdit() } },
                             readOnly = readOnly,
                             textStyle = TextStyle(
                                 color = palette.hint,
