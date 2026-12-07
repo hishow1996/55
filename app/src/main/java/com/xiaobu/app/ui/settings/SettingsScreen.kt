@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -255,9 +256,7 @@ private fun SettingsListContent(nav: NavActions, onOpenToolbar: () -> Unit, onOp
             title = { Text("永久删除账号") },
             text = {
                 Text(
-                    text = "小布是本地应用，没有云端账号。
-
-如需清除本机全部文档与设置，请在手机系统设置 → 应用管理 → 小布 → 存储中清除应用数据，此操作不可恢复。",
+                    text = "小布是本地应用，没有云端账号。\n\n如需清除本机全部文档与设置，请在手机系统设置 → 应用管理 → 小布 → 存储中清除应用数据，此操作不可恢复。",
                     fontSize = 14.sp, color = palette.text
                 )
             },
