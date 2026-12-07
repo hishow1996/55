@@ -91,11 +91,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -519,13 +521,30 @@ fun HomeScreen(nav: NavActions) {
                             }
                         }
                         if (shortcutDocs.isEmpty()) {
+                            // 官方无文档时是一张白卡：空盒子插画 + “没有文档”（对照官方图 191927）。
                             item {
-                                Text(
-                                    text = "暂无快速访问，可在文档菜单中开启",
-                                    fontSize = 13.sp,
-                                    color = palette.hint,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 18.dp, end = 18.dp, top = 15.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(136.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(palette.surface),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Spacer(Modifier.height(44.dp))
+                                        EmptyBoxGlyph()
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(text = "没有文档", fontSize = 14.sp, color = palette.hint)
+                                    }
+                                    // 卡片到底部“最近编辑”之间官方留白约 74dp，标题行自带 12dp 上边距，这里再补 60dp。
+                                    Spacer(Modifier.height(60.dp))
+                                }
                             }
                         } else {
                             // 官方是横向一排卡片（可左右滑），不是两列网格。
@@ -1970,6 +1989,68 @@ private fun FlashOffOutlineGlyph(tint: Color, modifier: Modifier = Modifier, siz
             Offset(w * 0.82f, h * 0.90f),
             strokeWidth = stroke,
             cap = StrokeCap.Round
+        )
+    }
+}
+
+/** 空盒子插画（对照官方图 191927：快速访问无文档时的空状态）：等距视角的开盖纸盒，顶面开口 + 左右前面 + 4 个翻盖，带渐变 shading。深色模式整体压暗 0.6，避免白盒子在深色卡片上过亮。 */
+@Composable
+private fun EmptyBoxGlyph(modifier: Modifier = Modifier) {
+    val palette = LocalPalette.current
+    Canvas(
+        modifier
+            .size(64.dp, 40.dp)
+            .alpha(if (palette.isDark) 0.6f else 1f)
+    ) {
+        val w = size.width
+        val h = size.height
+        fun pt(fx: Float, fy: Float) = Offset(w * fx, h * fy)
+        fun poly(vararg pts: Offset) = Path().apply {
+            moveTo(pts[0].x, pts[0].y)
+            for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+            close()
+        }
+        // 后翻盖（最远，先画）
+        drawPath(
+            poly(pt(0.125f, 0.45f), pt(0.50f, 0.25f), pt(0.375f, 0.0f), pt(0.0f, 0.20f)),
+            Color(0xFFEDEDF0)
+        )
+        drawPath(
+            poly(pt(0.50f, 0.25f), pt(0.875f, 0.45f), pt(1.0f, 0.20f), pt(0.625f, 0.0f)),
+            Color(0xFFEDEDF0)
+        )
+        // 顶面开口（盒内，偏暗显深度）
+        drawPath(
+            poly(pt(0.50f, 0.25f), pt(0.875f, 0.45f), pt(0.50f, 0.65f), pt(0.125f, 0.45f)),
+            Brush.linearGradient(
+                listOf(Color(0xFFBCBCC2), Color(0xFF9E9EA6)),
+                start = pt(0.50f, 0.25f), end = pt(0.50f, 0.65f)
+            )
+        )
+        // 左前面
+        drawPath(
+            poly(pt(0.125f, 0.45f), pt(0.50f, 0.65f), pt(0.50f, 0.95f), pt(0.125f, 0.75f)),
+            Brush.linearGradient(
+                listOf(Color(0xFFF4F4F6), Color(0xFFD9D9DE)),
+                start = pt(0.30f, 0.45f), end = pt(0.30f, 0.95f)
+            )
+        )
+        // 右前面（稍暗）
+        drawPath(
+            poly(pt(0.875f, 0.45f), pt(0.50f, 0.65f), pt(0.50f, 0.95f), pt(0.875f, 0.75f)),
+            Brush.linearGradient(
+                listOf(Color(0xFFECECF0), Color(0xFFC9C9CF)),
+                start = pt(0.70f, 0.45f), end = pt(0.70f, 0.95f)
+            )
+        )
+        // 前翻盖（最近）
+        drawPath(
+            poly(pt(0.125f, 0.45f), pt(0.50f, 0.65f), pt(0.375f, 0.85f), pt(0.0f, 0.65f)),
+            Color(0xFFF6F6F8)
+        )
+        drawPath(
+            poly(pt(0.50f, 0.65f), pt(0.875f, 0.45f), pt(1.0f, 0.65f), pt(0.625f, 0.85f)),
+            Color(0xFFF6F6F8)
         )
     }
 }
