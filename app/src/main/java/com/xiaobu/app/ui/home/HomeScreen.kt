@@ -46,24 +46,19 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.AccessTime
-import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Cloud
-import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PhotoCamera
@@ -127,6 +122,12 @@ import com.xiaobu.app.ui.CopyOutlineGlyph
 import com.xiaobu.app.ui.ShareOutlineGlyph
 import com.xiaobu.app.ui.CheckGlyph
 import com.xiaobu.app.ui.CloseGlyph
+import com.xiaobu.app.ui.DocFilledGlyph
+import com.xiaobu.app.ui.MindMapFilledGlyph
+import com.xiaobu.app.ui.FolderFilledGlyph
+import com.xiaobu.app.ui.ImportFilledGlyph
+import com.xiaobu.app.ui.AudioWaveGlyph
+import com.xiaobu.app.ui.ClipboardOutlineGlyph
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.settings.SettingsTextDialog
 import com.xiaobu.app.ui.theme.LocalPalette
@@ -739,12 +740,13 @@ fun HomeScreen(nav: NavActions) {
 
     // ================= 弹窗与 BottomSheet =================
 
-    // 新建 BottomSheet
+    // 新建 BottomSheet（对照官方图 191855：无拖动横杠）。
     if (showNewSheet) {
         ModalBottomSheet(
             onDismissRequest = { showNewSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = palette.surface
+            containerColor = palette.surface,
+            dragHandle = null
         ) {
             NewDocSheet(
                 onDismiss = { showNewSheet = false },
@@ -1295,13 +1297,17 @@ private fun NewDocSheet(
                 color = palette.text,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(
-                onClick = onDismiss,
+            // 关闭钮按官方：36dp 浅灰圆 + 20dp 深色细线 ✕。原 IconButton 会被强制撑到 48dp 触摸区，
+            // 圆过大、✕ 显得小；改用 Box 固定 36dp（同文档菜单）。
+            Box(
                 modifier = Modifier
-                    .size(28.dp)
-                    .background(palette.capsuleBg, CircleShape)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(palette.capsuleBg)
+                    .clickable { onDismiss() },
+                contentAlignment = Alignment.Center
             ) {
-                CloseGlyph(tint = palette.hint, glyphSize = 18.dp)
+                CloseGlyph(tint = palette.icon, glyphSize = 20.dp)
             }
         }
         Row(
@@ -1310,10 +1316,11 @@ private fun NewDocSheet(
                 .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            NewSheetItem(icon = Icons.Outlined.Description, label = "大纲笔记", tint = XiaobuColors.Primary, onClick = onOutline)
-            NewSheetItem(icon = Icons.Outlined.AccountTree, label = "思维导图", tint = Color(0xFF4EB434), onClick = onMindMap)
-            NewSheetItem(icon = Icons.Outlined.Folder, label = "文件夹", tint = Color(0xFF8E8E93), onClick = onFolder)
-            NewSheetItem(icon = Icons.Outlined.FileUpload, label = "导入", tint = Color(0xFF8E8E93), onClick = { onUnsupported("导入") })
+            // 第一行：官方是实心彩色图标（对照图 191855），不是描边；颜色为官方实测值。
+            NewSheetItem(label = "大纲笔记", tint = Color(0xFF5050D0), onClick = onOutline, iconContent = { DocFilledGlyph(tint = Color(0xFF5050D0)) })
+            NewSheetItem(label = "思维导图", tint = Color(0xFF40B030), onClick = onMindMap, iconContent = { MindMapFilledGlyph(tint = Color(0xFF40B030)) })
+            NewSheetItem(label = "文件夹", tint = Color(0xFF787890), onClick = onFolder, iconContent = { FolderFilledGlyph(tint = Color(0xFF787890)) })
+            NewSheetItem(label = "导入", tint = Color(0xFF787890), onClick = { onUnsupported("导入") }, iconContent = { ImportFilledGlyph(tint = Color(0xFF787890)) })
         }
         Spacer(Modifier.height(12.dp))
         Row(
@@ -1322,10 +1329,11 @@ private fun NewDocSheet(
                 .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            NewSheetItem(icon = Icons.Outlined.ContentPaste, label = "粘贴文字", tint = palette.icon, onClick = onPaste)
+            // 第二行：粘贴是素面剪贴板（官方无行内线）、语音转大纲是音频波形（官方不是麦克风）。
+            NewSheetItem(label = "粘贴文字", tint = palette.icon, onClick = onPaste, iconContent = { ClipboardOutlineGlyph(tint = palette.icon) })
             NewSheetItem(icon = Icons.Outlined.PhotoCamera, label = "拍照扫描", tint = palette.icon, onClick = { onUnsupported("拍照扫描") })
             NewSheetItem(icon = Icons.Outlined.PictureAsPdf, label = "文档提取", tint = palette.icon, onClick = { onUnsupported("文档提取") })
-            NewSheetItem(icon = Icons.Outlined.Mic, label = "语音转大纲", tint = palette.icon, onClick = { onUnsupported("语音转大纲") })
+            NewSheetItem(label = "语音转大纲", tint = palette.icon, onClick = { onUnsupported("语音转大纲") }, iconContent = { AudioWaveGlyph(tint = palette.icon) })
         }
         Spacer(Modifier.height(16.dp))
         Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 16.dp))

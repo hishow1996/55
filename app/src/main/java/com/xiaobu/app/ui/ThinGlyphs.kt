@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -587,5 +588,166 @@ fun DocListGlyph(tint: Color, modifier: Modifier = Modifier) {
             drawCircle(tint, radius = s * 0.9f, center = Offset(w * 0.22f, cy))
             drawLine(tint, Offset(w * 0.36f, cy), Offset(w * 0.80f, cy), s, StrokeCap.Round)
         }
+    }
+}
+
+/**
+ * 新建页“大纲笔记”：实心蓝文档（对照官方图 191855 第一行）。
+ * 官方实测墨迹 50×64px（17×21dp），蓝 #5050D0；圆角矩形 + 右上白折角 + 白色行内线。
+ * 白色细节固定白色（品牌色图标，深色模式亦然）。
+ */
+@Composable
+fun DocFilledGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val w = size.width
+        val h = size.height
+        val r = CornerRadius(2.5.dp.toPx())
+        // 文档主体。
+        drawRoundRect(tint, Offset(w * 0.16f, h * 0.06f), Size(w * 0.68f, h * 0.88f), r)
+        // 右上白折角（白三角盖住蓝角，斜边即折痕）。
+        val fold = Path().apply {
+            moveTo(w * 0.62f, h * 0.06f)
+            lineTo(w * 0.84f, h * 0.06f)
+            lineTo(w * 0.84f, h * 0.28f)
+            close()
+        }
+        drawPath(fold, Color.White)
+        // 白色行内线：3 行圆点 + 横线。
+        val lw = 1.6.dp.toPx()
+        val dotR = 1.1.dp.toPx()
+        val rows = listOf(0.38f to 0.70f, 0.54f to 0.70f, 0.70f to 0.60f)
+        for ((ry, rxEnd) in rows) {
+            drawCircle(Color.White, dotR, Offset(w * 0.30f, h * ry))
+            drawLine(Color.White, Offset(w * 0.38f, h * ry), Offset(w * rxEnd, h * ry), lw, StrokeCap.Round)
+        }
+    }
+}
+
+/**
+ * 新建页“思维导图”：实心绿树（对照官方图 191855 第一行）。
+ * 官方实测墨迹 69×62px（23×21dp），绿 #40B030；顶部一方块 + 枝干 + 底部三方块，全实心。
+ */
+@Composable
+fun MindMapFilledGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val w = size.width
+        val h = size.height
+        val s = 1.8.dp.toPx()
+        val sq = 0.17f
+        val r = CornerRadius(1.dp.toPx())
+        val half = sq * w / 2f
+        // 枝干：竖干 + 横枝 + 三竖落，圆角连接。
+        val branch = Path().apply {
+            moveTo(w * 0.50f, h * 0.24f)
+            lineTo(w * 0.50f, h * 0.48f)
+            moveTo(w * 0.18f, h * 0.48f)
+            lineTo(w * 0.82f, h * 0.48f)
+            moveTo(w * 0.18f, h * 0.48f)
+            lineTo(w * 0.18f, h * 0.70f)
+            moveTo(w * 0.50f, h * 0.48f)
+            lineTo(w * 0.50f, h * 0.70f)
+            moveTo(w * 0.82f, h * 0.48f)
+            lineTo(w * 0.82f, h * 0.70f)
+        }
+        drawPath(branch, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        // 四个实心方块：顶 1 + 底 3。
+        drawRoundRect(tint, Offset(w * 0.50f - half, h * 0.08f), Size(sq * w, sq * w), r)
+        drawRoundRect(tint, Offset(w * 0.18f - half, h * 0.72f), Size(sq * w, sq * w), r)
+        drawRoundRect(tint, Offset(w * 0.50f - half, h * 0.72f), Size(sq * w, sq * w), r)
+        drawRoundRect(tint, Offset(w * 0.82f - half, h * 0.72f), Size(sq * w, sq * w), r)
+    }
+}
+
+/**
+ * 新建页“文件夹”：实心紫灰文件夹（对照官方图 191855 第一行）。
+ * 官方实测墨迹 64×60px（21×20dp），色 #787890；带顶左小翻页 + 中间白横线。
+ */
+@Composable
+fun FolderFilledGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val w = size.width
+        val h = size.height
+        val r = CornerRadius(2.dp.toPx())
+        // 主体圆角矩形。
+        drawRoundRect(tint, Offset(w * 0.08f, h * 0.30f), Size(w * 0.84f, h * 0.58f), r)
+        // 顶左翻页（与主体同色，叠加成一体）。
+        drawRoundRect(tint, Offset(w * 0.08f, h * 0.14f), Size(w * 0.38f, h * 0.20f), r)
+        // 中间白横线（文件夹开口）。
+        drawLine(Color.White, Offset(w * 0.22f, h * 0.58f), Offset(w * 0.78f, h * 0.58f), 2.dp.toPx(), StrokeCap.Round)
+    }
+}
+
+/**
+ * 新建页“导入”：实心紫灰文档 + 白上箭头（对照官方图 191855 第一行）。
+ * 官方实测墨迹 52×64px（17×21dp），色 #787890；文档形状同大纲笔记，内为白上箭头。
+ */
+@Composable
+fun ImportFilledGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val w = size.width
+        val h = size.height
+        val r = CornerRadius(2.5.dp.toPx())
+        // 文档主体。
+        drawRoundRect(tint, Offset(w * 0.16f, h * 0.06f), Size(w * 0.68f, h * 0.88f), r)
+        // 右上白折角。
+        val fold = Path().apply {
+            moveTo(w * 0.62f, h * 0.06f)
+            lineTo(w * 0.84f, h * 0.06f)
+            lineTo(w * 0.84f, h * 0.28f)
+            close()
+        }
+        drawPath(fold, Color.White)
+        // 白上箭头。
+        val s = 2.dp.toPx()
+        val arrow = Path().apply {
+            moveTo(w * 0.36f, h * 0.52f)
+            lineTo(w * 0.50f, h * 0.36f)
+            lineTo(w * 0.64f, h * 0.52f)
+        }
+        drawPath(arrow, Color.White, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawLine(Color.White, Offset(w * 0.50f, h * 0.38f), Offset(w * 0.50f, h * 0.72f), s, StrokeCap.Round)
+    }
+}
+
+/**
+ * 新建页“语音转大纲”：音频波形（对照官方图 191855 第二行）。
+ * 官方不是麦克风，是 5 条不等高竖线；实测墨迹 64×58px（21×19dp）。
+ */
+@Composable
+fun AudioWaveGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val w = size.width
+        val h = size.height
+        val s = 1.8.dp.toPx()
+        // 5 条竖线：x 与高度（相对画布，垂直居中）。
+        val bars = listOf(
+            0.12f to 0.34f,
+            0.31f to 0.68f,
+            0.50f to 0.44f,
+            0.69f to 0.78f,
+            0.88f to 0.40f
+        )
+        for ((rx, rh) in bars) {
+            val top = (1f - rh) / 2f
+            drawLine(tint, Offset(w * rx, h * top), Offset(w * rx, h * (top + rh)), s, StrokeCap.Round)
+        }
+    }
+}
+
+/**
+ * 新建页“粘贴文字”：素面剪贴板（对照官方图 191855 第二行）。
+ * 官方是无行内线的空剪贴板；Material ContentPaste 带横线，与官方不同，故自绘。
+ */
+@Composable
+fun ClipboardOutlineGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val w = size.width
+        val h = size.height
+        val s = 1.7.dp.toPx()
+        val r = CornerRadius(2.dp.toPx())
+        // 板身圆角矩形描边。
+        drawRoundRect(tint, Offset(w * 0.18f, h * 0.20f), Size(w * 0.64f, h * 0.72f), r, style = Stroke(width = s))
+        // 顶部小夹：圆角矩形描边，压在板身上沿。
+        drawRoundRect(tint, Offset(w * 0.38f, h * 0.06f), Size(w * 0.24f, h * 0.16f), CornerRadius(1.5.dp.toPx()), style = Stroke(width = s))
     }
 }
