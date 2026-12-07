@@ -24,6 +24,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -125,6 +126,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.text.TextStyle
@@ -234,6 +236,21 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var multiSelected by remember { mutableStateOf(setOf<String>()) }
     var searchReplaceMode by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
+    val focusManager = LocalFocusManager.current
+    // 官方：退出键盘后取消输入状态、不再显示光标（图一）。
+    // 只处理 true -> false 的边沿：首次进入时键盘本来就没开，不做多余动作；
+    // 图片选择器弹起时键盘也会收起，选图成功后回调会重新聚焦接回。
+    var hadIme by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) {
+            hadIme = true
+        } else if (hadIme) {
+            hadIme = false
+            focusManager.clearFocus()
+            focusedNodeId = null
+            descEditingNodeId = null
+        }
+    }
     var fullscreenImage by remember { mutableStateOf<Node?>(null) }
     var tableNode by remember { mutableStateOf<Node?>(null) }
     var inputTarget by remember { mutableStateOf<Pair<String, Node>?>(null) } // kind to node
@@ -498,12 +515,18 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var pendingImageNodeId by remember { mutableStateOf<String?>(null) }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val nid = pendingImageNodeId ?: return@rememberLauncherForActivityResult
+        pendingImageNodeId = null
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch(Dispatchers.IO) {
             val path = copyImageToPrivate(context, uri)
             if (path != null) {
                 val n = repo.nodesOfNow(docId).firstOrNull { it.id == nid }
                 if (n != null) repo.updateNode(n.copy(imagePath = path))
+                // 上传后光标回到该节点标题框（圆点后面直接打字）。
+                withContext(Dispatchers.Main) {
+                    selectedNodeId = nid
+                    focusedNodeId = nid
+                }
             } else {
                 withContext(Dispatchers.Main) { toast("图片保存失败") }
             }
@@ -590,9 +613,24 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 if (!multiSelecting) descEditingNodeId = n.id
             }
             "image" -> {
-                val n = requireSelected() ?: return
-                pendingImageNodeId = n.id
-                imagePicker.launch("image/*")
+                // 官方：不用先打字/先选节点，直接传图；上传后光标回圆点后面打字。
+                val n = selectedNode
+                    ?: allNodes.firstOrNull { it.id == focusedNodeId }
+                    ?: visible.firstOrNull()?.node
+                if (n != null) {
+                    pendingImageNodeId = n.id
+                    imagePicker.launch("image/*")
+                } else {
+                    // 文档一个节点都没有：先建一个根节点再挂图。
+                    scope.launch {
+                        val created = repo.addNode(docId, null, childrenOf(allNodes, null).size, "")
+                        repo.refreshDocStats(docId)
+                        selectedNodeId = created.id
+                        focusedNodeId = created.id
+                        pendingImageNodeId = created.id
+                        imagePicker.launch("image/*")
+                    }
+                }
             }
             "todo" -> {
                 val n = requireSelected() ?: return
@@ -1845,6 +1883,8 @@ private fun NodeRow(
     val fontSize = if (isTitleStyle) bodySp + 4f else bodySp
     var text by remember(node.id, node.text) { mutableStateOf(node.text) }
     val focusRequester = remember { FocusRequester() }
+    // 图片长宽比：Coil 加载成功后取原图尺寸，加载前用官方实测比 0.46 占位。
+    var imageRatio by remember(node.imagePath) { mutableStateOf(0.46f) }
 
     // 文本防抖 500ms 写库。
     LaunchedEffect(text) {
@@ -1906,7 +1946,7 @@ private fun NodeRow(
                     val parentX = ((flat.depth - 1) * 30 + 12).dp.toPx()
                     drawLine(guideColor, Offset(parentX, 0f), Offset(parentX, bulletY), strokeWidth = lineW)
                 }
-                if ((flat.hasChildren && !node.collapsed) || node.desc.isNotBlank() || isDescEditing) {
+                if ((flat.hasChildren && !node.collapsed) || node.desc.isNotBlank() || isDescEditing || node.imagePath != null) {
                     val selfX = (flat.depth * 30 + 12).dp.toPx()
                     drawLine(guideColor, Offset(selfX, bulletY), Offset(selfX, size.height), strokeWidth = lineW)
                 }
@@ -2008,8 +2048,8 @@ private fun NodeRow(
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                             keyboardActions = KeyboardActions(onNext = { onEnter(node, text) }),
                             decorationBox = { inner ->
-                                // 空子节点占位“添加”（对照 122442）；根级空节点无占位。
-                                if (text.isEmpty() && flat.depth > 0) {
+                                // 空子节点占位“添加”（对照 122442）；根级空节点无占位；有图片的空节点不占位。
+                                if (text.isEmpty() && flat.depth > 0 && node.imagePath == null) {
                                     Box {
                                         Text("添加", color = palette.hint, fontSize = fontSize.sp)
                                         inner()
@@ -2159,20 +2199,22 @@ private fun NodeRow(
                         }
                     }
                 }
-                // 图片节点
+                // 图片节点：按原始长宽比显示（官方约 180dp 宽、约占屏宽一半），
+                // 大图/小图偏好改控制宽度，不再固定高度裁切。
                 if (node.imagePath != null) {
                     AsyncImage(
                         model = privateImageFile(context, node.imagePath!!),
                         contentDescription = "节点图片",
+                        onSuccess = { state ->
+                            val drawable = state.result.drawable
+                            val w = drawable.intrinsicWidth
+                            val h = drawable.intrinsicHeight
+                            if (w > 0 && h > 0) imageRatio = w.toFloat() / h
+                        },
                         modifier = Modifier
                             .padding(top = 4.dp)
-                            .then(
-                                if (imageSizePref == 1) {
-                                    Modifier.fillMaxWidth().height(320.dp)
-                                } else {
-                                    Modifier.fillMaxWidth().height(120.dp)
-                                }
-                            )
+                            .fillMaxWidth(if (imageSizePref == 1) 0.63f else 0.4f)
+                            .aspectRatio(imageRatio)
                             .combinedClickable(
                                 onClick = { onImageClick(node) },
                                 onLongClick = { onImageLongPress(node) }
