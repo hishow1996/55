@@ -877,17 +877,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     Text("退出", color = XiaobuColors.Primary, fontSize = 16.sp)
                                 }
                             } else {
-                                // 右上角两按钮按官方收紧为 36dp（原 48dp 的 IconButton 中心距 48dp，官方约 36dp）。
-                                Box(
-                                    Modifier.size(36.dp).clickable { nav.openMindMap(docId) },
-                                    contentAlignment = Alignment.Center
-                                ) {
+                                IconButton(onClick = { nav.openMindMap(docId) }) {
                                     Icon(Icons.Outlined.AccountTree, contentDescription = "思维导图", tint = palette.icon, modifier = Modifier.size(20.dp))
                                 }
-                                Box(
-                                    Modifier.size(36.dp).clickable { showMenu = true },
-                                    contentAlignment = Alignment.Center
-                                ) {
+                                IconButton(onClick = { showMenu = true }) {
                                     Icon(Icons.Outlined.MoreVert, contentDescription = "更多", tint = palette.icon, modifier = Modifier.size(20.dp))
                                 }
                             }
@@ -1133,7 +1126,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         }
                                     }
                                 }
-                                // 固定右侧：竖分隔线 + 撤销 / 重做（弯曲箭头，对照官方 G9）。
+                                // 固定右侧：竖分隔线 + 升级 / 降级（对照官方图二：撤销/重做在滚动条内，升降级固定在右）。
                                 Box(
                                     Modifier
                                         .padding(horizontal = 4.dp)
@@ -1145,27 +1138,19 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     Modifier
                                         .size(32.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = undoStack.isNotEmpty()) { undo() },
+                                        .clickable(enabled = canOutdent) { onToolbarKey("outdent") },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        Icons.Outlined.Undo, contentDescription = "撤销",
-                                        tint = if (undoStack.isEmpty()) palette.hint else palette.icon,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                                    IndentGlyph(decrease = true, tint = if (canOutdent) palette.icon else palette.hint)
                                 }
                                 Box(
                                     Modifier
                                         .size(32.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = redoStack.isNotEmpty()) { redo() },
+                                        .clickable(enabled = canIndent) { onToolbarKey("indent") },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        Icons.Outlined.Redo, contentDescription = "重做",
-                                        tint = if (redoStack.isEmpty()) palette.hint else palette.icon,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                                    IndentGlyph(decrease = false, tint = if (canIndent) palette.icon else palette.hint)
                                 }
                                 Spacer(Modifier.width(4.dp))
                             }
@@ -2307,7 +2292,7 @@ private fun IndentGlyph(decrease: Boolean, tint: Color, modifier: Modifier = Mod
     Canvas(modifier.size(20.dp)) {
         val stroke = 1.5.dp.toPx()
         val midY = size.height / 2f
-        val barX = if (decrease) size.width * 0.82f else size.width * 0.18f
+        val barX = if (decrease) size.width * 0.18f else size.width * 0.82f
         drawLine(
             tint, Offset(barX, size.height * 0.2f), Offset(barX, size.height * 0.8f),
             strokeWidth = stroke, cap = StrokeCap.Round

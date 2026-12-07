@@ -72,7 +72,7 @@ import com.xiaobu.app.ui.theme.XiaobuColors
 // 这里用每行的上移/下移按钮实现同样的排序结果（见 CONTRACT 硬约束：拿不准时选最简单可用的实现）。
 val ToolbarDefaultOrder: List<String> = listOf(
     "font", "desc", "image", "todo", "remind", "table", "cloze",
-    "quote", "tag", "link", "icon", "delete", "copy", "outdent", "indent"
+    "quote", "tag", "link", "icon", "delete", "copy", "undo", "redo"
 )
 
 /** 编辑器工具条默认隐藏项：日期提醒默认不在条上（对照 G9/G27）。 */
@@ -92,6 +92,8 @@ val ToolbarLabels: Map<String, String> = mapOf(
     "icon" to "主题图标",
     "delete" to "删除",
     "copy" to "复制",
+    "undo" to "撤销",
+    "redo" to "重做",
     "indent" to "降级",
     "outdent" to "升级"
 )
