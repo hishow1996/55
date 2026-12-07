@@ -877,10 +877,17 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     Text("退出", color = XiaobuColors.Primary, fontSize = 16.sp)
                                 }
                             } else {
-                                IconButton(onClick = { nav.openMindMap(docId) }) {
+                                // 右上角两按钮按官方收紧为 36dp（原 48dp 的 IconButton 中心距 48dp，官方约 36dp）。
+                                Box(
+                                    Modifier.size(36.dp).clickable { nav.openMindMap(docId) },
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     Icon(Icons.Outlined.AccountTree, contentDescription = "思维导图", tint = palette.icon, modifier = Modifier.size(20.dp))
                                 }
-                                IconButton(onClick = { showMenu = true }) {
+                                Box(
+                                    Modifier.size(36.dp).clickable { showMenu = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     Icon(Icons.Outlined.MoreVert, contentDescription = "更多", tint = palette.icon, modifier = Modifier.size(20.dp))
                                 }
                             }
