@@ -59,7 +59,6 @@ fun PlusGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 20.dp)
     }
 }
 
-@Composable
 /**
  * 回退箭头（对照官方图 061715 编辑器顶栏与 054909 快速访问全部页）：
  * 官方实测墨迹约 52×50px（17×17dp），箭头张角大、杆身长；

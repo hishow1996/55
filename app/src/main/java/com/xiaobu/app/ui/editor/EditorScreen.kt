@@ -311,6 +311,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
     // 只处理 true -> false 的边沿：首次进入时键盘本来就没开，不做多余动作；
     // 图片选择器弹起时键盘也会收起，选图成功后回调会重新聚焦接回。
     var hadIme by remember { mutableStateOf(false) }
+    // 正在编辑的表格格子（节点 id，行，列）；退出键盘/点标题/点描述时清空。
+    var focusedTableCell by remember { mutableStateOf<Triple<String, Int, Int>?>(null) }
     LaunchedEffect(imeVisible) {
         if (imeVisible) {
             hadIme = true
@@ -329,8 +331,6 @@ fun EditorScreen(nav: NavActions, docId: String) {
     // 格子内联编辑的最新内容（节点 id → 表格）；防抖写库前打开结构对话框时，
     // 对话框用这份最新内容初始化，避免 500ms 内的输入被旧库值覆盖。
     var pendingTable by remember { mutableStateOf<Pair<String, TableData>?>(null) }
-    // 正在编辑的表格格子（节点 id，行，列）；退出键盘/点标题/点描述时清空。
-    var focusedTableCell by remember { mutableStateOf<Triple<String, Int, Int>?>(null) }
     // 删表二次确认。
     var showDeleteTableConfirm by remember { mutableStateOf(false) }
     var inputTarget by remember { mutableStateOf<Pair<String, Node>?>(null) } // kind to node

@@ -113,6 +113,7 @@ import com.xiaobu.app.App
 import com.xiaobu.app.MainActivity
 import com.xiaobu.app.R
 import com.xiaobu.app.data.Doc
+import com.xiaobu.app.ui.ArrowBackGlyph
 import com.xiaobu.app.ui.HouseOutlineGlyph
 import com.xiaobu.app.ui.SmileyFilledGlyph
 import com.xiaobu.app.ui.SmileyOutlineGlyph
@@ -2080,8 +2081,8 @@ fun FlashOutlineGlyph(tint: Color, modifier: Modifier = Modifier, size: Dp = 18.
 @Composable
 private fun FlashOffOutlineGlyph(tint: Color, modifier: Modifier = Modifier, size: Dp = 18.dp) {
     Canvas(modifier.size(size)) {
-        val w = size.width
-        val h = size.height
+        val w = this.size.width
+        val h = this.size.height
         val stroke = 1.5.dp.toPx()
         drawPath(
             flashBoltPath(w, h), tint,
@@ -2109,23 +2110,24 @@ private fun EmptyBoxGlyph(modifier: Modifier = Modifier) {
         val w = size.width
         val h = size.height
         fun pt(fx: Float, fy: Float) = Offset(w * fx, h * fy)
-        fun poly(vararg pts: Offset) = Path().apply {
-            moveTo(pts[0].x, pts[0].y)
-            for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+        fun pp(fx: Float, fy: Float): Pair<Float, Float> = (w * fx) to (h * fy)
+        fun poly(vararg pts: Pair<Float, Float>) = Path().apply {
+            moveTo(pts[0].first, pts[0].second)
+            for (i in 1 until pts.size) lineTo(pts[i].first, pts[i].second)
             close()
         }
         // 后翻盖（最远，先画）
         drawPath(
-            poly(pt(0.125f, 0.45f), pt(0.50f, 0.25f), pt(0.375f, 0.0f), pt(0.0f, 0.20f)),
+            poly(pp(0.125f, 0.45f), pp(0.50f, 0.25f), pp(0.375f, 0.0f), pp(0.0f, 0.20f)),
             Color(0xFFEDEDF0)
         )
         drawPath(
-            poly(pt(0.50f, 0.25f), pt(0.875f, 0.45f), pt(1.0f, 0.20f), pt(0.625f, 0.0f)),
+            poly(pp(0.50f, 0.25f), pp(0.875f, 0.45f), pp(1.0f, 0.20f), pp(0.625f, 0.0f)),
             Color(0xFFEDEDF0)
         )
         // 顶面开口（盒内，偏暗显深度）
         drawPath(
-            poly(pt(0.50f, 0.25f), pt(0.875f, 0.45f), pt(0.50f, 0.65f), pt(0.125f, 0.45f)),
+            poly(pp(0.50f, 0.25f), pp(0.875f, 0.45f), pp(0.50f, 0.65f), pp(0.125f, 0.45f)),
             Brush.linearGradient(
                 listOf(Color(0xFFBCBCC2), Color(0xFF9E9EA6)),
                 start = pt(0.50f, 0.25f), end = pt(0.50f, 0.65f)
@@ -2133,7 +2135,7 @@ private fun EmptyBoxGlyph(modifier: Modifier = Modifier) {
         )
         // 左前面
         drawPath(
-            poly(pt(0.125f, 0.45f), pt(0.50f, 0.65f), pt(0.50f, 0.95f), pt(0.125f, 0.75f)),
+            poly(pp(0.125f, 0.45f), pp(0.50f, 0.65f), pp(0.50f, 0.95f), pp(0.125f, 0.75f)),
             Brush.linearGradient(
                 listOf(Color(0xFFF4F4F6), Color(0xFFD9D9DE)),
                 start = pt(0.30f, 0.45f), end = pt(0.30f, 0.95f)
@@ -2141,7 +2143,7 @@ private fun EmptyBoxGlyph(modifier: Modifier = Modifier) {
         )
         // 右前面（稍暗）
         drawPath(
-            poly(pt(0.875f, 0.45f), pt(0.50f, 0.65f), pt(0.50f, 0.95f), pt(0.875f, 0.75f)),
+            poly(pp(0.875f, 0.45f), pp(0.50f, 0.65f), pp(0.50f, 0.95f), pp(0.875f, 0.75f)),
             Brush.linearGradient(
                 listOf(Color(0xFFECECF0), Color(0xFFC9C9CF)),
                 start = pt(0.70f, 0.45f), end = pt(0.70f, 0.95f)
@@ -2149,11 +2151,11 @@ private fun EmptyBoxGlyph(modifier: Modifier = Modifier) {
         )
         // 前翻盖（最近）
         drawPath(
-            poly(pt(0.125f, 0.45f), pt(0.50f, 0.65f), pt(0.375f, 0.85f), pt(0.0f, 0.65f)),
+            poly(pp(0.125f, 0.45f), pp(0.50f, 0.65f), pp(0.375f, 0.85f), pp(0.0f, 0.65f)),
             Color(0xFFF6F6F8)
         )
         drawPath(
-            poly(pt(0.50f, 0.65f), pt(0.875f, 0.45f), pt(1.0f, 0.65f), pt(0.625f, 0.85f)),
+            poly(pp(0.50f, 0.65f), pp(0.875f, 0.45f), pp(1.0f, 0.65f), pp(0.625f, 0.85f)),
             Color(0xFFF6F6F8)
         )
     }
