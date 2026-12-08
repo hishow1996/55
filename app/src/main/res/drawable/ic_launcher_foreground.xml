@@ -3,16 +3,25 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- 启动图标：方案 A 大纲圆点，白底黑图。图案收在自适应图标安全区内
+         （x24–84、y26–82），离画布边约 24dp，不会被圆形/圆角矩形遮罩裁掉。
+         三行：圆点 + 横条，中间一行横条较短表示层级。 -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M38,34m-9,0a9,9 0 1,1 18,0a9,9 0 1,1 -18,0" />
+        android:fillColor="#000000"
+        android:pathData="M30,32m-6,0a6,6 0 1,1 12,0a6,6 0 1,1 -12,0" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M56,30h26a4,4 0 0,1 4,4v0a4,4 0 0,1 -4,4H56a4,4 0 0,1 -4,-4v0a4,4 0 0,1 4,-4z" />
+        android:fillColor="#000000"
+        android:pathData="M43,28h37a4,4 0 0,1 4,4v0a4,4 0 0,1 -4,4H43a4,4 0 0,1 -4,-4v0a4,4 0 0,1 4,-4z" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M38,66m-9,0a9,9 0 1,1 18,0a9,9 0 1,1 -18,0" />
+        android:fillColor="#000000"
+        android:pathData="M30,54m-6,0a6,6 0 1,1 12,0a6,6 0 1,1 -12,0" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M56,62h18a4,4 0 0,1 4,4v0a4,4 0 0,1 -4,4H56a4,4 0 0,1 -4,-4v0a4,4 0 0,1 4,-4z" />
+        android:fillColor="#000000"
+        android:pathData="M43,50h24a4,4 0 0,1 4,4v0a4,4 0 0,1 -4,4H43a4,4 0 0,1 -4,-4v0a4,4 0 0,1 4,-4z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M30,76m-6,0a6,6 0 1,1 12,0a6,6 0 1,1 -12,0" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M43,72h37a4,4 0 0,1 4,4v0a4,4 0 0,1 -4,4H43a4,4 0 0,1 -4,-4v0a4,4 0 0,1 4,-4z" />
 </vector>
