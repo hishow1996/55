@@ -44,16 +44,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.xiaobu.app.data.Doc
 import com.xiaobu.app.ui.CheckGlyph
+import com.xiaobu.app.ui.CoverImages
 import com.xiaobu.app.ui.CoverPresets
 import com.xiaobu.app.ui.DocListGlyph
 import com.xiaobu.app.ui.FolderSolidGlyph
@@ -81,7 +84,8 @@ val CoverColors: List<Int> = listOf(
 @Composable
 fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
-    // 文件夹有封面时显示文件夹形状本身着封面色/渐变（对照官方图一 152340：
+    // 封面优先级：真实照片 > 渐变（兼容保留）> 纯色 > 默认。
+    // 文件夹有封面时显示文件夹形状本身着封面（对照官方图一 152340：
     // “2026行测一花生十三”换红橙封面后，列表里是红橙实心文件夹，不是矩形色块）。
     // 文档有封面时才显示矩形封面块。
     if (doc.isFolder) {
@@ -91,6 +95,14 @@ fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
         ) {
             val preset = if (doc.coverPreset != 0) CoverPresets.byId(doc.coverPreset) else null
             when {
+                doc.coverImage != null -> {
+                    val bmp = CoverImages.rememberBitmap(doc.coverImage!!)
+                    if (bmp != null) {
+                        FolderImageGlyph(bmp)
+                    } else {
+                        FolderSolidGlyph()
+                    }
+                }
                 preset != null -> FolderSolidGlyph(gradientPreset = preset)
                 doc.coverColor != 0 -> {
                     // 纯色封面：身子用封面色，标签用同色加深。
@@ -107,8 +119,28 @@ fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
                 else -> FolderSolidGlyph()
             }
         }
+    } else if (doc.coverImage != null) {
+        // 文档照片封面：矩形图块。
+        val bmp = CoverImages.rememberBitmap(doc.coverImage!!)
+        if (bmp != null) {
+            androidx.compose.foundation.Image(
+                bitmap = bmp,
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = modifier
+                    .size(32.dp, 38.dp)
+                    .clip(RoundedCornerShape(4.dp))
+            )
+        } else {
+            Box(
+                modifier = modifier
+                    .size(32.dp, 38.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(palette.capsuleBg)
+            )
+        }
     } else if (doc.coverPreset != 0) {
-        // 文档渐变封面：矩形渐变块。
+        // 文档渐变封面：矩形渐变块（兼容保留）。
         val preset = CoverPresets.byId(doc.coverPreset)
         Box(
             modifier = modifier
@@ -144,6 +176,35 @@ fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
             contentAlignment = Alignment.Center
         ) {
             DocListGlyph(tint = palette.hint)
+        }
+    }
+}
+
+/** 文件夹形状的照片封面：把图裁进文件夹轮廓（与 FolderSolidGlyph 同一轮廓）。 */
+@Composable
+private fun FolderImageGlyph(bmp: androidx.compose.ui.graphics.ImageBitmap, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(26.dp, 24.dp)) {
+        val w = size.width
+        val h = size.height
+        val body = Path().apply {
+            moveTo(w * 0.02f, h * 0.88f)
+            lineTo(w * 0.02f, h * 0.16f)
+            quadraticBezierTo(w * 0.02f, h * 0.04f, w * 0.10f, h * 0.04f)
+            lineTo(w * 0.34f, h * 0.04f)
+            lineTo(w * 0.42f, h * 0.22f)
+            lineTo(w * 0.90f, h * 0.22f)
+            quadraticBezierTo(w * 0.98f, h * 0.22f, w * 0.98f, h * 0.30f)
+            lineTo(w * 0.98f, h * 0.88f)
+            quadraticBezierTo(w * 0.98f, h * 0.96f, w * 0.90f, h * 0.96f)
+            lineTo(w * 0.10f, h * 0.96f)
+            quadraticBezierTo(w * 0.02f, h * 0.96f, w * 0.02f, h * 0.88f)
+            close()
+        }
+        clipPath(body) {
+            drawImage(
+                image = bmp,
+                dstSize = IntSize(size.width.toInt(), size.height.toInt())
+            )
         }
     }
 }

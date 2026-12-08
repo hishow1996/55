@@ -19,7 +19,8 @@ data class Doc(
     var isTrash: Boolean = false,
     var trashedAt: Long? = null,
     var coverColor: Int = 0, // 0=默认，否则 ARGB 整数（纯色封面）
-    var coverPreset: Int = 0, // 0=无，否则渐变/图片封面预设编号（1..N，见 CoverPresets）
+    var coverPreset: Int = 0, // 0=无，否则渐变封面预设编号（1..N，见 CoverPresets；已被真实照片封面取代，仅作兼容保留）
+    var coverImage: String? = null, // null=无，否则真实照片封面 key（如 fluid_1，见 res/raw/cover_<key>.txt）
     var isShortcut: Boolean = false, // 快速访问
     var isEncrypted: Boolean = false,
     var passwordHash: String? = null, // SHA-256 hex

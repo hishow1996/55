@@ -103,12 +103,16 @@ class Repo(context: Context) {
     }
 
     suspend fun setCover(doc: Doc, color: Int) {
-        // 选纯色时清掉渐变预设；选渐变时清掉纯色（见 setCoverPreset），两者互斥。
-        docs.update(doc.copy(coverColor = color, coverPreset = 0))
+        // 选纯色时清掉渐变预设与照片封面；三者互斥。
+        docs.update(doc.copy(coverColor = color, coverPreset = 0, coverImage = null))
     }
 
     suspend fun setCoverPreset(doc: Doc, preset: Int) {
-        docs.update(doc.copy(coverPreset = preset, coverColor = 0))
+        docs.update(doc.copy(coverPreset = preset, coverColor = 0, coverImage = null))
+    }
+
+    suspend fun setCoverImage(doc: Doc, key: String?) {
+        docs.update(doc.copy(coverImage = key, coverColor = 0, coverPreset = 0))
     }
 
     suspend fun setDocPassword(doc: Doc, password: String?) {

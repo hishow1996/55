@@ -130,6 +130,7 @@ import com.xiaobu.app.ui.FolderFilledGlyph
 import com.xiaobu.app.ui.ImportFilledGlyph
 import com.xiaobu.app.ui.AudioWaveGlyph
 import com.xiaobu.app.ui.ClipboardOutlineGlyph
+import com.xiaobu.app.ui.CoverImages
 import com.xiaobu.app.ui.CoverPresets
 import com.xiaobu.app.ui.CoverTagGlyph
 import com.xiaobu.app.ui.SwapHorizGlyph
@@ -860,9 +861,9 @@ fun HomeScreen(nav: NavActions) {
                         toast(if (color == 0) "已恢复默认封面" else "已更换封面")
                     }
                 },
-                onPickPreset = { presetId ->
+                onPickImage = { key ->
                     scope.launch {
-                        repo.setCoverPreset(doc, presetId)
+                        repo.setCoverImage(doc, key)
                         coverTarget = null
                         toast("已更换封面")
                     }
@@ -1706,13 +1707,13 @@ private fun FolderMenuSheet(
 /** 更换封面（对照官方图二/图三 152347/152353）：
  * 底部弹层带拖动横杠、标题“更换封面”居中，内容可滚动，分组：
  * 纯色（8 格实测色）/ 流体渐变（8）/ 自然肌理 / 自然植被 / 抽象色彩 / 地质地貌（各 4）。
- * 每组 4 列圆角竖卡，选中项外圈灰环。纯色写 coverColor，渐变写 coverPreset。 */
+ * 每组 4 列圆角竖卡，选中项外圈灰环。纯色写 coverColor，照片写 coverImage。 */
 @Composable
 private fun CoverPickerSheet(
     doc: Doc,
     onDismiss: () -> Unit,
     onPickSolid: (Int) -> Unit,
-    onPickPreset: (Int) -> Unit
+    onPickImage: (String) -> Unit
 ) {
     val palette = LocalPalette.current
     Column(modifier = Modifier.padding(top = 4.dp, bottom = 24.dp)) {
@@ -1751,22 +1752,29 @@ private fun CoverPickerSheet(
             CoverSectionTitle("纯色")
             CoverGrid(
                 count = CoverPresets.solidColors.size,
-                isSelected = { i -> doc.coverPreset == 0 && doc.coverColor == CoverPresets.solidColors[i] },
+                isSelected = { i -> doc.coverImage == null && doc.coverPreset == 0 && doc.coverColor == CoverPresets.solidColors[i] },
                 onClick = { i -> onPickSolid(CoverPresets.solidColors[i]) }
             ) { i ->
                 Box(Modifier.fillMaxSize().background(Color(CoverPresets.solidColors[i])))
             }
-            // 渐变分组。
-            CoverPresets.sections.forEach { section ->
+            // 真实照片分组。
+            CoverImages.sections.forEach { section ->
                 CoverSectionTitle(section.title)
                 CoverGrid(
-                    count = section.presets.size,
-                    isSelected = { i -> doc.coverPreset == section.presets[i].id },
-                    onClick = { i -> onPickPreset(section.presets[i].id) }
+                    count = section.keys.size,
+                    isSelected = { i -> doc.coverImage == section.keys[i] },
+                    onClick = { i -> onPickImage(section.keys[i]) }
                 ) { i ->
-                    val preset = section.presets[i]
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawRect(brush = CoverPresets.brush(preset, size))
+                    val bmp = CoverImages.rememberBitmap(section.keys[i])
+                    if (bmp != null) {
+                        androidx.compose.foundation.Image(
+                            bitmap = bmp,
+                            contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(Modifier.fillMaxSize().background(palette.capsuleBg))
                     }
                 }
             }
