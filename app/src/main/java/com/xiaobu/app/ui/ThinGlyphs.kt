@@ -105,23 +105,34 @@ fun MenuGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp)
 @Composable
 fun OutlineGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
     Canvas(modifier.size(glyphSize)) {
-        val s = 1.7.dp.toPx()
-        val w = size.width
-        val h = size.height
-        // 方括号：顶臂 + 左竖 + 底臂，圆角连接。
+        val u = size.width / 24f
+        val s = 1.5f * u
         val bracket = Path().apply {
-            moveTo(w * 0.56f, h * 0.16f)
-            lineTo(w * 0.15f, h * 0.16f)
-            lineTo(w * 0.15f, h * 0.84f)
-            lineTo(w * 0.56f, h * 0.84f)
+            moveTo(13.1f * u, 4.5f * u)
+            lineTo(10.2f * u, 4.5f * u)
+            quadraticBezierTo(5.7f * u, 4.5f * u, 5.7f * u, 9f * u)
+            lineTo(5.7f * u, 15f * u)
+            quadraticBezierTo(5.7f * u, 19.5f * u, 10.2f * u, 19.5f * u)
+            lineTo(13.1f * u, 19.5f * u)
         }
         drawPath(bracket, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        // 中间横线（穿过括号）。
-        drawLine(tint, Offset(w * 0.12f, h * 0.50f), Offset(w * 0.56f, h * 0.50f), s, StrokeCap.Round)
-        // 右侧三条短横线。
-        for (relY in listOf(0.16f, 0.50f, 0.84f)) {
-            drawLine(tint, Offset(w * 0.68f, h * relY), Offset(w * 0.94f, h * relY), s, StrokeCap.Round)
+        drawLine(tint, Offset(2.25f * u, 12f * u), Offset(13.1f * u, 12f * u), s, StrokeCap.Round)
+        for (y in listOf(4.5f, 12f, 19.5f)) {
+            drawLine(tint, Offset(17.2f * u, y * u), Offset(21.5f * u, y * u), 2f * u, StrokeCap.Round)
         }
+    }
+}
+
+/** 底部胶囊 ⊕：圆径 20dp、线宽 1.7dp。 */
+@Composable
+fun AddCircleGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(24.dp)) {
+        val d = 1.dp.toPx()
+        val s = 1.7f * d
+        val c = Offset(size.width / 2, size.height / 2)
+        drawCircle(tint, radius = 9.15f * d, center = c, style = Stroke(width = s))
+        drawLine(tint, Offset(c.x - 3.7f * d, c.y), Offset(c.x + 3.7f * d, c.y), s, StrokeCap.Round)
+        drawLine(tint, Offset(c.x, c.y - 3.7f * d), Offset(c.x, c.y + 3.7f * d), s, StrokeCap.Round)
     }
 }
 
@@ -297,32 +308,29 @@ fun LockClosedGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 
 @Composable
 fun LockOpenGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
     Canvas(modifier.size(glyphSize)) {
-        val s = 2.dp.toPx()
-        val w = size.width
-        val h = size.height
-        // 锁体：宽矩形圆角，y 0.39-0.88（高约 12dp）
+        val u = size.width / 24f
+        val stroke = Stroke(width = 1.6f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // 锁体偏左，锁环从锁体右半部伸出、弯向右侧，右臂悬空。
         drawRoundRect(
             color = tint,
-            topLeft = Offset(w * 0.21f, h * 0.39f),
-            size = Size(w * 0.58f, h * 0.49f),
-            cornerRadius = CornerRadius(w * 0.06f, w * 0.06f),
-            style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            topLeft = Offset(3.4f * u, 10.2f * u),
+            size = Size(14.25f * u, 10.5f * u),
+            cornerRadius = CornerRadius(2f * u, 2f * u),
+            style = stroke
         )
-        // 钥匙孔：中央竖线，居于锁体中央
-        drawLine(tint, Offset(w * 0.50f, h * 0.58f), Offset(w * 0.50f, h * 0.70f), s, StrokeCap.Round)
-        // 锁环：左腿接锁体，顶部半圆，右臂短、微向外斜、不到锁体
+        drawLine(tint, Offset(10.5f * u, 14.2f * u), Offset(10.5f * u, 16.6f * u), 1.6f * u, StrokeCap.Round)
         val shackle = Path().apply {
-            moveTo(w * 0.34f, h * 0.39f)
-            lineTo(w * 0.34f, h * 0.28f)
+            moveTo(13.33f * u, 10.2f * u)
+            lineTo(13.33f * u, 7f * u)
             arcTo(
-                rect = Rect(Offset(w * 0.34f, h * 0.12f), Size(w * 0.32f, w * 0.32f)),
+                rect = Rect(Offset(13.33f * u, 3.3f * u), Size(7.37f * u, 7.37f * u)),
                 startAngleDegrees = 180f,
                 sweepAngleDegrees = 180f,
                 forceMoveTo = false
             )
-            lineTo(w * 0.70f, h * 0.34f)
+            lineTo(20.7f * u, 9.1f * u)
         }
-        drawPath(shackle, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(shackle, tint, style = stroke)
     }
 }
 

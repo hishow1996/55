@@ -160,6 +160,15 @@ import com.xiaobu.app.R
 import com.xiaobu.app.data.Doc
 import com.xiaobu.app.data.Node
 import com.xiaobu.app.ui.ArrowBackGlyph
+import com.xiaobu.app.ui.home.softCapsuleShadow
+import com.xiaobu.app.ui.home.DotsGlyph
+import com.xiaobu.app.ui.AddCircleGlyph
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.geometry.Size
 import com.xiaobu.app.ui.MenuGlyph
 import com.xiaobu.app.ui.OutlineGlyph
 import com.xiaobu.app.ui.CheckGlyph
@@ -252,6 +261,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
     val repo = App.repo
     val prefs = repo.prefs
     val palette = LocalPalette.current
+    // 顶栏和底部胶囊图标：官方是近黑色。
+    val barInk = if (palette.isDark) palette.icon else Color(0xFF1C1C1E)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -1169,7 +1180,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         }
                     }
                 } else {
-                    TopAppBar(
+                    EditorTopBar(
                         // 幕布样式：顶栏不显示标题；左侧为菜单 + 返回，右侧为导图切换 + 更多。
                         // 聚焦时面包屑移到顶栏内（对照 G32）：← + 首页（下划线）/ 祖先 / 当前。
                         title = {
@@ -1200,16 +1211,16 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         },
                         navigationIcon = {
                             if (focusRootId != null) {
-                                IconButton(onClick = { focusRootId = null }) {
-                                    ArrowBackGlyph(tint = palette.icon, glyphSize = 24.dp)
+                                BarButton(39.dp, "返回", { focusRootId = null }) {
+                                    ArrowBackGlyph(tint = barInk, glyphSize = 22.dp)
                                 }
                             } else {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                        MenuGlyph(tint = palette.icon, glyphSize = 24.dp)
+                                    BarButton(39.dp, "目录", { scope.launch { drawerState.open() } }) {
+                                        MenuGlyph(tint = barInk, glyphSize = 22.dp)
                                     }
-                                    IconButton(onClick = { exitEditor() }) {
-                                        ArrowBackGlyph(tint = palette.icon, glyphSize = 24.dp)
+                                    BarButton(39.dp, "返回", { exitEditor() }) {
+                                        ArrowBackGlyph(tint = barInk, glyphSize = 22.dp)
                                     }
                                 }
                             }
@@ -1228,21 +1239,20 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     Text("退出", color = XiaobuColors.Primary, fontSize = 16.sp)
                                 }
                             } else {
-                                IconButton(onClick = {
+                                BarButton(36.dp, "思维导图", {
                                     // 官方：点导图图标进导图页（图二），每次都落在导图视图。
                                     // 导图页按文档记视图偏好，不先写死会落到它内部的大纲视图。
                                     context.getSharedPreferences("xiaobu_prefs", Context.MODE_PRIVATE)
                                         .edit().putInt("mindmap_view_$docId", 1).apply()
                                     nav.openMindMap(docId)
                                 }) {
-                                    OutlineGlyph(tint = palette.icon, glyphSize = 24.dp)
+                                    OutlineGlyph(tint = barInk, glyphSize = 24.dp)
                                 }
-                                IconButton(onClick = { showMenu = true }) {
-                                    Icon(Icons.Outlined.MoreHoriz, contentDescription = "更多", tint = palette.icon, modifier = Modifier.size(24.dp))
+                                BarButton(36.dp, "更多", { showMenu = true }) {
+                                    DotsGlyph(color = barInk, radius = 1.65.dp, spacing = 7.35.dp)
                                 }
                             }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = palette.surface)
+                        }
                     )
                 }
             },
@@ -1535,9 +1545,9 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             ) {
                                 Row(
                                     Modifier
-                                        .shadow(6.dp, RoundedCornerShape(28.dp))
-                                        .background(palette.surface, RoundedCornerShape(28.dp))
-                                        .padding(horizontal = 12.dp, vertical = 0.dp),
+                                        .softCapsuleShadow(!palette.isDark, 24.dp)
+                                        .background(palette.surface, RoundedCornerShape(24.dp))
+                                        .padding(horizontal = 18.dp, vertical = 0.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
@@ -1552,7 +1562,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     }, modifier = Modifier.size(48.dp)) {
                                         // ⊕：Material 图标墨迹比标称小（20dp 时圆约 17dp），
                                         // 用 24dp 使圆径约 20dp，与官方实测一致。
-                                        Icon(Icons.Outlined.AddCircleOutline, contentDescription = "新增主题", tint = palette.icon, modifier = Modifier.size(24.dp))
+                                        AddCircleGlyph(tint = barInk, modifier = Modifier.semantics { contentDescription = "新增主题" })
                                     }
                                     // ② 锁：阅读/书写模式切换。图2/图4 为开（可编辑），图5 为闭（阅读模式）。
                                     IconButton(onClick = {
@@ -1569,8 +1579,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         // 锁：自绘宽矩形锁体（对照官方图 164652/164655），
                                         // 不是 Material 的方形锁。开锁=可编辑，闭锁=阅读模式。
                                         // 只是读写切换，不弹密码，与加密无关。
-                                        if (readOnly) LockClosedGlyph(tint = palette.icon, glyphSize = 24.dp)
-                                        else LockOpenGlyph(tint = palette.icon, glyphSize = 24.dp)
+                                        if (readOnly) LockClosedGlyph(tint = barInk, glyphSize = 24.dp)
+                                        else LockOpenGlyph(tint = barInk, glyphSize = 24.dp)
                                     }
                                     // ③ 展开/折叠：菜单锚定在该按钮上方（对照官方图6）。
                                     IconButton(
@@ -1579,11 +1589,11 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                             .size(48.dp)
                                             .onGloballyPositioned { expandButtonBounds = it.boundsInWindow() }
                                     ) {
-                                        ExpandCollapseGlyph(tint = palette.icon, glyphSize = 20.dp)
+                                        ExpandCollapseGlyph(tint = barInk, glyphSize = 20.dp)
                                     }
                                     // ④ 查找：打开顶部搜索栏（对照官方图11）。
                                     IconButton(onClick = { showSearch = true }, modifier = Modifier.size(48.dp)) {
-                                        SearchGlyph(tint = palette.icon, glyphSize = 20.dp)
+                                        SearchGlyph(tint = barInk, glyphSize = 20.dp)
                                     }
                                 }
                             }
@@ -1739,10 +1749,18 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .padding(start = 12.dp)
             ) {
                 // 文档标题：内容区第一行（幕布样式），空时显示浅灰“无标题”。
                 item {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(58.dp)
+                            .rowEndStrip(palette.isDark)
+                            .padding(start = 8.dp, top = 11.dp, end = 20.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
                     BasicTextField(
                         value = titleText,
                         onValueChange = { if (!readOnly) { titleText = it; lastEditAt = System.currentTimeMillis() } },
@@ -1751,23 +1769,22 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         textStyle = TextStyle(
                             color = palette.text,
                             fontSize = titleFontSizeSp(fontSizePref).sp,
-                            fontWeight = FontWeight.Normal
+                            fontWeight = FontWeight.Medium
                         ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp, bottom = 6.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         decorationBox = { inner ->
                             if (titleText.isEmpty()) {
                                 Text(
                                     "无标题",
-                                    color = Color(0xFF9AA0A6),
+                                    color = Color(0xFF909398),
                                     fontSize = titleFontSizeSp(fontSizePref).sp,
-                                    fontWeight = FontWeight.Normal
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                             inner()
                         }
                     )
+                    }
                 }
                 if (visible.isEmpty()) {
                     item {
@@ -1777,7 +1794,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { addRootNode() }
-                                .padding(vertical = 24.dp)
+                                .padding(start = 8.dp, end = 20.dp, top = 24.dp, bottom = 24.dp)
                         )
                     }
                 } else {
@@ -1836,7 +1853,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
     if (showMenu) {
         val density = LocalDensity.current
         val topOffset = with(density) {
-            WindowInsets.statusBars.getTop(density) + 64.dp.roundToPx()
+            WindowInsets.statusBars.getTop(density) + 57.dp.roundToPx()
         }
         val offsetX = with(density) { 12.dp.roundToPx() }
         Popup(
@@ -1919,7 +1936,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
     if (showExportMenu) {
         val density = LocalDensity.current
         val topOffset = with(density) {
-            WindowInsets.statusBars.getTop(density) + 64.dp.roundToPx()
+            WindowInsets.statusBars.getTop(density) + 57.dp.roundToPx()
         }
         val offsetX = with(density) { 12.dp.roundToPx() }
         Popup(
@@ -2549,9 +2566,10 @@ private fun NodeRow(
         Modifier
             .fillMaxWidth()
             .background(if (multiSelected) palette.capsuleBg else Color.Transparent)
+            .then(if (multiSelecting) Modifier else Modifier.rowEndStrip(palette.isDark))
             .drawBehind {
                 val lineW = 1.dp.toPx()
-                val bulletY = 17.dp.toPx()
+                val bulletY = 16.dp.toPx()
                 if (flat.depth > 0) {
                     val parentX = ((flat.depth - 1) * 30 + 12).dp.toPx()
                     drawLine(guideColor, Offset(parentX, 0f), Offset(parentX, bulletY), strokeWidth = lineW)
@@ -2561,7 +2579,7 @@ private fun NodeRow(
                     drawLine(guideColor, Offset(selfX, bulletY), Offset(selfX, size.height), strokeWidth = lineW)
                 }
             }
-            .padding(start = (flat.depth * 30).dp, top = 6.dp, bottom = 6.dp)
+            .padding(start = (flat.depth * 30).dp, top = 4.5.dp, bottom = 4.5.dp, end = 20.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
             // 拖拽手柄默认不显示：长按圆点后出现，上下拖动换位（幕布样式）。
@@ -2610,7 +2628,12 @@ private fun NodeRow(
                     .clickable { onBulletClick(node) },
                 contentAlignment = Alignment.Center
             ) {
-                NodeBullet(filled = flat.hasChildren, collapsed = node.collapsed, color = palette.text)
+                NodeBullet(
+                    filled = flat.hasChildren,
+                    collapsed = node.collapsed,
+                    color = if (palette.isDark) palette.text else Color(0xFF636A70),
+                    dotSize = 6.dp
+                )
             }
             if (node.isTodo) {
                 Spacer(Modifier.width(10.dp))
@@ -2620,7 +2643,7 @@ private fun NodeRow(
                     modifier = Modifier.padding(top = 1.dp)
                 )
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(7.dp))
             // 图标 emoji
             if (!node.icon.isNullOrBlank()) {
                 Text(node.icon!!, fontSize = fontSize.sp, modifier = Modifier.padding(top = 2.dp))
@@ -2947,8 +2970,10 @@ private fun NodeRow(
             } else if (flat.hasChildren) {
                 Box(
                     Modifier
-                        .padding(top = 2.dp, start = 8.dp)
-                        .size(24.dp)
+                        .layout { measurable, _ ->
+                            val p = measurable.measure(Constraints.fixed(20.dp.roundToPx(), 24.dp.roundToPx()))
+                            layout(0, p.height) { p.place(0, 0) }
+                        }
                         .clickable { onCollapseToggle(node) },
                     contentAlignment = Alignment.Center
                 ) {
@@ -2956,6 +2981,55 @@ private fun NodeRow(
                 }
             }
         }
+    }
+}
+
+/** 行尾浅灰竖栏：贴右边 20dp，行与行之间留 1dp 白缝（对照官方图 063323）。 */
+private fun Modifier.rowEndStrip(dark: Boolean): Modifier = drawBehind {
+    val w = 20.dp.toPx()
+    val gap = 0.5.dp.toPx()
+    drawRect(
+        color = if (dark) Color.White.copy(alpha = 0.04f) else Color(0xFFFAFAFA),
+        topLeft = Offset(size.width - w, gap),
+        size = Size(w, size.height - 2 * gap)
+    )
+}
+
+/** 编辑器顶栏：高 56dp，底部一条细分隔线。 */
+@Composable
+private fun EditorTopBar(
+    title: @Composable () -> Unit,
+    navigationIcon: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit
+) {
+    val palette = LocalPalette.current
+    Column(Modifier.background(palette.surface)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(start = 10.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            navigationIcon()
+            Box(Modifier.weight(1f).padding(horizontal = 8.dp)) { title() }
+            actions()
+        }
+        Box(Modifier.fillMaxWidth().height(0.7.dp).background(palette.divider))
+    }
+}
+
+/** 顶栏按钮：宽度按官方图标间距给定，高 48dp。 */
+@Composable
+private fun BarButton(width: Dp, label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .size(width = width, height = 48.dp)
+            .semantics { contentDescription = label }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
     }
 }
 

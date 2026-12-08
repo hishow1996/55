@@ -1357,20 +1357,7 @@ private fun BottomCapsuleNav(
         modifier = modifier
             .padding(bottom = 16.dp)
             .size(width = 304.dp, height = 56.dp)
-            .drawBehind {
-                // 很淡很宽的柔影：12 层逐层外扩，每层 1/255。
-                if (!palette.isDark) {
-                    for (i in 1..12) {
-                        val grow = i * 1.33f.dp.toPx()
-                        drawRoundRect(
-                            color = Color.Black.copy(alpha = 1f / 255f),
-                            topLeft = Offset(-grow, 2.dp.toPx() - grow),
-                            size = Size(size.width + 2 * grow, size.height + 2 * grow),
-                            cornerRadius = CornerRadius(28.dp.toPx() + grow)
-                        )
-                    }
-                }
-            }
+            .softCapsuleShadow(!palette.isDark, 28.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(capsule)
     ) {
