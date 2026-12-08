@@ -650,10 +650,13 @@ fun FolderOutlineGlyph(tint: Color, modifier: Modifier = Modifier) {
 }
 
 /**
- * 文档行文件夹图标（对照官方图二 191124 实测，2026-12-08 修正）：
- * 官方不是描边空文件夹，而是实心深灰文件夹（墨迹 78×66px≈26×22dp，
- * 身 #59595C、标签 #38383B 两色），看着敦实；旧版 FolderOutlineGlyph
- * 是 1.5dp 细线空心，看着单薄发虚。改为实心两色填充。
+ * 文档行文件夹图标（对照官方图二 180333 实测重画）：
+ * 官方文件夹通体一色（89,90,92 ≈ #59595C），标签和主体同色、顶缘平齐，
+ * 整体 78×51px（26×17dp），矮而宽。旧版是深色窄标签（#38383B）凸起、
+ * 两色分明、又窄又高（74×61px），看着像单独贴上去的小 flap。
+ * 改法：整只文件夹一个颜色画到底（不再单独画深色标签），标签放宽、
+ * 凸起压低，整体按 26×17dp、画布内垂直居中重画。
+ * tabColor 参数保留（调用处不用改），但不再用于分色。
  * 深色模式用浅一档的灰，保证在深底上可见。
  */
 @Composable
@@ -666,36 +669,27 @@ fun FolderSolidGlyph(
     Canvas(modifier.size(26.dp, 24.dp)) {
         val w = size.width
         val h = size.height
-        // 文件夹主体（实心）。gradientPreset 非空时用对应画笔（渐变封面，含径向），
-        // 整只文件夹都是渐变；否则用纯色 bodyColor + 深一色的标签。
+        // 文件夹轮廓（实心一色）：26×17dp，画布内垂直居中（上下各留 3.5dp）。
+        // 标签在左上、放宽到 x 0.38、只高出主体顶约 2.5dp，斜边落到 x 0.48。
         val body = Path().apply {
-            moveTo(w * 0.02f, h * 0.88f)
-            lineTo(w * 0.02f, h * 0.16f)
-            quadraticBezierTo(w * 0.02f, h * 0.04f, w * 0.10f, h * 0.04f)
-            lineTo(w * 0.34f, h * 0.04f)
-            lineTo(w * 0.42f, h * 0.22f)
-            lineTo(w * 0.90f, h * 0.22f)
-            quadraticBezierTo(w * 0.98f, h * 0.22f, w * 0.98f, h * 0.30f)
-            lineTo(w * 0.98f, h * 0.88f)
-            quadraticBezierTo(w * 0.98f, h * 0.96f, w * 0.90f, h * 0.96f)
-            lineTo(w * 0.10f, h * 0.96f)
-            quadraticBezierTo(w * 0.02f, h * 0.96f, w * 0.02f, h * 0.88f)
+            moveTo(w * 0.02f, h * 0.77f)
+            lineTo(w * 0.02f, h * 0.23f)
+            quadraticBezierTo(w * 0.02f, h * 0.146f, w * 0.10f, h * 0.146f)
+            lineTo(w * 0.38f, h * 0.146f)
+            lineTo(w * 0.48f, h * 0.25f)
+            lineTo(w * 0.90f, h * 0.25f)
+            quadraticBezierTo(w * 0.98f, h * 0.25f, w * 0.98f, h * 0.33f)
+            lineTo(w * 0.98f, h * 0.77f)
+            quadraticBezierTo(w * 0.98f, h * 0.854f, w * 0.90f, h * 0.854f)
+            lineTo(w * 0.10f, h * 0.854f)
+            quadraticBezierTo(w * 0.02f, h * 0.854f, w * 0.02f, h * 0.77f)
             close()
         }
         if (gradientPreset != null) {
             drawPath(body, CoverPresets.brush(gradientPreset, size))
         } else {
+            // 通体一色：标签与主体同为 bodyColor，不再单独画深色标签。
             drawPath(body, bodyColor)
-            // 左上翘起的标签（深一色）。
-            val tab = Path().apply {
-                moveTo(w * 0.02f, h * 0.22f)
-                lineTo(w * 0.02f, h * 0.16f)
-                quadraticBezierTo(w * 0.02f, h * 0.04f, w * 0.10f, h * 0.04f)
-                lineTo(w * 0.34f, h * 0.04f)
-                lineTo(w * 0.42f, h * 0.22f)
-                close()
-            }
-            drawPath(tab, tabColor)
         }
     }
 }

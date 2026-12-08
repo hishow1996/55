@@ -187,18 +187,20 @@ private fun FolderImageGlyph(bmp: androidx.compose.ui.graphics.ImageBitmap, modi
     Canvas(modifier.size(26.dp, 24.dp)) {
         val w = size.width
         val h = size.height
+        // 文件夹轮廓与 FolderSolidGlyph 同形（对照官方图二 180333：26×17dp、
+        // 画布内垂直居中，标签放宽、凸起压低，通体一色）。
         val body = Path().apply {
-            moveTo(w * 0.02f, h * 0.88f)
-            lineTo(w * 0.02f, h * 0.16f)
-            quadraticBezierTo(w * 0.02f, h * 0.04f, w * 0.10f, h * 0.04f)
-            lineTo(w * 0.34f, h * 0.04f)
-            lineTo(w * 0.42f, h * 0.22f)
-            lineTo(w * 0.90f, h * 0.22f)
-            quadraticBezierTo(w * 0.98f, h * 0.22f, w * 0.98f, h * 0.30f)
-            lineTo(w * 0.98f, h * 0.88f)
-            quadraticBezierTo(w * 0.98f, h * 0.96f, w * 0.90f, h * 0.96f)
-            lineTo(w * 0.10f, h * 0.96f)
-            quadraticBezierTo(w * 0.02f, h * 0.96f, w * 0.02f, h * 0.88f)
+            moveTo(w * 0.02f, h * 0.77f)
+            lineTo(w * 0.02f, h * 0.23f)
+            quadraticBezierTo(w * 0.02f, h * 0.146f, w * 0.10f, h * 0.146f)
+            lineTo(w * 0.38f, h * 0.146f)
+            lineTo(w * 0.48f, h * 0.25f)
+            lineTo(w * 0.90f, h * 0.25f)
+            quadraticBezierTo(w * 0.98f, h * 0.25f, w * 0.98f, h * 0.33f)
+            lineTo(w * 0.98f, h * 0.77f)
+            quadraticBezierTo(w * 0.98f, h * 0.854f, w * 0.90f, h * 0.854f)
+            lineTo(w * 0.10f, h * 0.854f)
+            quadraticBezierTo(w * 0.02f, h * 0.854f, w * 0.02f, h * 0.77f)
             close()
         }
         clipPath(body) {
