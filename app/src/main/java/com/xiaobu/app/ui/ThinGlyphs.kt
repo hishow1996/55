@@ -722,10 +722,10 @@ fun SwapHorizGlyph(tint: Color, modifier: Modifier = Modifier) {
 }
 
 /**
- * 文件夹菜单“更换封面”图标（对照官方图二 180110 实测）：不是标签，是镂空闪电
- * 轮廓（与快速访问的闪电同形）。官方闪电墨迹约 13.3×18.7dp，轮廓为折线闪电：
- * 顶边微斜、左缘中段内折、右缘中段外凸成尖、下端收尖。1.5dp 描边。
- * 名字仍叫 CoverTagGlyph（调用处与红线引用不变），画的是闪电。
+ * 文件夹菜单“更换封面”图标（对照官方图二 180110）：是一件衣服（T 恤）轮廓，
+ * 不是闪电——上轮把折线误认成闪电，错了。官方衣服墨迹约 13.3×18.7dp：
+ * 顶部是领口微凹、两肩向外、短袖向两侧伸出、衣身直下、底边平直。
+ * 1.5dp 描边。名字仍叫 CoverTagGlyph（调用处与红线引用不变）。
  */
 @Composable
 fun CoverTagGlyph(tint: Color, modifier: Modifier = Modifier) {
@@ -733,19 +733,22 @@ fun CoverTagGlyph(tint: Color, modifier: Modifier = Modifier) {
         val s = 1.5.dp.toPx()
         val w = size.width
         val h = size.height
-        // 官方闪电（由 HomeScreen 的 flashBoltPath 等比缩到 13.3×18.7dp，居中）：
-        // 顶左 → 左缘下 → 内折 → 下端尖 → 右缘外凸尖 → 内折 → 顶右 → 闭合。
-        val bolt = Path().apply {
-            moveTo(w * 0.22f, h * 0.11f)
-            lineTo(w * 0.22f, h * 0.50f)
-            lineTo(w * 0.38f, h * 0.50f)
-            lineTo(w * 0.38f, h * 0.89f)
-            lineTo(w * 0.78f, h * 0.39f)
-            lineTo(w * 0.57f, h * 0.39f)
-            lineTo(w * 0.78f, h * 0.11f)
+        // T 恤轮廓：领口微凹 → 右肩 → 右袖外缘 → 右腋 → 衣身右缘直下 →
+        // 底边 → 衣身左缘直上 → 左腋 → 左袖外缘 → 左肩 → 闭合。
+        val shirt = Path().apply {
+            moveTo(w * 0.38f, h * 0.11f)
+            quadraticBezierTo(w * 0.50f, h * 0.24f, w * 0.62f, h * 0.11f)
+            lineTo(w * 0.74f, h * 0.17f)
+            lineTo(w * 0.80f, h * 0.32f)
+            lineTo(w * 0.70f, h * 0.38f)
+            lineTo(w * 0.70f, h * 0.89f)
+            lineTo(w * 0.30f, h * 0.89f)
+            lineTo(w * 0.30f, h * 0.38f)
+            lineTo(w * 0.20f, h * 0.32f)
+            lineTo(w * 0.26f, h * 0.17f)
             close()
         }
-        drawPath(bolt, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(shirt, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
