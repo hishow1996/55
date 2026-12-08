@@ -1,5 +1,6 @@
 package com.xiaobu.app.ui.home
 
+import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -78,6 +79,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -89,6 +91,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -99,10 +102,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -299,10 +306,23 @@ fun HomeScreen(nav: NavActions) {
         else if (folderStack.isNotEmpty()) folderStack = folderStack.dropLast(1)
     }
 
+    // 首页底色与状态栏/导航栏同为 #F9F9F9（对照官方图实测），离开首页换回白色。
+    val pageBg = if (!palette.isDark && bottomTab == 0) Color(0xFFF9F9F9) else palette.bg
+    val window = (LocalView.current.context as? Activity)?.window
+    DisposableEffect(window, pageBg, palette.isDark) {
+        val bar = if (palette.isDark) android.graphics.Color.WHITE else pageBg.toArgb()
+        window?.statusBarColor = bar
+        window?.navigationBarColor = bar
+        onDispose {
+            window?.statusBarColor = android.graphics.Color.WHITE
+            window?.navigationBarColor = android.graphics.Color.WHITE
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.bg)
+            .background(pageBg)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (showAllShortcuts) {
@@ -379,79 +399,48 @@ fun HomeScreen(nav: NavActions) {
                 }
                 }
             } else if (bottomTab == 0) {
-                // ---- 顶部栏：全部 / 捷径 + 搜索 ----
-                // 官方顶部栏与页面同色：捷径页底色 #F9F9F9，顶部栏也是 #F9F9F9；
-                // 全部页是白色，顶部栏也是白色。小布旧版顶部栏透出根布局白色，
-                // 在捷径页与 #F9F9F9 页面脱节。深色模式两边都跟深色底。
+                // ---- 顶部栏：全部 / 捷径 + 搜索（尺寸对照官方图二 180333，高 48dp） ----
+                val headerInk = if (palette.isDark) palette.icon else Color(0xFF1C1C1E)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            if (palette.isDark) palette.bg
-                            else if (topTab == 1) Color(0xFFF9F9F9)
-                            else palette.bg
-                        )
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(pageBg)
+                        .height(48.dp)
+                        .padding(start = 18.dp, end = 10.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "全部",
-                            fontSize = if (topTab == 0) 24.sp else 22.sp,
-                            fontWeight = if (topTab == 0) FontWeight.Bold else FontWeight.Normal,
-                            color = if (topTab == 0) palette.text else palette.hint,
-                            modifier = Modifier.clickable { topTab = 0 }
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Box(
-                            Modifier
-                                .width(20.dp)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(if (topTab == 0) palette.text else Color.Transparent)
-                        )
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "捷径",
-                            fontSize = if (topTab == 1) 24.sp else 22.sp,
-                            fontWeight = if (topTab == 1) FontWeight.Bold else FontWeight.Normal,
-                            color = if (topTab == 1) palette.text else palette.hint,
-                            modifier = Modifier.clickable { topTab = 1 }
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Box(
-                            Modifier
-                                .width(20.dp)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(if (topTab == 1) palette.text else Color.Transparent)
-                        )
-                    }
+                    HeaderTab("全部", selected = topTab == 0) { topTab = 0 }
+                    Spacer(Modifier.width(18.dp))
+                    HeaderTab("捷径", selected = topTab == 1) { topTab = 1 }
                     Spacer(Modifier.weight(1f))
                     if (selecting) {
-                        TextButton(onClick = { exitSelecting() }) {
+                        TextButton(onClick = { exitSelecting() }, modifier = Modifier.padding(top = 5.dp)) {
                             Text(text = "完成", color = XiaobuColors.Primary, fontSize = 18.sp)
                         }
                     } else {
-                        IconButton(onClick = { nav.openSearch() }) {
-                            Icon(
-                                imageVector = Icons.Outlined.Search,
-                                contentDescription = "搜索",
-                                tint = palette.icon,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 9.dp)
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .semantics { contentDescription = "搜索" }
+                                .clickable { nav.openSearch() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            SearchLineGlyph(tint = headerInk)
                         }
                         // 顶栏 ··· 菜单：右侧浮动卡片（对照 G0 082946 / G2 083015）。
                         Box {
-                            IconButton(onClick = { showTopMenu = true }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.MoreVert,
-                                    contentDescription = "更多",
-                                    tint = palette.icon,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 9.dp)
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .semantics { contentDescription = "更多" }
+                                    .clickable { showTopMenu = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                DotsGlyph(color = headerInk, radius = 1.85.dp, spacing = 6.8.dp)
                             }
                             if (showTopMenu) {
                                 TopMenuPopup(
@@ -1305,6 +1294,52 @@ private fun MultiSelectAction(
     }
 }
 
+/** 顶栏标签：20sp，选中加粗 + 18×2dp 短横线。 */
+@Composable
+private fun HeaderTab(text: String, selected: Boolean, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    val ink = if (palette.isDark) palette.text else Color(0xFF1C1C1E)
+    val gray = if (palette.isDark) palette.hint else Color(0xFF757479)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .height(46.dp)
+                .clickable(onClick = onClick)
+                .padding(bottom = 3.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Box(Modifier.height(26.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    text = text,
+                    fontSize = 20.sp,
+                    lineHeight = 26.sp,
+                    letterSpacing = 0.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (selected) ink else gray
+                )
+            }
+        }
+        Box(
+            Modifier
+                .width(18.dp)
+                .height(2.dp)
+                .clip(RoundedCornerShape(1.dp))
+                .background(if (selected) ink else Color.Transparent)
+        )
+    }
+}
+
+/** 顶栏搜索放大镜（20dp，线宽 1.7dp）。 */
+@Composable
+private fun SearchLineGlyph(tint: Color) {
+    Canvas(Modifier.size(20.dp)) {
+        val d = 1.dp.toPx()
+        val s = 1.7f * d
+        drawCircle(tint, radius = 8f * d, center = Offset(8.9f * d, 8.9f * d), style = Stroke(width = s))
+        drawLine(tint, Offset(14.6f * d, 14.6f * d), Offset(19f * d, 19f * d), s, StrokeCap.Round)
+    }
+}
+
 /** 底部悬浮胶囊导航：首页 / 黑色横向椭圆 + / 我的（对照 G0/G7）。 */
 @Composable
 private fun BottomCapsuleNav(
@@ -1315,28 +1350,46 @@ private fun BottomCapsuleNav(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalPalette.current
-    Row(
+    val capsule = if (palette.isDark) palette.capsuleBg else Color.White
+    val ink = if (palette.isDark) palette.icon else Color(0xFF1C1C1E)
+    // 304×56dp 白色胶囊，距底 16dp（对照官方图二 180333）。
+    Box(
         modifier = modifier
-            .padding(bottom = 15.dp)
-            .shadow(4.dp, RoundedCornerShape(28.dp))
+            .padding(bottom = 16.dp)
+            .size(width = 304.dp, height = 56.dp)
+            .drawBehind {
+                // 很淡很宽的柔影：12 层逐层外扩，每层 1/255。
+                if (!palette.isDark) {
+                    for (i in 1..12) {
+                        val grow = i * 1.33f.dp.toPx()
+                        drawRoundRect(
+                            color = Color.Black.copy(alpha = 1f / 255f),
+                            topLeft = Offset(-grow, 2.dp.toPx() - grow),
+                            size = Size(size.width + 2 * grow, size.height + 2 * grow),
+                            cornerRadius = CornerRadius(28.dp.toPx() + grow)
+                        )
+                    }
+                }
+            }
             .clip(RoundedCornerShape(28.dp))
-            .background(palette.capsuleBg)
-            .padding(horizontal = 30.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(48.dp)
+            .background(capsule)
     ) {
-        IconButton(onClick = onHomeClick, modifier = Modifier.size(36.dp)) {
+        IconButton(
+            onClick = onHomeClick,
+            modifier = Modifier.align(Alignment.CenterStart).padding(start = 34.dp).size(48.dp)
+        ) {
             if (bottomTab == 0) {
-                HouseFilledGlyph(tint = palette.icon, doorColor = palette.capsuleBg)
+                HouseFilledGlyph(tint = ink, doorColor = capsule)
             } else {
-                HouseOutlineGlyph(tint = palette.icon)
+                HouseOutlineGlyph(tint = ink)
             }
         }
         Box(
             modifier = Modifier
+                .align(Alignment.Center)
                 .size(width = 72.dp, height = 40.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(Color.Black)
+                .background(if (palette.isDark) Color.Black else ink)
                 .clickable { onAddClick() },
             contentAlignment = Alignment.Center
         ) {
@@ -1344,14 +1397,17 @@ private fun BottomCapsuleNav(
                 imageVector = Icons.Filled.Add,
                 contentDescription = "新建",
                 tint = Color.White,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(24.dp)
             )
         }
-        IconButton(onClick = onMineClick, modifier = Modifier.size(44.dp)) {
+        IconButton(
+            onClick = onMineClick,
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 34.dp).size(48.dp)
+        ) {
             if (bottomTab == 1) {
-                SmileyFilledGlyph(featureColor = palette.capsuleBg)
+                SmileyFilledGlyph(featureColor = capsule, glyphSize = 26.5.dp)
             } else {
-                SmileyOutlineGlyph(tint = palette.text)
+                SmileyOutlineGlyph(tint = ink, glyphSize = 26.5.dp)
             }
         }
     }
@@ -2363,17 +2419,17 @@ private fun BookOutlineGlyph(tint: Color, modifier: Modifier = Modifier) {
 /** 实心圆角五边形房子（自绘，选中态首页图标）：五个角倒圆约 2dp，下部 3/4 处一条胶囊底色横线当门。 */
 @Composable
 private fun HouseFilledGlyph(tint: Color, doorColor: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(24.dp)) {
+    Canvas(modifier.size(30.dp)) {
         val w = size.width
         val h = size.height
         val pts = listOf(
-            Offset(w * 0.5f, h * 0.125f),
-            Offset(w * 0.875f, h * 0.4375f),
-            Offset(w * 0.875f, h * 0.875f),
-            Offset(w * 0.125f, h * 0.875f),
-            Offset(w * 0.125f, h * 0.4375f)
+            Offset(w * 0.5f, h * 0.09f),
+            Offset(w * 0.88f, h * 0.41f),
+            Offset(w * 0.88f, h * 0.90f),
+            Offset(w * 0.12f, h * 0.90f),
+            Offset(w * 0.12f, h * 0.41f)
         )
-        val r = 2.dp.toPx()
+        val r = 3.dp.toPx()
         val path = Path()
         for (i in pts.indices) {
             val prev = pts[(i + pts.size - 1) % pts.size]

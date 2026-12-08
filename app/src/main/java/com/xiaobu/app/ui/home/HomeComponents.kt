@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,14 +43,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -207,22 +212,28 @@ fun DocRow(
     onSelectClick: () -> Unit = {}
 ) {
     val palette = LocalPalette.current
+    // 尺寸对照官方图二 180333：行高 67dp，标题中心距行顶 24dp，日期 49dp，··· 25dp。
+    val dateColor = if (palette.isDark) palette.hint else Color(0xFFB2B2B2)
+    val dotsColor = if (palette.isDark) palette.hint else Color(0xFF7A7A7A)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickableForDoc(onClick, onLongClick)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .heightIn(min = 67.dp)
+            .padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.Top
     ) {
-        // 图标垂直居中于“标题+日期”整块（对照官方图二：图标中心与行中心重合）。
-        // 外层 Row 保持 Top 不动，右侧 ··· 仍偏上对齐标题行，不跟着下来。
+        // 图标垂直居中于整行；右侧 ··· 偏上对齐标题行。
         DocCover(doc, Modifier.align(Alignment.CenterVertically))
         Spacer(Modifier.width(19.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f).padding(top = 13.dp, bottom = 9.dp)) {
+            Row(Modifier.heightIn(min = 22.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (doc.title.isBlank()) "无标题" else doc.title,
-                    fontSize = 18.sp,
+                    fontSize = 16.sp,
+                    lineHeight = 22.sp,
+                    letterSpacing = 0.sp,
+                    fontWeight = FontWeight.Medium,
                     color = palette.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -238,47 +249,69 @@ fun DocRow(
                     )
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = if (showEditPrefix) "编辑于 ${formatEditTime(doc.updatedAt)}" else formatEditTime(doc.updatedAt),
-                fontSize = 13.sp,
-                color = palette.hint,
-                maxLines = 1
-            )
+            Spacer(Modifier.height(5.dp))
+            Box(Modifier.heightIn(min = 18.dp), contentAlignment = Alignment.CenterStart) {
+                Text(
+                    text = if (showEditPrefix) "编辑于 ${formatEditTime(doc.updatedAt)}" else formatEditTime(doc.updatedAt),
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    letterSpacing = 0.sp,
+                    color = dateColor,
+                    maxLines = 1
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
-        if (selecting) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(if (selected) XiaobuColors.Primary else Color.Transparent)
-                    .border(
-                        1.5.dp,
-                        if (selected) XiaobuColors.Primary else palette.hint,
-                        CircleShape
-                    )
-                    .clickable { onSelectClick() },
-                contentAlignment = Alignment.Center
-            ) {
-                if (selected) {
-                    CheckGlyph(tint = Color.White, glyphSize = 16.dp)
+        Column(
+            modifier = Modifier.padding(top = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (selecting) {
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) XiaobuColors.Primary else Color.Transparent)
+                            .border(
+                                1.5.dp,
+                                if (selected) XiaobuColors.Primary else palette.hint,
+                                CircleShape
+                            )
+                            .clickable { onSelectClick() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected) {
+                            CheckGlyph(tint = Color.White, glyphSize = 16.dp)
+                        }
+                    }
                 }
-            }
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = onMoreClick, modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        imageVector = Icons.Outlined.MoreHoriz,
-                        contentDescription = "更多操作",
-                        tint = palette.hint
-                    )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .semantics { contentDescription = "更多操作" }
+                        .clickable { onMoreClick() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    DotsGlyph(color = dotsColor, radius = 1.35.dp, spacing = 5.7.dp)
                 }
                 if (doc.isShortcut) {
                     Spacer(Modifier.height(4.dp))
                     FlashOutlineGlyph(tint = palette.hint, size = 12.dp)
                 }
             }
+        }
+    }
+}
+
+/** 横向三点（顶栏与文件行共用，圆点大小和间距按官方实测传入）。 */
+@Composable
+fun DotsGlyph(color: Color, radius: Dp, spacing: Dp, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(24.dp)) {
+        for (i in -1..1) {
+            drawCircle(color, radius.toPx(), Offset(size.width / 2 + i * spacing.toPx(), size.height / 2))
         }
     }
 }
@@ -508,8 +541,8 @@ fun RowDivider() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 65.dp)
-            .height(1.dp)
+            .padding(start = 65.dp, end = 18.dp)
+            .height(0.7.dp)
             .background(palette.divider)
     )
 }

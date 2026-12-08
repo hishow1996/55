@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Theme.Xiaobu" parent="android:Theme.Material.Light.NoActionBar">
         <!-- 启动页图案靠这一行显示（Android 11 及以下），合并代码时不要改回纯白。 -->
         <item name="android:windowBackground">@drawable/splash_window</item>
         <item name="android:statusBarColor">@android:color/white</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
         <item name="android:navigationBarColor">@android:color/white</item>
     </style>
 </resources>
