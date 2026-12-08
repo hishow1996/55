@@ -187,9 +187,7 @@ fun HomeScreen(nav: NavActions) {
     var shareDoc by remember { mutableStateOf<Doc?>(null) }
 
     val currentParentId = folderStack.lastOrNull()?.id
-    // null=还没查出来：此时不显示“暂无文档”，避免启动瞬间闪一下空页面。
-    val loadedDocs by repo.docsIn(currentParentId).collectAsState<List<Doc>, List<Doc>?>(initial = null)
-    val docs = loadedDocs.orEmpty()
+    val docs by repo.docsIn(currentParentId).collectAsState(initial = emptyList())
     val shortcutDocs by repo.shortcutDocs().collectAsState(initial = emptyList())
     val recentDocs by repo.recentDocs(10).collectAsState(initial = emptyList())
     // 排序后的文档列表（排序在内存里做，不动数据层）
@@ -512,7 +510,7 @@ fun HomeScreen(nav: NavActions) {
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(bottom = 110.dp)
                         ) {
-                            if (loadedDocs != null && displayDocs.isEmpty()) {
+                            if (displayDocs.isEmpty()) {
                                 item {
                                     EmptyState(
                                         text = "暂无文档，点击 + 新建",
@@ -549,7 +547,7 @@ fun HomeScreen(nav: NavActions) {
                                 RowDivider()
                             }
                         }
-                    } else if (loadedDocs != null && displayDocs.isEmpty()) {
+                    } else if (displayDocs.isEmpty()) {
                         Box(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.TopCenter

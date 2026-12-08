@@ -250,9 +250,10 @@ fun ExpandCollapseGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: D
 }
 
 /**
- * 底部胶囊第 2 个图标：锁（对照官方图 164652/164655）。
- * 官方锁体是横向宽矩形（约 14×8dp）+ 中央竖线钥匙孔，不是 Material 的方形锁，
- * 所以自绘。闭锁：锁环是完整 U 形，两腿都接锁体（阅读模式）。
+ * 底部胶囊第 2 个图标：锁（对照官方图 164652/164655 实测重画）。
+ * 官方锁体是横向宽矩形（约 14×12dp）+ 中央竖线钥匙孔，不是 Material 的方形锁；
+ * 锁环短而宽：环高只占总高约 36%（之前画得太高、看着头重），腿距约 7.7dp。
+ * 闭锁：锁环是完整 U 形，两腿都接锁体（阅读模式）。
  * 2dp 描边，官方锁的线比 1.5dp 细线图标略粗。
  */
 @Composable
@@ -261,27 +262,27 @@ fun LockClosedGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 
         val s = 2.dp.toPx()
         val w = size.width
         val h = size.height
-        // 锁体：宽矩形圆角
+        // 锁体：宽矩形圆角，y 0.39-0.88（高约 12dp）
         drawRoundRect(
             color = tint,
-            topLeft = Offset(w * 0.20f, h * 0.56f),
-            size = Size(w * 0.60f, h * 0.36f),
+            topLeft = Offset(w * 0.21f, h * 0.39f),
+            size = Size(w * 0.58f, h * 0.49f),
             cornerRadius = CornerRadius(w * 0.06f, w * 0.06f),
             style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
-        // 钥匙孔：中央竖线
-        drawLine(tint, Offset(w * 0.50f, h * 0.67f), Offset(w * 0.50f, h * 0.81f), s, StrokeCap.Round)
-        // 锁环：完整 U 形
+        // 钥匙孔：中央竖线，居于锁体中央
+        drawLine(tint, Offset(w * 0.50f, h * 0.58f), Offset(w * 0.50f, h * 0.70f), s, StrokeCap.Round)
+        // 锁环：完整 U 形。腿从锁体顶（0.39）上到 0.28，顶部半圆到 0.12。
         val shackle = Path().apply {
-            moveTo(w * 0.34f, h * 0.56f)
-            lineTo(w * 0.34f, h * 0.26f)
+            moveTo(w * 0.34f, h * 0.39f)
+            lineTo(w * 0.34f, h * 0.28f)
             arcTo(
-                rect = Rect(Offset(w * 0.34f, h * 0.10f), Size(w * 0.32f, w * 0.32f)),
+                rect = Rect(Offset(w * 0.34f, h * 0.12f), Size(w * 0.32f, w * 0.32f)),
                 startAngleDegrees = 180f,
                 sweepAngleDegrees = 180f,
                 forceMoveTo = false
             )
-            lineTo(w * 0.66f, h * 0.56f)
+            lineTo(w * 0.66f, h * 0.39f)
         }
         drawPath(shackle, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
@@ -289,7 +290,8 @@ fun LockClosedGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 
 
 /**
  * 底部胶囊第 2 个图标：开锁（对照官方图 164655）。
- * 与闭锁同一宽矩形锁体 + 中央竖线钥匙孔；锁环右腿抬起、不接锁体（可编辑模式）。
+ * 与闭锁同一宽矩形锁体 + 中央竖线钥匙孔、同一短宽锁环；右臂只短短一截、
+ * 微向外斜、末端离锁体有空隙（可编辑模式），不像之前那样斜出很远。
  */
 @Composable
 fun LockOpenGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
@@ -297,28 +299,27 @@ fun LockOpenGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24
         val s = 2.dp.toPx()
         val w = size.width
         val h = size.height
-        // 锁体：宽矩形圆角
+        // 锁体：宽矩形圆角，y 0.39-0.88（高约 12dp）
         drawRoundRect(
             color = tint,
-            topLeft = Offset(w * 0.20f, h * 0.56f),
-            size = Size(w * 0.60f, h * 0.36f),
+            topLeft = Offset(w * 0.21f, h * 0.39f),
+            size = Size(w * 0.58f, h * 0.49f),
             cornerRadius = CornerRadius(w * 0.06f, w * 0.06f),
             style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
-        // 钥匙孔：中央竖线
-        drawLine(tint, Offset(w * 0.50f, h * 0.67f), Offset(w * 0.50f, h * 0.81f), s, StrokeCap.Round)
-        // 锁环：左腿接锁体，顶部半圆，右腿抬起并向外斜出（对照官方开锁图：
-        // 右臂斜向右下、末端超出锁体右缘，总宽约 19dp），不到锁体、留开口。
+        // 钥匙孔：中央竖线，居于锁体中央
+        drawLine(tint, Offset(w * 0.50f, h * 0.58f), Offset(w * 0.50f, h * 0.70f), s, StrokeCap.Round)
+        // 锁环：左腿接锁体，顶部半圆，右臂短、微向外斜、不到锁体
         val shackle = Path().apply {
-            moveTo(w * 0.34f, h * 0.56f)
-            lineTo(w * 0.34f, h * 0.26f)
+            moveTo(w * 0.34f, h * 0.39f)
+            lineTo(w * 0.34f, h * 0.28f)
             arcTo(
-                rect = Rect(Offset(w * 0.34f, h * 0.10f), Size(w * 0.32f, w * 0.32f)),
+                rect = Rect(Offset(w * 0.34f, h * 0.12f), Size(w * 0.32f, w * 0.32f)),
                 startAngleDegrees = 180f,
                 sweepAngleDegrees = 180f,
                 forceMoveTo = false
             )
-            lineTo(w * 0.82f, h * 0.40f)
+            lineTo(w * 0.70f, h * 0.34f)
         }
         drawPath(shackle, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
