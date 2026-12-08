@@ -41,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -61,6 +60,8 @@ import com.xiaobu.app.ui.CoverImages
 import com.xiaobu.app.ui.CoverPresets
 import com.xiaobu.app.ui.DocListGlyph
 import com.xiaobu.app.ui.FolderSolidGlyph
+import com.xiaobu.app.ui.folderBodyPath
+import com.xiaobu.app.ui.folderTabPath
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
 import com.xiaobu.app.util.formatEditTime
@@ -166,17 +167,10 @@ fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
         )
     } else {
         Box(
-            modifier = modifier
-                .size(20.dp, 26.dp)
-                .shadow(2.dp, RoundedCornerShape(4.dp))
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
-                // 官方卡片边框是看得见的中灰（约 #B2B4B3–#D9D9D9），旧版 palette.divider
-                // 太浅（约 #EBECEC），卡片看着没边、发虚。改固定中灰。
-                .border(1.dp, Color(0xFFC4C4C4), RoundedCornerShape(4.dp)),
+            modifier = modifier.size(26.dp, 24.dp),
             contentAlignment = Alignment.Center
         ) {
-            DocListGlyph(tint = palette.hint)
+            DocListGlyph(dark = palette.isDark)
         }
     }
 }
@@ -185,30 +179,15 @@ fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
 @Composable
 private fun FolderImageGlyph(bmp: androidx.compose.ui.graphics.ImageBitmap, modifier: Modifier = Modifier) {
     Canvas(modifier.size(26.dp, 24.dp)) {
-        val w = size.width
-        val h = size.height
-        // 文件夹轮廓与 FolderSolidGlyph 同形（对照官方图二 180333：26×17dp、
-        // 画布内垂直居中，标签放宽、凸起压低，通体一色）。
-        val body = Path().apply {
-            moveTo(w * 0.02f, h * 0.77f)
-            lineTo(w * 0.02f, h * 0.23f)
-            quadraticBezierTo(w * 0.02f, h * 0.146f, w * 0.10f, h * 0.146f)
-            lineTo(w * 0.38f, h * 0.146f)
-            lineTo(w * 0.48f, h * 0.25f)
-            lineTo(w * 0.90f, h * 0.25f)
-            quadraticBezierTo(w * 0.98f, h * 0.25f, w * 0.98f, h * 0.33f)
-            lineTo(w * 0.98f, h * 0.77f)
-            quadraticBezierTo(w * 0.98f, h * 0.854f, w * 0.90f, h * 0.854f)
-            lineTo(w * 0.10f, h * 0.854f)
-            quadraticBezierTo(w * 0.02f, h * 0.854f, w * 0.02f, h * 0.77f)
-            close()
-        }
+        // 文件夹轮廓与 FolderSolidGlyph 同形。
+        val body = folderBodyPath().apply { addPath(folderTabPath()) }
         clipPath(body) {
             drawImage(
                 image = bmp,
                 dstSize = IntSize(size.width.toInt(), size.height.toInt())
             )
         }
+        drawPath(folderTabPath(), Color.Black.copy(alpha = 0.3f))
     }
 }
 
@@ -238,7 +217,7 @@ fun DocRow(
         // 图标垂直居中于“标题+日期”整块（对照官方图二：图标中心与行中心重合）。
         // 外层 Row 保持 Top 不动，右侧 ··· 仍偏上对齐标题行，不跟着下来。
         DocCover(doc, Modifier.align(Alignment.CenterVertically))
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(19.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -529,7 +508,7 @@ fun RowDivider() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 68.dp)
+            .padding(start = 65.dp)
             .height(1.dp)
             .background(palette.divider)
     )

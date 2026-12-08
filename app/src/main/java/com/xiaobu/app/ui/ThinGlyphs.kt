@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -649,47 +650,69 @@ fun FolderOutlineGlyph(tint: Color, modifier: Modifier = Modifier) {
     }
 }
 
+/** 列表图标底部的淡阴影：三层半透明圆角条，越往下越淡（对照官方图二 180333）。 */
+private fun DrawScope.drawIconShadow(color: Color, left: Float, width: Float, bottom: Float) {
+    val d = 1.dp.toPx()
+    listOf(3f to 0.03f, 2f to 0.05f, 1f to 0.10f).forEach { (depth, alpha) ->
+        drawRoundRect(
+            color = color.copy(alpha = alpha),
+            topLeft = Offset(left + 2 * d, bottom - 3 * d + depth * d),
+            size = Size(width - 4 * d, 3 * d),
+            cornerRadius = CornerRadius(2 * d)
+        )
+    }
+}
+
+/** 文件夹后页签（左上凸起，高 3dp）。坐标按 26×24dp 画布。 */
+fun DrawScope.folderTabPath(): Path {
+    val d = 1.dp.toPx()
+    return Path().apply {
+        moveTo(0f, 4 * d)
+        lineTo(0f, 3 * d)
+        quadraticBezierTo(0f, 1 * d, 2 * d, 1 * d)
+        lineTo(11.2f * d, 1 * d)
+        lineTo(15 * d, 4 * d)
+        close()
+    }
+}
+
+/** 文件夹主体（26×19dp，左上直角接页签，其余圆角 2dp）。 */
+fun DrawScope.folderBodyPath(): Path {
+    val d = 1.dp.toPx()
+    return Path().apply {
+        moveTo(0f, 4 * d)
+        lineTo(24 * d, 4 * d)
+        quadraticBezierTo(26 * d, 4 * d, 26 * d, 6 * d)
+        lineTo(26 * d, 21 * d)
+        quadraticBezierTo(26 * d, 23 * d, 24 * d, 23 * d)
+        lineTo(2 * d, 23 * d)
+        quadraticBezierTo(0f, 23 * d, 0f, 21 * d)
+        close()
+    }
+}
+
 /**
- * 文档行文件夹图标（对照官方图二 180333 实测重画）：
- * 官方文件夹通体一色（89,90,92 ≈ #59595C），标签和主体同色、顶缘平齐，
- * 整体 78×51px（26×17dp），矮而宽。旧版是深色窄标签（#38383B）凸起、
- * 两色分明、又窄又高（74×61px），看着像单独贴上去的小 flap。
- * 改法：整只文件夹一个颜色画到底（不再单独画深色标签），标签放宽、
- * 凸起压低，整体按 26×17dp、画布内垂直居中重画。
- * tabColor 参数保留（调用处不用改），但不再用于分色。
- * 深色模式用浅一档的灰，保证在深底上可见。
+ * 文档行文件夹图标（对照官方图二 180333 逐像素量）：整体 26×22dp，
+ * 深色后页签 #38393B + 主体 #595A5C 两色，底部带淡阴影。
  */
 @Composable
 fun FolderSolidGlyph(
-    bodyColor: Color = Color(0xFF59595C),
-    tabColor: Color = Color(0xFF38383B),
+    bodyColor: Color = Color(0xFF595A5C),
+    tabColor: Color = Color(0xFF38393B),
     gradientPreset: CoverPresets.Preset? = null,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier.size(26.dp, 24.dp)) {
-        val w = size.width
-        val h = size.height
-        // 文件夹轮廓（实心一色）：26×17dp，画布内垂直居中（上下各留 3.5dp）。
-        // 标签在左上、放宽到 x 0.38、只高出主体顶约 2.5dp，斜边落到 x 0.48。
-        val body = Path().apply {
-            moveTo(w * 0.02f, h * 0.77f)
-            lineTo(w * 0.02f, h * 0.23f)
-            quadraticBezierTo(w * 0.02f, h * 0.146f, w * 0.10f, h * 0.146f)
-            lineTo(w * 0.38f, h * 0.146f)
-            lineTo(w * 0.48f, h * 0.25f)
-            lineTo(w * 0.90f, h * 0.25f)
-            quadraticBezierTo(w * 0.98f, h * 0.25f, w * 0.98f, h * 0.33f)
-            lineTo(w * 0.98f, h * 0.77f)
-            quadraticBezierTo(w * 0.98f, h * 0.854f, w * 0.90f, h * 0.854f)
-            lineTo(w * 0.10f, h * 0.854f)
-            quadraticBezierTo(w * 0.02f, h * 0.854f, w * 0.02f, h * 0.77f)
-            close()
-        }
+        val d = 1.dp.toPx()
         if (gradientPreset != null) {
-            drawPath(body, CoverPresets.brush(gradientPreset, size))
+            val brush = CoverPresets.brush(gradientPreset, size)
+            drawPath(folderTabPath(), brush)
+            drawPath(folderTabPath(), Color.Black.copy(alpha = 0.3f))
+            drawPath(folderBodyPath(), brush)
         } else {
-            // 通体一色：标签与主体同为 bodyColor，不再单独画深色标签。
-            drawPath(body, bodyColor)
+            drawIconShadow(bodyColor, 0f, 26 * d, 23 * d)
+            drawPath(folderTabPath(), tabColor)
+            drawPath(folderBodyPath(), bodyColor)
         }
     }
 }
@@ -749,29 +772,44 @@ fun CoverTagGlyph(tint: Color, modifier: Modifier = Modifier) {
 }
 
 /**
- * 文档行默认图标（对照官方图二 191124，逐像素复核 2026-12-07）：
- * 白底圆角框内的迷你列表，4 行“圆点+横线”（官方约 21×26dp，4 行）。
- * 旧版用 16dp Material FormatListBulleted，只有 3 行、字形小，看着偏上。
- * 圆点实心小点 + 1.2dp 横线，行距撑满 26dp 框高。
+ * 文档行默认图标（对照官方图二 180333 逐像素量）：20×24dp 白底圆角卡片，
+ * 细灰边、底部淡阴影；内部 4 行“深灰圆点 + 浅灰横线”，第 2 行断成两段。
  */
 @Composable
-fun DocListGlyph(tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(20.dp, 26.dp)) {
-        val s = 1.2.dp.toPx()
-        val w = size.width
-        val h = size.height
-        // 官方图二 191124：4 行横线长短不一（第 2 行断成两段短线，第 3 行中等），
-        // 不是 4 条等长直线；旧版 4 条等长看着呆板。按官方改。
+fun DocListGlyph(dark: Boolean, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(20.dp, 24.dp)) {
+        val d = 1.dp.toPx()
+        val fill = if (dark) Color(0xFF2A2A2A) else Color.White
+        val edge = if (dark) Color(0xFF55555A) else Color(0xFFB3B3B3)
+        val edgeInner = if (dark) Color(0xFF3A3A3E) else Color(0xFFD9D9D9)
+        val dot = if (dark) Color(0xFFB0B0B4) else Color(0xFF6A6B6D)
+        val line = if (dark) Color(0xFF77777C) else Color(0xFFB3B4B6)
+
+        drawIconShadow(Color(0xFF595A5C), 0f, size.width, size.height)
+        // 边框两层：外深内浅，各 1/3dp。
+        listOf(edge, edgeInner, fill).forEachIndexed { i, color ->
+            val inset = i * d / 3
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(inset, inset),
+                size = Size(size.width - 2 * inset, size.height - 2 * inset),
+                cornerRadius = CornerRadius(2 * d - inset)
+            )
+        }
+
+        fun bar(from: Float, to: Float, y: Float) = drawLine(
+            line, Offset((from + 0.5f) * d, y * d), Offset((to - 0.5f) * d, y * d), d, StrokeCap.Round
+        )
         for (i in 0 until 4) {
-            val cy = h * (0.17f + i * 0.22f)
-            drawCircle(tint, radius = s * 0.9f, center = Offset(w * 0.22f, cy))
+            val y = 7.5f + i * 3f
+            drawCircle(dot, radius = 0.7f * d, center = Offset(4.4f * d, y * d))
             when (i) {
                 1 -> {
-                    drawLine(tint, Offset(w * 0.36f, cy), Offset(w * 0.54f, cy), s, StrokeCap.Round)
-                    drawLine(tint, Offset(w * 0.60f, cy), Offset(w * 0.80f, cy), s, StrokeCap.Round)
+                    bar(6.3f, 10f, y)
+                    bar(11f, 16f, y)
                 }
-                2 -> drawLine(tint, Offset(w * 0.36f, cy), Offset(w * 0.68f, cy), s, StrokeCap.Round)
-                else -> drawLine(tint, Offset(w * 0.36f, cy), Offset(w * 0.80f, cy), s, StrokeCap.Round)
+                2 -> bar(6.3f, 13.7f, y)
+                else -> bar(6.3f, 16.7f, y)
             }
         }
     }
