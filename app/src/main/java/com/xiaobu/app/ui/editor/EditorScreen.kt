@@ -1040,12 +1040,14 @@ fun EditorScreen(nav: NavActions, docId: String) {
         Scaffold(
             topBar = {
                 if (showSearch) {
-                    // 文内查找（对照官方图11/图12）：浅灰圆角条置顶，X 在条外右侧。
+                    // 文内查找（对照官方图 165937/165944 实测）：浅灰圆角条置顶，X 在条外右侧。
+                    // 搜索条：左 18dp、宽约 292dp、高 46dp、顶距状态栏约 16dp、底色 #EFF0F2；
+                    // 条右缘约 310dp，叉中心约 333dp。替换条与按钮右缘同约 310dp。
                     Column(Modifier.background(palette.surface)) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+                                .padding(start = 18.dp, end = 2.dp, top = 16.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
@@ -1103,11 +1105,12 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             }
                         }
                         if (searchReplaceMode) {
-                            // 第二行（官方图12）：“替换为 | 输入框 | ⌄ ^”，下方右对齐紫色替换按钮。
+                            // 第二行（官方图 165944）：“替换为 | 输入框 | ⌄ ^”，下方右对齐紫色替换按钮。
+                            // 替换条与搜索条同宽同左、右缘约 310dp；按钮右缘也约 310dp。
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 18.dp, end = 12.dp, bottom = 4.dp),
+                                    .padding(start = 18.dp, end = 50.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
@@ -1148,7 +1151,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(end = 12.dp, bottom = 8.dp),
+                                    .padding(end = 50.dp, bottom = 8.dp),
                                 horizontalArrangement = Arrangement.End
                             ) {
                                 TextButton(
