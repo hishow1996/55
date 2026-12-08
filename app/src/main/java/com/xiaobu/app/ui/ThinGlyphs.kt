@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -244,6 +245,80 @@ fun ExpandCollapseGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: D
             lineTo(w * 0.97f, h * 0.83f)
         }
         drawPath(up, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/**
+ * 底部胶囊第 2 个图标：锁（对照官方图 164652/164655）。
+ * 官方锁体是横向宽矩形（约 14×8dp）+ 中央竖线钥匙孔，不是 Material 的方形锁，
+ * 所以自绘。闭锁：锁环是完整 U 形，两腿都接锁体（阅读模式）。
+ * 2dp 描边，官方锁的线比 1.5dp 细线图标略粗。
+ */
+@Composable
+fun LockClosedGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val s = 2.dp.toPx()
+        val w = size.width
+        val h = size.height
+        // 锁体：宽矩形圆角
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.20f, h * 0.56f),
+            size = Size(w * 0.60f, h * 0.36f),
+            cornerRadius = CornerRadius(w * 0.06f, w * 0.06f),
+            style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        // 钥匙孔：中央竖线
+        drawLine(tint, Offset(w * 0.50f, h * 0.67f), Offset(w * 0.50f, h * 0.81f), s, StrokeCap.Round)
+        // 锁环：完整 U 形
+        val shackle = Path().apply {
+            moveTo(w * 0.34f, h * 0.56f)
+            lineTo(w * 0.34f, h * 0.26f)
+            arcTo(
+                rect = Rect(Offset(w * 0.34f, h * 0.10f), Size(w * 0.32f, w * 0.32f)),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = 180f,
+                forceMoveTo = false
+            )
+            lineTo(w * 0.66f, h * 0.56f)
+        }
+        drawPath(shackle, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/**
+ * 底部胶囊第 2 个图标：开锁（对照官方图 164655）。
+ * 与闭锁同一宽矩形锁体 + 中央竖线钥匙孔；锁环右腿抬起、不接锁体（可编辑模式）。
+ */
+@Composable
+fun LockOpenGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
+    Canvas(modifier.size(glyphSize)) {
+        val s = 2.dp.toPx()
+        val w = size.width
+        val h = size.height
+        // 锁体：宽矩形圆角
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.20f, h * 0.56f),
+            size = Size(w * 0.60f, h * 0.36f),
+            cornerRadius = CornerRadius(w * 0.06f, w * 0.06f),
+            style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        // 钥匙孔：中央竖线
+        drawLine(tint, Offset(w * 0.50f, h * 0.67f), Offset(w * 0.50f, h * 0.81f), s, StrokeCap.Round)
+        // 锁环：左腿接锁体，顶部半圆，右腿抬起、不到锁体
+        val shackle = Path().apply {
+            moveTo(w * 0.34f, h * 0.56f)
+            lineTo(w * 0.34f, h * 0.26f)
+            arcTo(
+                rect = Rect(Offset(w * 0.34f, h * 0.10f), Size(w * 0.32f, w * 0.32f)),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = 180f,
+                forceMoveTo = false
+            )
+            lineTo(w * 0.66f, h * 0.38f)
+        }
+        drawPath(shackle, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 

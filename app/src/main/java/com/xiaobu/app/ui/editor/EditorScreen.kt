@@ -77,8 +77,6 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.InsertEmoticon
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.List
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.Redo
 import androidx.compose.material.icons.outlined.Share
@@ -170,6 +168,8 @@ import com.xiaobu.app.ui.CloseGlyph
 import com.xiaobu.app.ui.CollapseTriangleGlyph
 import com.xiaobu.app.ui.DragGripGlyph
 import com.xiaobu.app.ui.ExpandCollapseGlyph
+import com.xiaobu.app.ui.LockClosedGlyph
+import com.xiaobu.app.ui.LockOpenGlyph
 import com.xiaobu.app.ui.SearchGlyph
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.settings.ToolbarDefaultHidden
@@ -1560,11 +1560,11 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                             toast("可编辑")
                                         }
                                     }, modifier = Modifier.size(48.dp)) {
-                                        // 锁：同上，24dp 时墨迹约 20dp，与官方 19dp 接近。
-                                        Icon(
-                                            if (readOnly) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                                            contentDescription = "锁定", tint = palette.icon, modifier = Modifier.size(24.dp)
-                                        )
+                                        // 锁：自绘宽矩形锁体（对照官方图 164652/164655），
+                                        // 不是 Material 的方形锁。开锁=可编辑，闭锁=阅读模式。
+                                        // 只是读写切换，不弹密码，与加密无关。
+                                        if (readOnly) LockClosedGlyph(tint = palette.icon, glyphSize = 24.dp)
+                                        else LockOpenGlyph(tint = palette.icon, glyphSize = 24.dp)
                                     }
                                     // ③ 展开/折叠：菜单锚定在该按钮上方（对照官方图6）。
                                     IconButton(
