@@ -312,6 +312,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
     // 图片选择器弹起时键盘也会收起，选图成功后回调会重新聚焦接回。
     var hadIme by remember { mutableStateOf(false) }
     // 正在编辑的表格格子（节点 id，行，列）；退出键盘/点标题/点描述时清空。
+    // 声明放 LaunchedEffect 之前：退出键盘的边沿处理里要清它，声明在后会编译不过。
     var focusedTableCell by remember { mutableStateOf<Triple<String, Int, Int>?>(null) }
     LaunchedEffect(imeVisible) {
         if (imeVisible) {

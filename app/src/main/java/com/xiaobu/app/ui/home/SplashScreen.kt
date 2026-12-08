@@ -30,10 +30,12 @@ fun SplashScreen(onDone: () -> Unit) {
             .background(Color.White),
         contentAlignment = Alignment.Center
     ) {
+        // 前景矢量图案已缩小（启动图标边距要求），闪屏图放 120→160dp，
+        // 让启动页图案保持约 59dp 宽、与之前 67dp 接近，不显小。
         Image(
             painter = painterResource(R.drawable.ic_launcher_foreground),
             contentDescription = null,
-            modifier = Modifier.size(120.dp)
+            modifier = Modifier.size(160.dp)
         )
     }
 }
