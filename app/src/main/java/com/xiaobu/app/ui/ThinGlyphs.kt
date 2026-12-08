@@ -571,6 +571,51 @@ fun FolderOutlineGlyph(tint: Color, modifier: Modifier = Modifier) {
 }
 
 /**
+ * 文档行文件夹图标（对照官方图二 191124 实测，2026-12-08 修正）：
+ * 官方不是描边空文件夹，而是实心深灰文件夹（墨迹 78×66px≈26×22dp，
+ * 身 #59595C、标签 #38383B 两色），看着敦实；旧版 FolderOutlineGlyph
+ * 是 1.5dp 细线空心，看着单薄发虚。改为实心两色填充。
+ * 深色模式用浅一档的灰，保证在深底上可见。
+ */
+@Composable
+fun FolderSolidGlyph(
+    bodyColor: Color = Color(0xFF59595C),
+    tabColor: Color = Color(0xFF38383B),
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier.size(26.dp, 24.dp)) {
+        val w = size.width
+        val h = size.height
+        // 文件夹主体（实心）。
+        val body = Path().apply {
+            moveTo(w * 0.02f, h * 0.88f)
+            lineTo(w * 0.02f, h * 0.16f)
+            quadraticBezierTo(w * 0.02f, h * 0.04f, w * 0.10f, h * 0.04f)
+            lineTo(w * 0.34f, h * 0.04f)
+            lineTo(w * 0.42f, h * 0.22f)
+            lineTo(w * 0.90f, h * 0.22f)
+            quadraticBezierTo(w * 0.98f, h * 0.22f, w * 0.98f, h * 0.30f)
+            lineTo(w * 0.98f, h * 0.88f)
+            quadraticBezierTo(w * 0.98f, h * 0.96f, w * 0.90f, h * 0.96f)
+            lineTo(w * 0.10f, h * 0.96f)
+            quadraticBezierTo(w * 0.02f, h * 0.96f, w * 0.02f, h * 0.88f)
+            close()
+        }
+        drawPath(body, bodyColor)
+        // 左上翘起的标签（深一色）。
+        val tab = Path().apply {
+            moveTo(w * 0.02f, h * 0.22f)
+            lineTo(w * 0.02f, h * 0.16f)
+            quadraticBezierTo(w * 0.02f, h * 0.04f, w * 0.10f, h * 0.04f)
+            lineTo(w * 0.34f, h * 0.04f)
+            lineTo(w * 0.42f, h * 0.22f)
+            close()
+        }
+        drawPath(tab, tabColor)
+    }
+}
+
+/**
  * 文档行默认图标（对照官方图二 191124，逐像素复核 2026-12-07）：
  * 白底圆角框内的迷你列表，4 行“圆点+横线”（官方约 21×26dp，4 行）。
  * 旧版用 16dp Material FormatListBulleted，只有 3 行、字形小，看着偏上。
@@ -582,10 +627,19 @@ fun DocListGlyph(tint: Color, modifier: Modifier = Modifier) {
         val s = 1.2.dp.toPx()
         val w = size.width
         val h = size.height
+        // 官方图二 191124：4 行横线长短不一（第 2 行断成两段短线，第 3 行中等），
+        // 不是 4 条等长直线；旧版 4 条等长看着呆板。按官方改。
         for (i in 0 until 4) {
             val cy = h * (0.17f + i * 0.22f)
             drawCircle(tint, radius = s * 0.9f, center = Offset(w * 0.22f, cy))
-            drawLine(tint, Offset(w * 0.36f, cy), Offset(w * 0.80f, cy), s, StrokeCap.Round)
+            when (i) {
+                1 -> {
+                    drawLine(tint, Offset(w * 0.36f, cy), Offset(w * 0.54f, cy), s, StrokeCap.Round)
+                    drawLine(tint, Offset(w * 0.60f, cy), Offset(w * 0.80f, cy), s, StrokeCap.Round)
+                }
+                2 -> drawLine(tint, Offset(w * 0.36f, cy), Offset(w * 0.68f, cy), s, StrokeCap.Round)
+                else -> drawLine(tint, Offset(w * 0.36f, cy), Offset(w * 0.80f, cy), s, StrokeCap.Round)
+            }
         }
     }
 }

@@ -52,7 +52,7 @@ import androidx.compose.ui.window.Dialog
 import com.xiaobu.app.data.Doc
 import com.xiaobu.app.ui.CheckGlyph
 import com.xiaobu.app.ui.DocListGlyph
-import com.xiaobu.app.ui.FolderOutlineGlyph
+import com.xiaobu.app.ui.FolderSolidGlyph
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
 import com.xiaobu.app.util.formatEditTime
@@ -89,7 +89,13 @@ fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
             modifier = modifier.size(26.dp, 24.dp),
             contentAlignment = Alignment.Center
         ) {
-            FolderOutlineGlyph(tint = Color(0xFF8E8E93))
+            // 官方是实心深灰文件夹（身 #59595C、标签 #38383B），不是细线空心。
+            // 深色模式用浅一档的灰，保证在深底上可见。
+            if (palette.isDark) {
+                FolderSolidGlyph(bodyColor = Color(0xFF8E8E93), tabColor = Color(0xFF6E6E72))
+            } else {
+                FolderSolidGlyph()
+            }
         }
     } else {
         Box(
@@ -98,7 +104,9 @@ fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
                 .shadow(2.dp, RoundedCornerShape(4.dp))
                 .clip(RoundedCornerShape(4.dp))
                 .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
-                .border(1.dp, palette.divider, RoundedCornerShape(4.dp)),
+                // 官方卡片边框是看得见的中灰（约 #B2B4B3–#D9D9D9），旧版 palette.divider
+                // 太浅（约 #EBECEC），卡片看着没边、发虚。改固定中灰。
+                .border(1.dp, Color(0xFFC4C4C4), RoundedCornerShape(4.dp)),
             contentAlignment = Alignment.Center
         ) {
             DocListGlyph(tint = palette.hint)
