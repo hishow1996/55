@@ -1974,7 +1974,16 @@ fun EditorScreen(nav: NavActions, docId: String) {
                     Modifier.fillMaxWidth().height(48.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("展开 / 折叠", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Normal)
+                    // 标题 15sp 单行：17sp 时“展开 / 折叠”宽约 84dp，塞不进 80dp 菜单
+                    // 会折成两行、把菜单撑高、底缘压到胶囊上（图二 184938）；官方标题
+                    // 一行，15sp 约 71dp 能放下。maxLines=1 兜底，绝不换行。
+                    Text(
+                        "展开 / 折叠",
+                        color = palette.text,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Normal,
+                        maxLines = 1
+                    )
                 }
                 Box(
                     Modifier.align(Alignment.CenterHorizontally).width(23.dp).height(1.dp)
