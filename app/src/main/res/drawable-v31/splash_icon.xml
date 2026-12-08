@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ 系统启动页图标画布固定 288dp，四周内缩后图案按 160dp 画布显示，与启动窗口一致。 -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_launcher_foreground"
+    android:inset="22.22%" />

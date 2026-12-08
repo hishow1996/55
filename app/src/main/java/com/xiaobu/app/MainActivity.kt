@@ -38,6 +38,8 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 界面重建时不会再走闪屏，直接换回纯白窗口背景。
+        if (savedInstanceState != null) window.setBackgroundDrawableResource(android.R.color.white)
         App.repo = (application as XiaobuApp).repo
         // 启动意图：快捷方式 / 磁贴 / 小部件 / 待办提醒带入的动作，
         // 在 SplashScreen 的 onDone 回调里处理（见下方 pendingAction）。
