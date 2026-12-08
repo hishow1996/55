@@ -573,16 +573,27 @@ fun EditorScreen(nav: NavActions, docId: String) {
 
     /** 空节点按退格删除，并回到上一可见节点。
      * 官方：删到只剩第一行（唯一可见节点），这一级的圆心不能再删；
-     * 否则文档会剩 0 个节点、没地方打字。直接留住该节点，焦点不动。 */
+     * 否则文档会剩 0 个节点、没地方打字。直接留住该节点，焦点不动。
+     * 但“只剩一个”要按整个文档算，不能按当前聚焦页算：
+     * 聚焦子页里 visible 含焦点根节点本身，删光子节点后 visible 只剩根节点，
+     * 旧的 visible.size<=1 会卡住、根节点的圆心删不掉，用户就删不回上一级。
+     * 改成全文档只剩 1 个节点时才不删；删焦点根节点后回到上一级。 */
     fun backspaceEmpty(node: Node) {
-        if (visible.size <= 1) return
+        if (allNodes.size <= 1) return
         val idx = visible.indexOfFirst { it.node.id == node.id }
         val prev = if (idx > 0) visible[idx - 1].node else null
+        val isFocusRoot = node.id == focusRootId
+        val parentId = node.parentId
         scope.launch {
             pushSnapshot()
             repo.deleteNode(node)
             repo.refreshDocStats(docId)
-            if (prev != null) {
+            if (isFocusRoot) {
+                // 删的是当前聚焦的根节点：回到上一级（顶级则回全部）。
+                focusRootId = parentId
+                selectedNodeId = parentId
+                focusedNodeId = parentId
+            } else if (prev != null) {
                 selectedNodeId = prev.id
                 focusedNodeId = prev.id
             }
