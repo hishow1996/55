@@ -130,6 +130,7 @@ import com.xiaobu.app.ui.FolderFilledGlyph
 import com.xiaobu.app.ui.ImportFilledGlyph
 import com.xiaobu.app.ui.AudioWaveGlyph
 import com.xiaobu.app.ui.ClipboardOutlineGlyph
+import com.xiaobu.app.ui.CoverPresets
 import com.xiaobu.app.ui.CoverTagGlyph
 import com.xiaobu.app.ui.SwapHorizGlyph
 import com.xiaobu.app.ui.nav.NavActions
@@ -841,22 +842,29 @@ fun HomeScreen(nav: NavActions) {
         }
     }
 
-    // 更换封面 BottomSheet：选一格预设色设为文件夹封面，或恢复默认。
+    // 更换封面 BottomSheet（对照官方图二/图三）：官方这个弹层顶部有拖动横杠，
+    // 与文档/文件夹菜单（无横杠）不同，这里保留默认 dragHandle。
     coverTarget?.let { doc ->
         ModalBottomSheet(
             onDismissRequest = { coverTarget = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = palette.bg,
-            dragHandle = null
+            containerColor = palette.bg
         ) {
             CoverPickerSheet(
                 doc = doc,
                 onDismiss = { coverTarget = null },
-                onPick = { color ->
+                onPickSolid = { color ->
                     scope.launch {
                         repo.setCover(doc, color)
                         coverTarget = null
                         toast(if (color == 0) "已恢复默认封面" else "已更换封面")
+                    }
+                },
+                onPickPreset = { presetId ->
+                    scope.launch {
+                        repo.setCoverPreset(doc, presetId)
+                        coverTarget = null
+                        toast("已更换封面")
                     }
                 }
             )
@@ -1695,12 +1703,16 @@ private fun FolderMenuSheet(
     }
 }
 
-/** 更换封面：选一格预设色设为文件夹封面（DocCover 会显示色块），或恢复默认（文件夹图标）。 */
+/** 更换封面（对照官方图二/图三 152347/152353）：
+ * 底部弹层带拖动横杠、标题“更换封面”居中，内容可滚动，分组：
+ * 纯色（8 格实测色）/ 流体渐变（8）/ 自然肌理 / 自然植被 / 抽象色彩 / 地质地貌（各 4）。
+ * 每组 4 列圆角竖卡，选中项外圈灰环。纯色写 coverColor，渐变写 coverPreset。 */
 @Composable
 private fun CoverPickerSheet(
     doc: Doc,
     onDismiss: () -> Unit,
-    onPick: (Int) -> Unit
+    onPickSolid: (Int) -> Unit,
+    onPickPreset: (Int) -> Unit
 ) {
     val palette = LocalPalette.current
     Column(modifier = Modifier.padding(top = 4.dp, bottom = 24.dp)) {
@@ -1710,13 +1722,14 @@ private fun CoverPickerSheet(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Spacer(Modifier.weight(1f))
             Text(
                 text = "更换封面",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = palette.text,
-                modifier = Modifier.weight(1f)
+                color = palette.text
             )
+            Spacer(Modifier.weight(1f))
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -1728,45 +1741,101 @@ private fun CoverPickerSheet(
                 CloseGlyph(tint = palette.icon, glyphSize = 20.dp)
             }
         }
-        // 8 格预设色 + 恢复默认。
-        val colors = listOf(
-            0xFF59595C.toInt(), 0xFF8E6E53.toInt(), 0xFF7A9A5B.toInt(), 0xFF5B7A9A.toInt(),
-            0xFF9A5B6E.toInt(), 0xFF6E5B9A.toInt(), 0xFFB08A3C.toInt(), 0xFF4A7A6E.toInt()
-        )
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
         ) {
-            colors.forEach { c ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .aspectRatio(1f)
-                        .clip(CircleShape)
-                        .background(Color(c))
-                        .clickable { onPick(c) }
-                        .border(
-                            width = if (doc.coverColor == c) 2.dp else 0.dp,
-                            color = if (doc.coverColor == c) palette.text else Color.Transparent,
-                            shape = CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (doc.coverColor == c) {
-                        CheckGlyph(tint = Color.White)
+            // 纯色。
+            CoverSectionTitle("纯色")
+            CoverGrid(
+                count = CoverPresets.solidColors.size,
+                isSelected = { i -> doc.coverPreset == 0 && doc.coverColor == CoverPresets.solidColors[i] },
+                onClick = { i -> onPickSolid(CoverPresets.solidColors[i]) }
+            ) { i ->
+                Box(Modifier.fillMaxSize().background(Color(CoverPresets.solidColors[i])))
+            }
+            // 渐变分组。
+            CoverPresets.sections.forEach { section ->
+                CoverSectionTitle(section.title)
+                CoverGrid(
+                    count = section.presets.size,
+                    isSelected = { i -> doc.coverPreset == section.presets[i].id },
+                    onClick = { i -> onPickPreset(section.presets[i].id) }
+                ) { i ->
+                    val preset = section.presets[i]
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawRect(brush = CoverPresets.brush(preset, size))
                     }
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            TextButton(
+                onClick = { onPickSolid(0) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("恢复默认封面", color = palette.hint, fontSize = 15.sp)
+            }
         }
-        TextButton(
-            onClick = { onPick(0) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-        ) {
-            Text("恢复默认封面", color = palette.hint, fontSize = 15.sp)
+    }
+}
+
+/** 封面分组标题。 */
+@Composable
+private fun CoverSectionTitle(title: String) {
+    val palette = LocalPalette.current
+    Text(
+        text = title,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Bold,
+        color = palette.text,
+        modifier = Modifier.padding(top = 16.dp, bottom = 10.dp)
+    )
+}
+
+/** 封面 4 列网格：每格竖卡（宽:高约 0.83），选中项外圈灰环 + 4dp 白隙。 */
+@Composable
+private fun CoverGrid(
+    count: Int,
+    isSelected: (Int) -> Boolean,
+    onClick: (Int) -> Unit,
+    content: @Composable (Int) -> Unit
+) {
+    val rows = (0 until count).chunked(4)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        rows.forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { i ->
+                    val selected = isSelected(i)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(0.83f)
+                    ) {
+                        if (selected) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .border(2.dp, Color(0xFF9E9E9E), RoundedCornerShape(12.dp))
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(if (selected) 4.dp else 0.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onClick(i) }
+                        ) {
+                            content(i)
+                        }
+                    }
+                }
+                // 补齐不满 4 个的最后一行，保持列宽一致。
+                repeat(4 - row.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
         }
     }
 }

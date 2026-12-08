@@ -1,5 +1,6 @@
 package com.xiaobu.app.ui.home
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -40,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.xiaobu.app.data.Doc
 import com.xiaobu.app.ui.CheckGlyph
+import com.xiaobu.app.ui.CoverPresets
 import com.xiaobu.app.ui.DocListGlyph
 import com.xiaobu.app.ui.FolderSolidGlyph
 import com.xiaobu.app.ui.theme.LocalPalette
@@ -77,26 +81,56 @@ val CoverColors: List<Int> = listOf(
 @Composable
 fun DocCover(doc: Doc, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
-    if (doc.coverColor != 0) {
+    // 文件夹有封面时显示文件夹形状本身着封面色/渐变（对照官方图一 152340：
+    // “2026行测一花生十三”换红橙封面后，列表里是红橙实心文件夹，不是矩形色块）。
+    // 文档有封面时才显示矩形封面块。
+    if (doc.isFolder) {
+        Box(
+            modifier = modifier.size(26.dp, 24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val preset = if (doc.coverPreset != 0) CoverPresets.byId(doc.coverPreset) else null
+            when {
+                preset != null -> FolderSolidGlyph(gradientPreset = preset)
+                doc.coverColor != 0 -> {
+                    // 纯色封面：身子用封面色，标签用同色加深。
+                    val c = Color(doc.coverColor)
+                    val tab = Color(
+                        (c.red * 0.65f).coerceIn(0f, 1f),
+                        (c.green * 0.65f).coerceIn(0f, 1f),
+                        (c.blue * 0.65f).coerceIn(0f, 1f),
+                        1f
+                    )
+                    FolderSolidGlyph(bodyColor = c, tabColor = tab)
+                }
+                palette.isDark -> FolderSolidGlyph(bodyColor = Color(0xFF8E8E93), tabColor = Color(0xFF6E6E72))
+                else -> FolderSolidGlyph()
+            }
+        }
+    } else if (doc.coverPreset != 0) {
+        // 文档渐变封面：矩形渐变块。
+        val preset = CoverPresets.byId(doc.coverPreset)
+        Box(
+            modifier = modifier
+                .size(32.dp, 38.dp)
+                .clip(RoundedCornerShape(4.dp))
+        ) {
+            if (preset != null) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawRoundRect(
+                        brush = CoverPresets.brush(preset, size),
+                        cornerRadius = CornerRadius(4.dp.toPx())
+                    )
+                }
+            }
+        }
+    } else if (doc.coverColor != 0) {
         Box(
             modifier = modifier
                 .size(32.dp, 38.dp)
                 .clip(RoundedCornerShape(4.dp))
                 .background(Color(doc.coverColor))
         )
-    } else if (doc.isFolder) {
-        Box(
-            modifier = modifier.size(26.dp, 24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            // 官方是实心深灰文件夹（身 #59595C、标签 #38383B），不是细线空心。
-            // 深色模式用浅一档的灰，保证在深底上可见。
-            if (palette.isDark) {
-                FolderSolidGlyph(bodyColor = Color(0xFF8E8E93), tabColor = Color(0xFF6E6E72))
-            } else {
-                FolderSolidGlyph()
-            }
-        }
     } else {
         Box(
             modifier = modifier

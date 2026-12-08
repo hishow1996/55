@@ -581,12 +581,14 @@ fun FolderOutlineGlyph(tint: Color, modifier: Modifier = Modifier) {
 fun FolderSolidGlyph(
     bodyColor: Color = Color(0xFF59595C),
     tabColor: Color = Color(0xFF38383B),
+    gradientPreset: CoverPresets.Preset? = null,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier.size(26.dp, 24.dp)) {
         val w = size.width
         val h = size.height
-        // 文件夹主体（实心）。
+        // 文件夹主体（实心）。gradientPreset 非空时用对应画笔（渐变封面，含径向），
+        // 整只文件夹都是渐变；否则用纯色 bodyColor + 深一色的标签。
         val body = Path().apply {
             moveTo(w * 0.02f, h * 0.88f)
             lineTo(w * 0.02f, h * 0.16f)
@@ -601,17 +603,21 @@ fun FolderSolidGlyph(
             quadraticBezierTo(w * 0.02f, h * 0.96f, w * 0.02f, h * 0.88f)
             close()
         }
-        drawPath(body, bodyColor)
-        // 左上翘起的标签（深一色）。
-        val tab = Path().apply {
-            moveTo(w * 0.02f, h * 0.22f)
-            lineTo(w * 0.02f, h * 0.16f)
-            quadraticBezierTo(w * 0.02f, h * 0.04f, w * 0.10f, h * 0.04f)
-            lineTo(w * 0.34f, h * 0.04f)
-            lineTo(w * 0.42f, h * 0.22f)
-            close()
+        if (gradientPreset != null) {
+            drawPath(body, CoverPresets.brush(gradientPreset, size))
+        } else {
+            drawPath(body, bodyColor)
+            // 左上翘起的标签（深一色）。
+            val tab = Path().apply {
+                moveTo(w * 0.02f, h * 0.22f)
+                lineTo(w * 0.02f, h * 0.16f)
+                quadraticBezierTo(w * 0.02f, h * 0.04f, w * 0.10f, h * 0.04f)
+                lineTo(w * 0.34f, h * 0.04f)
+                lineTo(w * 0.42f, h * 0.22f)
+                close()
+            }
+            drawPath(tab, tabColor)
         }
-        drawPath(tab, tabColor)
     }
 }
 

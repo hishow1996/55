@@ -18,7 +18,8 @@ data class Doc(
     var isTemplate: Boolean = false,
     var isTrash: Boolean = false,
     var trashedAt: Long? = null,
-    var coverColor: Int = 0, // 0=默认，否则 ARGB 整数
+    var coverColor: Int = 0, // 0=默认，否则 ARGB 整数（纯色封面）
+    var coverPreset: Int = 0, // 0=无，否则渐变/图片封面预设编号（1..N，见 CoverPresets）
     var isShortcut: Boolean = false, // 快速访问
     var isEncrypted: Boolean = false,
     var passwordHash: String? = null, // SHA-256 hex
