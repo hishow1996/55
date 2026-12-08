@@ -1627,7 +1627,16 @@ fun EditorScreen(nav: NavActions, docId: String) {
                     resizingImageNodeId = null
                 }
             } }
-            val onBulletClickStable: (Node) -> Unit = remember(scope, repo, readOnlyRef, allNodesRef) { { node ->
+            val onBulletClickStable: (Node) -> Unit = remember(readOnlyRef) { { node ->
+                // 官方：点黑圆心进入该节点的单独编辑页（聚焦），有无子节点都能进；
+                // 折叠/展开改由行尾三角做。
+                if (!readOnlyRef.value) {
+                    descEditingNodeId = null
+                    focusRootId = node.id
+                }
+            } }
+            val onCollapseToggleStable: (Node) -> Unit = remember(scope, repo, readOnlyRef, allNodesRef) { { node ->
+                // 行尾三角：折叠/展开子节点（有子节点才有效）。
                 if (!readOnlyRef.value) {
                     descEditingNodeId = null
                     if (allNodesRef.value.any { it.parentId == node.id }) {
@@ -1789,6 +1798,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             onEdit = onEditStable,
                             onFocus = onFocusStable,
                             onBulletClick = onBulletClickStable,
+                            onCollapseToggle = onCollapseToggleStable,
                             onTextClickEnterTopic = onTextClickEnterTopicStable,
                             onTodoToggle = onTodoToggleStable,
                             onImageClick = onImageClickStable,
@@ -2432,6 +2442,7 @@ private fun NodeRow(
     onBackspaceEmpty: (Node) -> Unit,
     onFocus: (Node) -> Unit,
     onBulletClick: (Node) -> Unit,
+    onCollapseToggle: (Node) -> Unit,
     onTextClickEnterTopic: (Node) -> Unit,
     onTodoToggle: (Node) -> Unit,
     onImageClick: (Node) -> Unit,
@@ -2924,7 +2935,7 @@ private fun NodeRow(
                     Modifier
                         .padding(top = 2.dp, start = 8.dp)
                         .size(24.dp)
-                        .clickable { onBulletClick(node) },
+                        .clickable { onCollapseToggle(node) },
                     contentAlignment = Alignment.Center
                 ) {
                     CollapseTriangleGlyph(expanded = !node.collapsed, tint = palette.hint, glyphSize = 18.dp)
