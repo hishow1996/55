@@ -722,8 +722,10 @@ fun SwapHorizGlyph(tint: Color, modifier: Modifier = Modifier) {
 }
 
 /**
- * 文件夹菜单“更换封面”图标（对照官方图二 144852）：尖顶标签形轮廓，
- * 顶下一个小圆点（标签孔）+ 中间两条短横线。1.5dp 描边。
+ * 文件夹菜单“更换封面”图标（对照官方图二 180110 实测）：不是标签，是镂空闪电
+ * 轮廓（与快速访问的闪电同形）。官方闪电墨迹约 13.3×18.7dp，轮廓为折线闪电：
+ * 顶边微斜、左缘中段内折、右缘中段外凸成尖、下端收尖。1.5dp 描边。
+ * 名字仍叫 CoverTagGlyph（调用处与红线引用不变），画的是闪电。
  */
 @Composable
 fun CoverTagGlyph(tint: Color, modifier: Modifier = Modifier) {
@@ -731,25 +733,19 @@ fun CoverTagGlyph(tint: Color, modifier: Modifier = Modifier) {
         val s = 1.5.dp.toPx()
         val w = size.width
         val h = size.height
-        val stroke = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val tag = Path().apply {
-            moveTo(w * 0.50f, h * 0.04f)
-            lineTo(w * 0.88f, h * 0.30f)
-            lineTo(w * 0.78f, h * 0.38f)
-            lineTo(w * 0.78f, h * 0.88f)
-            quadraticBezierTo(w * 0.78f, h * 0.96f, w * 0.70f, h * 0.96f)
-            lineTo(w * 0.30f, h * 0.96f)
-            quadraticBezierTo(w * 0.22f, h * 0.96f, w * 0.22f, h * 0.88f)
-            lineTo(w * 0.22f, h * 0.38f)
-            lineTo(w * 0.12f, h * 0.30f)
+        // 官方闪电（由 HomeScreen 的 flashBoltPath 等比缩到 13.3×18.7dp，居中）：
+        // 顶左 → 左缘下 → 内折 → 下端尖 → 右缘外凸尖 → 内折 → 顶右 → 闭合。
+        val bolt = Path().apply {
+            moveTo(w * 0.22f, h * 0.11f)
+            lineTo(w * 0.22f, h * 0.50f)
+            lineTo(w * 0.38f, h * 0.50f)
+            lineTo(w * 0.38f, h * 0.89f)
+            lineTo(w * 0.78f, h * 0.39f)
+            lineTo(w * 0.57f, h * 0.39f)
+            lineTo(w * 0.78f, h * 0.11f)
             close()
         }
-        drawPath(tag, tint, style = stroke)
-        // 标签孔。
-        drawCircle(tint, radius = s * 0.9f, center = Offset(w * 0.50f, h * 0.20f))
-        // 中间两条短横线。
-        drawLine(tint, Offset(w * 0.36f, h * 0.48f), Offset(w * 0.64f, h * 0.48f), s, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.36f, h * 0.64f), Offset(w * 0.64f, h * 0.64f), s, StrokeCap.Round)
+        drawPath(bolt, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
