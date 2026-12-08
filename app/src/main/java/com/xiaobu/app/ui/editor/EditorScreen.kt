@@ -579,8 +579,11 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
     }
 
-    /** 空节点按退格删除，并回到上一可见节点。 */
+    /** 空节点按退格删除，并回到上一可见节点。
+     * 官方：删到只剩第一行（唯一可见节点），这一级的圆心不能再删；
+     * 否则文档会剩 0 个节点、没地方打字。直接留住该节点，焦点不动。 */
     fun backspaceEmpty(node: Node) {
+        if (visible.size <= 1) return
         val idx = visible.indexOfFirst { it.node.id == node.id }
         val prev = if (idx > 0) visible[idx - 1].node else null
         scope.launch {
