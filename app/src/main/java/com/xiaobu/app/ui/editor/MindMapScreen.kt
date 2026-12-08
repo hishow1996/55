@@ -44,7 +44,7 @@ import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Search
@@ -172,12 +172,13 @@ fun MindMapScreen(nav: NavActions, docId: String) {
     }
     val textMeasurer = rememberTextMeasurer()
 
-    // 视图：0=大纲 1=画布；未选过时有节点进大纲、空文档进画布；切换后记住选择
+    // 视图：0=大纲 1=画布。官方导图页只有导图视图（图二），没有第三个页面；
+    // 未选过时默认进画布（旧版有节点默认进大纲，会导致点导图图标落到大纲）。
     val viewPrefs = remember {
         context.getSharedPreferences("xiaobu_prefs", Context.MODE_PRIVATE)
     }
     var viewMode by remember { mutableStateOf(viewPrefs.getInt("mindmap_view_$docId", -1)) }
-    val effectiveView = if (viewMode < 0) (if (nodes.isEmpty()) 1 else 0) else viewMode
+    val effectiveView = if (viewMode < 0) 1 else viewMode
     fun setView(mode: Int) {
         viewMode = mode
         viewPrefs.edit().putInt("mindmap_view_$docId", mode).apply()
@@ -368,7 +369,9 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                         }
                     }
                 } else {
-                    IconButton(onClick = { setView(0); focusId = null }) {
+                    // 汉堡（目录）：官方只有编辑器与导图两个页面，没有第三个页面；
+                    // 旧版点开导图页内部的大纲视图，现改成回编辑器（在编辑器里点汉堡开目录抽屉）。
+                    IconButton(onClick = { nav.backToEditor(docId) }) {
                         Icon(
                             imageVector = Icons.Outlined.Menu,
                             contentDescription = "目录",
@@ -380,7 +383,11 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                     }
                     Spacer(Modifier.weight(1f))
                 }
-                IconButton(onClick = { setView(1 - effectiveView) }) {
+                // 右二切换（对照官方图一/图二）：只在编辑器与导图之间来回切，没有其他页面。
+                // 导图视图时点列表图标回编辑器（弹掉导图页，不叠栈）；大纲视图时点导图图标进导图。
+                IconButton(onClick = {
+                    if (effectiveView == 1) nav.backToEditor(docId) else setView(1)
+                }) {
                     Icon(
                         imageVector = if (effectiveView == 0) Icons.Outlined.AccountTree else Icons.Outlined.List,
                         contentDescription = if (effectiveView == 0) "切换到导图" else "切换到大纲",
@@ -390,7 +397,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                 Box {
                     IconButton(onClick = { showMoreMenu = true }) {
                         Icon(
-                            imageVector = Icons.Outlined.MoreVert,
+                            imageVector = Icons.Outlined.MoreHoriz,
                             contentDescription = "更多",
                             tint = palette.icon
                         )
@@ -409,7 +416,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                         )
                         DropdownMenuItem(
                             text = { Text("目录", color = palette.text) },
-                            onClick = { showMoreMenu = false; setView(0); focusId = null }
+                            onClick = { showMoreMenu = false; nav.backToEditor(docId) }
                         )
                         DropdownMenuItem(
                             text = { Text("保存为模板", color = palette.text) },

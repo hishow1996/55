@@ -1219,7 +1219,13 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     Text("退出", color = XiaobuColors.Primary, fontSize = 16.sp)
                                 }
                             } else {
-                                IconButton(onClick = { nav.openMindMap(docId) }) {
+                                IconButton(onClick = {
+                                    // 官方：点导图图标进导图页（图二），每次都落在导图视图。
+                                    // 导图页按文档记视图偏好，不先写死会落到它内部的大纲视图。
+                                    context.getSharedPreferences("xiaobu_prefs", Context.MODE_PRIVATE)
+                                        .edit().putInt("mindmap_view_$docId", 1).apply()
+                                    nav.openMindMap(docId)
+                                }) {
                                     OutlineGlyph(tint = palette.icon, glyphSize = 24.dp)
                                 }
                                 IconButton(onClick = { showMenu = true }) {

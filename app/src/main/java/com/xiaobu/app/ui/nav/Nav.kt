@@ -36,6 +36,13 @@ class NavActions(private val nav: NavController) {
     }
     fun openEditor(docId: String) = nav.navigate(Routes.editor(docId))
     fun openMindMap(docId: String) = nav.navigate(Routes.mindmap(docId))
+    /** 从导图页回编辑器（对照官方右二切换）：弹掉导图页再进编辑器。
+     * 若栈里已有该文档的编辑器（从编辑器切过来），launchSingleTop 复用它；
+     * 若从首页直接进导图，栈里没有编辑器，则新建一个。来回切不叠栈。 */
+    fun backToEditor(docId: String) = nav.navigate(Routes.editor(docId)) {
+        popUpTo(Routes.mindmap(docId)) { inclusive = true }
+        launchSingleTop = true
+    }
     fun openSearch() = nav.navigate(Routes.SEARCH)
     fun openMove(docIds: List<String>) = nav.navigate(Routes.move(docIds))
     fun openTrash() = nav.navigate(Routes.TRASH)
