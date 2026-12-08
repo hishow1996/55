@@ -1974,13 +1974,13 @@ fun EditorScreen(nav: NavActions, docId: String) {
                     Modifier.fillMaxWidth().height(48.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    // 标题 15sp 单行：17sp 时“展开 / 折叠”宽约 84dp，塞不进 80dp 菜单
-                    // 会折成两行、把菜单撑高、底缘压到胶囊上（图二 184938）；官方标题
-                    // 一行，15sp 约 71dp 能放下。maxLines=1 兜底，绝不换行。
+                    // 标题 12sp 单行：官方实测标题墨迹宽 171px=57dp（“展开 / 折叠”
+                    // 4 字 +“ / ”），字号约 11sp；17sp/15sp 都偏大。
+                    // 12sp 约 60dp 能放下，maxLines=1 兜底，绝不换行。
                     Text(
                         "展开 / 折叠",
                         color = palette.text,
-                        fontSize = 15.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Normal,
                         maxLines = 1
                     )
@@ -2003,7 +2003,9 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             .clickable { showExpandMenu = false; action() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(label, color = palette.text, fontSize = 17.sp)
+                        // 四项 13sp：官方实测“全部主题”墨迹宽 157px=52.3dp，4 字每字
+                        // 13.1dp，字号约 13sp；17sp 偏大。行高 41dp、菜单高 216dp 不变。
+                        Text(label, color = palette.text, fontSize = 13.sp)
                     }
                     if (idx < levels.size - 1) {
                         Box(
