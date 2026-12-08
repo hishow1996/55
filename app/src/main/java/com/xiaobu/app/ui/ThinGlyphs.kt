@@ -230,19 +230,20 @@ fun ExpandCollapseGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: D
         val s = 1.5.dp.toPx()
         val w = size.width
         val h = size.height
-        drawLine(tint, Offset(w * 0.05f, h * 0.27f), Offset(w * 0.48f, h * 0.27f), s, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.05f, h * 0.50f), Offset(w * 0.48f, h * 0.50f), s, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.05f, h * 0.73f), Offset(w * 0.48f, h * 0.73f), s, StrokeCap.Round)
+        // 墨迹宽约 19.3dp（对照官方图 170433）：横线左起 0.02，箭头右到 0.98。
+        drawLine(tint, Offset(w * 0.02f, h * 0.27f), Offset(w * 0.48f, h * 0.27f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.02f, h * 0.50f), Offset(w * 0.48f, h * 0.50f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.02f, h * 0.73f), Offset(w * 0.48f, h * 0.73f), s, StrokeCap.Round)
         val down = Path().apply {
             moveTo(w * 0.63f, h * 0.17f)
             lineTo(w * 0.80f, h * 0.37f)
-            lineTo(w * 0.97f, h * 0.17f)
+            lineTo(w * 0.98f, h * 0.17f)
         }
         drawPath(down, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
         val up = Path().apply {
             moveTo(w * 0.63f, h * 0.83f)
             lineTo(w * 0.80f, h * 0.63f)
-            lineTo(w * 0.97f, h * 0.83f)
+            lineTo(w * 0.98f, h * 0.83f)
         }
         drawPath(up, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
@@ -306,7 +307,8 @@ fun LockOpenGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24
         )
         // 钥匙孔：中央竖线
         drawLine(tint, Offset(w * 0.50f, h * 0.67f), Offset(w * 0.50f, h * 0.81f), s, StrokeCap.Round)
-        // 锁环：左腿接锁体，顶部半圆，右腿抬起、不到锁体
+        // 锁环：左腿接锁体，顶部半圆，右腿抬起并向外斜出（对照官方开锁图：
+        // 右臂斜向右下、末端超出锁体右缘，总宽约 19dp），不到锁体、留开口。
         val shackle = Path().apply {
             moveTo(w * 0.34f, h * 0.56f)
             lineTo(w * 0.34f, h * 0.26f)
@@ -316,7 +318,7 @@ fun LockOpenGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24
                 sweepAngleDegrees = 180f,
                 forceMoveTo = false
             )
-            lineTo(w * 0.66f, h * 0.38f)
+            lineTo(w * 0.82f, h * 0.40f)
         }
         drawPath(shackle, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
@@ -332,11 +334,12 @@ fun SearchGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 20.d
         val s = 1.5.dp.toPx()
         val w = size.width
         val h = size.height
-        drawLine(tint, Offset(w * 0.03f, h * 0.14f), Offset(w * 0.97f, h * 0.14f), s, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.03f, h * 0.49f), Offset(w * 0.48f, h * 0.49f), s, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.03f, h * 0.83f), Offset(w * 0.48f, h * 0.83f), s, StrokeCap.Round)
+        // 墨迹宽约 19.3dp、高约 15.3dp（对照官方图 170433）：首行左起 0.02，手柄右到 0.98。
+        drawLine(tint, Offset(w * 0.02f, h * 0.14f), Offset(w * 0.97f, h * 0.14f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.02f, h * 0.49f), Offset(w * 0.48f, h * 0.49f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.02f, h * 0.83f), Offset(w * 0.48f, h * 0.83f), s, StrokeCap.Round)
         drawCircle(tint, radius = w * 0.18f, center = Offset(w * 0.73f, h * 0.65f), style = Stroke(width = s))
-        drawLine(tint, Offset(w * 0.85f, h * 0.77f), Offset(w * 0.97f, h * 0.89f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.85f, h * 0.77f), Offset(w * 0.98f, h * 0.89f), s, StrokeCap.Round)
     }
 }
 
