@@ -1,6 +1,9 @@
 package com.xiaobu.app
 
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.LaunchedEffect
@@ -36,9 +39,13 @@ import com.xiaobu.app.ui.theme.XiaobuTheme
 import com.xiaobu.app.util.getOrCreateTodayNote
 import kotlinx.coroutines.launch
 
+/** 启动页最短停留时间（毫秒），想更快或更久就改这个数。 */
+private const val SPLASH_MIN_MS = 500L
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val splashEnd = SystemClock.uptimeMillis() + SPLASH_MIN_MS
         App.repo = (application as XiaobuApp).repo
         // 启动意图：快捷方式 / 磁贴 / 小部件 / 待办提醒带入的动作，
         // 进入导航后处理（见下方 pendingAction）。界面重建时不重复执行。
@@ -52,7 +59,7 @@ class MainActivity : ComponentActivity() {
             var pendingAction by remember { mutableStateOf(launchAction) }
             var pendingOpenDocId by remember { mutableStateOf(launchOpenDocId) }
             val scope = rememberCoroutineScope()
-            // 启动图案由系统启动窗口显示；首帧画出后把窗口背景换回纯白。
+            // 启动图案由系统启动窗口显示；界面就绪后把本窗口背景换回纯白。
             LaunchedEffect(Unit) {
                 withFrameNanos { }
                 window.setBackgroundDrawableResource(android.R.color.white)
@@ -126,5 +133,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        if (savedInstanceState == null) holdSplashUntil(splashEnd)
+    }
+
+    /** 到点前不画第一帧，系统启动页（图案）继续留在屏幕上；界面在底下照常加载。 */
+    private fun holdSplashUntil(endUptimeMs: Long) {
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (SystemClock.uptimeMillis() < endUptimeMs) return false
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
     }
 }
