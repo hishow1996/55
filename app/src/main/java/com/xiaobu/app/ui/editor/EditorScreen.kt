@@ -1935,12 +1935,13 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
     }
 
-    // 展开 / 折叠：浅灰圆角弹窗，锚定在胶囊第 3 个图标上方（对照官方图6实测：宽约 84dp、
-    // 高约 205dp、背景 #EFF0F2、标题居中 17sp、项间为短居中分隔线、菜单底贴按钮顶上方 8dp）。
+    // 展开 / 折叠：浅灰圆角弹窗，紧挨在胶囊第 3 个图标上方（对照官方图 164304 实测：
+    // 宽约 80dp、背景 #EFF0F2、标题居中 17sp、项间为短居中分隔线、菜单底贴按钮顶上方 8dp、
+    // 标题行 48dp、每项约 41dp）。
     if (showExpandMenu) {
         val density = LocalDensity.current
-        val menuWidth = 84.dp
-        val menuHeight = 208.dp
+        val menuWidth = 80.dp
+        val menuHeight = 216.dp
         val bounds = expandButtonBounds
         val menuOffset = if (bounds != null) {
             with(density) {
@@ -1984,7 +1985,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(39.dp)
+                            .height(41.dp)
                             .clickable { showExpandMenu = false; action() },
                         contentAlignment = Alignment.Center
                     ) {
