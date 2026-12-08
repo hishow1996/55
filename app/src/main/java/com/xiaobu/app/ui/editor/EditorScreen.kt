@@ -1535,15 +1535,13 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    // ① ⊕：在当前节点下方插入空的同级节点（换行），新节点获焦、键盘弹起。
+                                    // ① ⊕：官方点底部加号是黑圆心换行，永远换第一级行（新建顶级节点），
+                                    // 不跟当前选中节点的层级走。旧版按选中节点插同级，选中深层节点会插出子级。
                                     IconButton(onClick = {
                                         if (readOnly) {
                                             toast("只读模式下不能新增主题")
                                         } else {
-                                            val anchor = (focusedNodeId ?: selectedNodeId)
-                                                ?.let { id -> allNodes.firstOrNull { it.id == id } }
-                                                ?: visible.firstOrNull()?.node
-                                            if (anchor != null) addSiblingAfter(anchor) else addRootNode()
+                                            addRootNode()
                                         }
                                     }, modifier = Modifier.size(48.dp)) {
                                         // ⊕：Material 图标墨迹比标称小（20dp 时圆约 17dp），
