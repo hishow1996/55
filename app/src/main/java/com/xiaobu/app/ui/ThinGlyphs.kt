@@ -722,10 +722,10 @@ fun SwapHorizGlyph(tint: Color, modifier: Modifier = Modifier) {
 }
 
 /**
- * 文件夹菜单“更换封面”图标（对照官方图二 180110）：是一件衣服（T 恤）轮廓，
- * 不是闪电——上轮把折线误认成闪电，错了。官方衣服墨迹约 13.3×18.7dp：
- * 顶部是领口微凹、两肩向外、短袖向两侧伸出、衣身直下、底边平直。
- * 1.5dp 描边。名字仍叫 CoverTagGlyph（调用处与红线引用不变）。
+ * 文件夹菜单“更换封面”图标（对照官方图二 180110，2026-12-08 逐像素复核）：
+ * 一件衣服（T 恤）轮廓，不是闪电。官方墨迹 66×60px（约 22×20dp，宽大于高 w/h≈1.10）：
+ * 领口浅 U 微凹、两肩向外下斜到袖尖、衣身两侧垂直、底边平直，
+ * 衣身内有两道居中短横线。1.5dp 描边。名字仍叫 CoverTagGlyph（调用处与红线引用不变）。
  */
 @Composable
 fun CoverTagGlyph(tint: Color, modifier: Modifier = Modifier) {
@@ -733,22 +733,24 @@ fun CoverTagGlyph(tint: Color, modifier: Modifier = Modifier) {
         val s = 1.5.dp.toPx()
         val w = size.width
         val h = size.height
-        // T 恤轮廓：领口微凹 → 右肩 → 右袖外缘 → 右腋 → 衣身右缘直下 →
-        // 底边 → 衣身左缘直上 → 左腋 → 左袖外缘 → 左肩 → 闭合。
+        // T 恤轮廓：领口微凹 → 右肩 → 右袖尖 → 右腋 → 衣身右缘直下 →
+        // 底边 → 衣身左缘直上 → 左腋 → 左袖尖 → 左肩 → 闭合。
+        // 比例按官方墨迹 w/h≈1.10：袖尖推到画布 x 0.04/0.96，衣身两侧到 x 0.20/0.79。
         val shirt = Path().apply {
-            moveTo(w * 0.38f, h * 0.11f)
-            quadraticBezierTo(w * 0.50f, h * 0.24f, w * 0.62f, h * 0.11f)
-            lineTo(w * 0.74f, h * 0.17f)
-            lineTo(w * 0.80f, h * 0.32f)
-            lineTo(w * 0.70f, h * 0.38f)
-            lineTo(w * 0.70f, h * 0.89f)
-            lineTo(w * 0.30f, h * 0.89f)
-            lineTo(w * 0.30f, h * 0.38f)
-            lineTo(w * 0.20f, h * 0.32f)
-            lineTo(w * 0.26f, h * 0.17f)
+            moveTo(w * 0.26f, h * 0.08f)
+            quadraticBezierTo(w * 0.485f, h * 0.28f, w * 0.71f, h * 0.08f)
+            lineTo(w * 0.96f, h * 0.37f)
+            lineTo(w * 0.79f, h * 0.52f)
+            lineTo(w * 0.79f, h * 0.89f)
+            lineTo(w * 0.20f, h * 0.89f)
+            lineTo(w * 0.20f, h * 0.52f)
+            lineTo(w * 0.04f, h * 0.37f)
             close()
         }
         drawPath(shirt, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        // 衣身内两道居中短横线（官方图二 180110 实测：x 0.40–0.58，y 0.46 与 0.65）。
+        drawLine(tint, Offset(w * 0.40f, h * 0.46f), Offset(w * 0.58f, h * 0.46f), s, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.40f, h * 0.65f), Offset(w * 0.58f, h * 0.65f), s, StrokeCap.Round)
     }
 }
 
