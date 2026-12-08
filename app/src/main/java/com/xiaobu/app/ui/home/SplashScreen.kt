@@ -18,8 +18,10 @@ import kotlinx.coroutines.delay
 /** 启动闪屏：白底 + 方案 A 大纲圆点图案（与启动图标同一图案），无文字。 */
 @Composable
 fun SplashScreen(onDone: () -> Unit) {
+    // 启动只等 300ms（之前固定 800ms，数据早就 ready 也干等，是打开应用慢的一半原因）；
+    // 300ms 够闪屏露个脸、首页数据（本地库查询很快）也基本 ready，不会闪白。
     LaunchedEffect(Unit) {
-        delay(800)
+        delay(300)
         onDone()
     }
     Box(

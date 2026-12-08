@@ -108,6 +108,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1578,6 +1579,138 @@ fun EditorScreen(nav: NavActions, docId: String) {
             },
             containerColor = palette.bg
         ) { padding ->
+            // 稳定回调（点按/滚动卡顿的主因）：之前这 20 多个 lambda 直接写在 items 里，
+            // 每次重组都新建实例，导致全部行重组。改成 remember 固定实例，内部读最新值
+            // 的用 rememberUpdatedState 包一层、回调里读 .value；局部函数用函数引用包一层。
+            // 打字/描述/表格防抖保存不再连带刷统计（统计只在增删节点与退出时刷）。
+            val readOnlyRef = rememberUpdatedState(readOnly)
+            val multiSelectingRef = rememberUpdatedState(multiSelecting)
+            val selectedNodeIdRef = rememberUpdatedState(selectedNodeId)
+            val resizingImageNodeIdRef = rememberUpdatedState(resizingImageNodeId)
+            val revealedClozeRef = rememberUpdatedState(revealedCloze)
+            val focusedTableCellRef = rememberUpdatedState(focusedTableCell)
+            val pendingTableRef = rememberUpdatedState(pendingTable)
+            val descEditingNodeIdRef = rememberUpdatedState(descEditingNodeId)
+            val allNodesRef = rememberUpdatedState(allNodes)
+            val addSiblingAfterRef = rememberUpdatedState(::addSiblingAfter)
+            val backspaceEmptyRef = rememberUpdatedState(::backspaceEmpty)
+            val moveNodeRef = rememberUpdatedState(::moveNode)
+            val enterMultiSelectRef = rememberUpdatedState(::enterMultiSelect)
+            val toggleMultiSelectRef = rememberUpdatedState(::toggleMultiSelect)
+            val onTextDebouncedStable: (Node, String) -> Unit = remember(scope, repo, docId) { { node, text ->
+                scope.launch { repo.updateNode(node.copy(text = text)) }
+            } }
+            val onEnterStable: (Node, String) -> Unit = remember(scope, repo, docId, addSiblingAfterRef) { { node, text ->
+                scope.launch { repo.updateNode(node.copy(text = text)) }
+                addSiblingAfterRef.value(node, "")
+            } }
+            val onBackspaceEmptyStable: (Node) -> Unit = remember(backspaceEmptyRef) { { node ->
+                backspaceEmptyRef.value(node)
+            } }
+            val onEditStable: () -> Unit = remember { { lastEditAt = System.currentTimeMillis() } }
+            val onFocusStable: (Node) -> Unit = remember(readOnlyRef) { { node ->
+                if (!readOnlyRef.value) {
+                    selectedNodeId = node.id
+                    focusedNodeId = node.id
+                    descEditingNodeId = null
+                    resizingImageNodeId = null
+                }
+            } }
+            val onBulletClickStable: (Node) -> Unit = remember(scope, repo, readOnlyRef, allNodesRef) { { node ->
+                if (!readOnlyRef.value) {
+                    descEditingNodeId = null
+                    if (allNodesRef.value.any { it.parentId == node.id }) {
+                        scope.launch { repo.updateNode(node.copy(collapsed = !node.collapsed)) }
+                    }
+                }
+            } }
+            val onTextClickEnterTopicStable: (Node) -> Unit = remember(readOnlyRef, selectedNodeIdRef) { { node ->
+                if (!readOnlyRef.value) {
+                    descEditingNodeId = null
+                    if (node.id != selectedNodeIdRef.value) focusRootId = node.id
+                }
+            } }
+            val onTodoToggleStable: (Node) -> Unit = remember(scope, repo, readOnlyRef) { { node ->
+                if (!readOnlyRef.value) {
+                    descEditingNodeId = null
+                    scope.launch { repo.updateNode(node.copy(todoDone = !node.todoDone)) }
+                }
+            } }
+            val onImageClickStable: (Node) -> Unit = remember(readOnlyRef, resizingImageNodeIdRef) { { node ->
+                if (!readOnlyRef.value) {
+                    descEditingNodeId = null
+                    if (resizingImageNodeIdRef.value == node.id) resizingImageNodeId = null
+                    else {
+                        resizingImageNodeId = null
+                        fullscreenImage = node
+                    }
+                }
+            } }
+            val onImageLongPressStable: (Node) -> Unit = remember(readOnlyRef) { { node ->
+                if (!readOnlyRef.value) { descEditingNodeId = null; resizingImageNodeId = node.id }
+            } }
+            val onImageResizeEndStable: (Node, Float) -> Unit = remember(scope, repo) { { node, widthDp ->
+                scope.launch { repo.updateNode(node.copy(imageWidthDp = widthDp)) }
+            } }
+            val onMoveStable: (Node, Boolean) -> Unit = remember(readOnlyRef, moveNodeRef) { { node, up ->
+                if (!readOnlyRef.value) moveNodeRef.value(node, up)
+            } }
+            val onLinkClickStable: (String) -> Unit = remember(readOnlyRef, context) { { url ->
+                if (!readOnlyRef.value) {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    } catch (e: Exception) {
+                        toast("无法打开链接")
+                    }
+                }
+            } }
+            val onClozeToggleStable: (Node) -> Unit = remember(readOnlyRef, revealedClozeRef) { { node ->
+                if (!readOnlyRef.value) {
+                    revealedCloze = if (revealedClozeRef.value.contains(node.id)) {
+                        revealedClozeRef.value - node.id
+                    } else {
+                        revealedClozeRef.value + node.id
+                    }
+                }
+            } }
+            val onTableCellFocusStable: (Node, Int, Int, Boolean) -> Unit = remember(focusedTableCellRef) { { node, r, c, focused ->
+                if (focused) {
+                    focusedTableCell = Triple(node.id, r, c)
+                    focusedNodeId = node.id
+                    selectedNodeId = node.id
+                    descEditingNodeId = null
+                } else if (focusedTableCellRef.value?.first == node.id &&
+                    focusedTableCellRef.value?.second == r && focusedTableCellRef.value?.third == c
+                ) {
+                    focusedTableCell = null
+                }
+            } }
+            val onTableDebouncedStable: (Node, TableData) -> Unit = remember(scope, repo, docId, pendingTableRef) { { node, data ->
+                scope.launch {
+                    repo.updateNode(node.copy(tableJson = tableToJson(data)))
+                    if (pendingTableRef.value?.first == node.id) pendingTable = null
+                }
+            } }
+            val onTableCellChangeStable: (Node, TableData) -> Unit = remember { { node, data ->
+                pendingTable = node.id to data
+            } }
+            val onDescEditStable: (Node) -> Unit = remember(readOnlyRef, multiSelectingRef) { { node ->
+                if (!readOnlyRef.value && !multiSelectingRef.value) descEditingNodeId = node.id
+            } }
+            val onDescBlurStable: (Node) -> Unit = remember(descEditingNodeIdRef) { { node ->
+                if (descEditingNodeIdRef.value == node.id) descEditingNodeId = null
+            } }
+            val onDescDebouncedStable: (Node, String) -> Unit = remember(scope, repo, docId) { { node, text ->
+                scope.launch { repo.updateNode(node.copy(desc = text)) }
+            } }
+            val onBulletLongPressStable: (Node) -> Unit = remember(enterMultiSelectRef) { { node ->
+                descEditingNodeId = null
+                enterMultiSelectRef.value(node.id)
+            } }
+            val onRowSelectToggleStable: (Node) -> Unit = remember(toggleMultiSelectRef) { { node ->
+                descEditingNodeId = null
+                toggleMultiSelectRef.value(node.id)
+            } }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -1639,126 +1772,33 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             isFocused = flat.node.id == focusedNodeId,
                             searchQuery = searchQuery,
                             clozeRevealed = revealedCloze.contains(flat.node.id),
-                            onTextDebounced = { node, text ->
-                                scope.launch {
-                                    repo.updateNode(node.copy(text = text))
-                                    repo.refreshDocStats(docId)
-                                }
-                            },
-                            onEnter = { node, text ->
-                                scope.launch { repo.updateNode(node.copy(text = text)) }
-                                addSiblingAfter(node)
-                            },
-                            onBackspaceEmpty = { backspaceEmpty(it) },
-                            onEdit = { lastEditAt = System.currentTimeMillis() },
-                            onFocus = { node ->
-                                // 阅读模式：点节点不聚焦、不出光标、不弹键盘。
-                                if (!readOnly) {
-                                    selectedNodeId = node.id
-                                    focusedNodeId = node.id
-                                    // 点标题编辑：退出描述编辑与图片调大小选中态。
-                                    descEditingNodeId = null
-                                    resizingImageNodeId = null
-                                }
-                            },
-                            onBulletClick = { node ->
-                                if (!readOnly) {
-                                    descEditingNodeId = null
-                                    // 点圆点折叠/展开子节点（幕布样式）。
-                                    if (allNodes.any { it.parentId == node.id }) {
-                                        scope.launch { repo.updateNode(node.copy(collapsed = !node.collapsed)) }
-                                    }
-                                }
-                            },
-                            onTextClickEnterTopic = { node ->
-                                if (!readOnly) {
-                                    descEditingNodeId = null
-                                    // enterTopicMode=1：点未选中的有子节点文字进入该主题；
-                                    // 已选中的节点再次点按则进入编辑（由焦点处理）。
-                                    if (node.id != selectedNodeId) focusRootId = node.id
-                                }
-                            },
-                            onTodoToggle = { node ->
-                                if (!readOnly) {
-                                    descEditingNodeId = null
-                                    scope.launch { repo.updateNode(node.copy(todoDone = !node.todoDone)) }
-                                }
-                            },
-                            onImageClick = { node ->
-                                if (!readOnly) {
-                                    descEditingNodeId = null
-                                    // 已在调大小选中态时点图片：退出选中态，不进查看页。
-                                    if (resizingImageNodeId == node.id) resizingImageNodeId = null
-                                    else {
-                                        resizingImageNodeId = null
-                                        fullscreenImage = node
-                                    }
-                                }
-                            },
-                            onImageLongPress = { if (!readOnly) { descEditingNodeId = null; resizingImageNodeId = it.id } },
+                            onTextDebounced = onTextDebouncedStable,
+                            onEnter = onEnterStable,
+                            onBackspaceEmpty = onBackspaceEmptyStable,
+                            onEdit = onEditStable,
+                            onFocus = onFocusStable,
+                            onBulletClick = onBulletClickStable,
+                            onTextClickEnterTopic = onTextClickEnterTopicStable,
+                            onTodoToggle = onTodoToggleStable,
+                            onImageClick = onImageClickStable,
+                            onImageLongPress = onImageLongPressStable,
                             isImageResizing = flat.node.id == resizingImageNodeId,
-                            onImageResizeEnd = { node, widthDp ->
-                                scope.launch { repo.updateNode(node.copy(imageWidthDp = widthDp)) }
-                            },
-                            onMove = { node, up -> if (!readOnly) moveNode(node, up) },
-                            onLinkClick = { url ->
-                                if (!readOnly) {
-                                    try {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                        )
-                                    } catch (e: Exception) {
-                                        toast("无法打开链接")
-                                    }
-                                }
-                            },
-                            onClozeToggle = { node ->
-                                if (!readOnly) {
-                                    revealedCloze = if (revealedCloze.contains(node.id)) {
-                                        revealedCloze - node.id
-                                    } else {
-                                        revealedCloze + node.id
-                                    }
-                                }
-                            },
-                            onTableCellFocus = { node, r, c, focused ->
-                                if (focused) {
-                                    focusedTableCell = Triple(node.id, r, c)
-                                    focusedNodeId = node.id
-                                    selectedNodeId = node.id
-                                    descEditingNodeId = null
-                                } else if (focusedTableCell?.first == node.id &&
-                                    focusedTableCell?.second == r && focusedTableCell?.third == c
-                                ) {
-                                    focusedTableCell = null
-                                }
-                            },
+                            onImageResizeEnd = onImageResizeEndStable,
+                            onMove = onMoveStable,
+                            onLinkClick = onLinkClickStable,
+                            onClozeToggle = onClozeToggleStable,
+                            onTableCellFocus = onTableCellFocusStable,
                             isTableCellFocused = focusedTableCell?.first == flat.node.id,
-                            onTableDebounced = { node, data ->
-                                scope.launch {
-                                    repo.updateNode(node.copy(tableJson = tableToJson(data)))
-                                    repo.refreshDocStats(docId)
-                                    if (pendingTable?.first == node.id) pendingTable = null
-                                }
-                            },
-                            onTableCellChange = { node, data ->
-                                pendingTable = node.id to data
-                            },
-                            onDescEdit = { if (!readOnly && !multiSelecting) descEditingNodeId = it.id },
+                            onTableDebounced = onTableDebouncedStable,
+                            onTableCellChange = onTableCellChangeStable,
+                            onDescEdit = onDescEditStable,
                             isDescEditing = flat.node.id == descEditingNodeId,
-                            onDescBlur = { node ->
-                                if (descEditingNodeId == node.id) descEditingNodeId = null
-                            },
-                            onDescDebounced = { node, text ->
-                                scope.launch {
-                                    repo.updateNode(node.copy(desc = text))
-                                    repo.refreshDocStats(docId)
-                                }
-                            },
+                            onDescBlur = onDescBlurStable,
+                            onDescDebounced = onDescDebouncedStable,
                             multiSelecting = multiSelecting,
                             multiSelected = flat.node.id in multiSelected,
-                            onBulletLongPress = { descEditingNodeId = null; enterMultiSelect(it.id) },
-                            onRowSelectToggle = { descEditingNodeId = null; toggleMultiSelect(it.id) }
+                            onBulletLongPress = onBulletLongPressStable,
+                            onRowSelectToggle = onRowSelectToggleStable
                         )
                     }
                     item { Spacer(Modifier.height(24.dp)) }
