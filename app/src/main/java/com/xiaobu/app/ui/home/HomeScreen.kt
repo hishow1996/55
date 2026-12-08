@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -129,6 +130,8 @@ import com.xiaobu.app.ui.FolderFilledGlyph
 import com.xiaobu.app.ui.ImportFilledGlyph
 import com.xiaobu.app.ui.AudioWaveGlyph
 import com.xiaobu.app.ui.ClipboardOutlineGlyph
+import com.xiaobu.app.ui.CoverTagGlyph
+import com.xiaobu.app.ui.SwapHorizGlyph
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.settings.SettingsTextDialog
 import com.xiaobu.app.ui.theme.LocalPalette
@@ -164,6 +167,8 @@ fun HomeScreen(nav: NavActions) {
     var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var menuDoc by remember { mutableStateOf<Doc?>(null) }
+    // 更换封面目标（文件夹菜单“更换封面”点开颜色选择器）。
+    var coverTarget by remember { mutableStateOf<Doc?>(null) }
     var quickAccessDoc by remember { mutableStateOf<Doc?>(null) } // 长按快速访问卡片弹出的单卡片菜单
     var showNewSheet by remember { mutableStateOf(false) }
     var showCoverSheet by remember { mutableStateOf(false) }
@@ -357,10 +362,9 @@ fun HomeScreen(nav: NavActions) {
                                     }
                                 },
                                 onLongClick = {
-                                    if (!selecting) {
-                                        selecting = true
-                                        selectedIds = setOf(doc.id)
-                                    }
+                                    // 官方：长按文件/文档打开 … 菜单（文件夹菜单或文档菜单），
+                                    // 不直接进多选；多选从菜单里的“多选”进。
+                                    if (!selecting) menuDoc = doc
                                 },
                                 onMoreClick = { menuDoc = doc }
                             )
@@ -516,10 +520,9 @@ fun HomeScreen(nav: NavActions) {
                                         }
                                     },
                                     onLongClick = {
-                                        if (!selecting) {
-                                            selecting = true
-                                            selectedIds = setOf(doc.id)
-                                        }
+                                        // 官方：长按文件/文档打开 … 菜单（文件夹菜单或文档菜单），
+                                        // 不直接进多选；多选从菜单里的“多选”进。
+                                        if (!selecting) menuDoc = doc
                                     },
                                     onMoreClick = { menuDoc = doc },
                                     onSelectClick = {
@@ -566,10 +569,9 @@ fun HomeScreen(nav: NavActions) {
                                         }
                                     },
                                     onLongClick = {
-                                        if (!selecting) {
-                                            selecting = true
-                                            selectedIds = setOf(doc.id)
-                                        }
+                                        // 官方：长按文件/文档打开 … 菜单（文件夹菜单或文档菜单），
+                                        // 不直接进多选；多选从菜单里的“多选”进。
+                                        if (!selecting) menuDoc = doc
                                     },
                                     onMoreClick = { menuDoc = doc }
                                 )
@@ -770,37 +772,91 @@ fun HomeScreen(nav: NavActions) {
             // 官方菜单顶部没有拖动横杠；去掉后内容上移约 22dp，标题离顶约 28dp，与官方一致。
             dragHandle = null
         ) {
-            DocMenuSheet(
+            // 文件夹与单纯文档的 … 菜单不一样（对照官方图二 144852）：文件夹是三张卡
+            // （重命名 / 移动 / 更换封面）+ 快速访问 / 加密 / 多选 / 删除；文档是四张卡
+            // （重命名 / 移动 / 复制 / 分享与协作）+ 快速访问 / 加密 / 多选 / 添加到桌面 / 删除。
+            if (doc.isFolder) {
+                FolderMenuSheet(
+                    doc = doc,
+                    onDismiss = { menuDoc = null },
+                    onRename = { renameTarget = doc; menuDoc = null },
+                    onMove = { menuDoc = null; nav.openMove(listOf(doc.id)) },
+                    onChangeCover = { coverTarget = doc; menuDoc = null },
+                    onToggleShortcut = {
+                        scope.launch {
+                            repo.setShortcut(doc, !doc.isShortcut)
+                            menuDoc = doc.copy(isShortcut = !doc.isShortcut)
+                            toast(if (!doc.isShortcut) "已添加到快速访问" else "已取消快速访问")
+                        }
+                    },
+                    onEncrypt = {
+                        menuDoc = null
+                        if (doc.isEncrypted) decryptTarget = doc else encryptTarget = doc
+                    },
+                    onMultiSelect = { menuDoc = null; selecting = true; selectedIds = setOf(doc.id) },
+                    onDelete = {
+                        menuDoc = null
+                        scope.launch {
+                            repo.trashDoc(doc)
+                            toast("已移入回收站")
+                        }
+                    }
+                )
+            } else {
+                DocMenuSheet(
+                    doc = doc,
+                    onDismiss = { menuDoc = null },
+                    onRename = { renameTarget = doc; menuDoc = null },
+                    onMove = { menuDoc = null; nav.openMove(listOf(doc.id)) },
+                    onDuplicate = {
+                        menuDoc = null
+                        scope.launch {
+                            repo.duplicateDoc(doc)
+                            toast("已复制")
+                        }
+                    },
+                    onShare = { shareDoc = doc; menuDoc = null },
+                    onToggleShortcut = {
+                        scope.launch {
+                            repo.setShortcut(doc, !doc.isShortcut)
+                            menuDoc = doc.copy(isShortcut = !doc.isShortcut)
+                            toast(if (!doc.isShortcut) "已添加到快速访问" else "已取消快速访问")
+                        }
+                    },
+                    onEncrypt = {
+                        menuDoc = null
+                        if (doc.isEncrypted) decryptTarget = doc else encryptTarget = doc
+                    },
+                    onMultiSelect = { menuDoc = null; selecting = true; selectedIds = setOf(doc.id) },
+                    onAddToDesktop = { menuDoc = null; addToDesktop(doc) },
+                    onDelete = {
+                        menuDoc = null
+                        scope.launch {
+                            repo.trashDoc(doc)
+                            toast("已移入回收站")
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    // 更换封面 BottomSheet：选一格预设色设为文件夹封面，或恢复默认。
+    coverTarget?.let { doc ->
+        ModalBottomSheet(
+            onDismissRequest = { coverTarget = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = palette.bg,
+            dragHandle = null
+        ) {
+            CoverPickerSheet(
                 doc = doc,
-                onDismiss = { menuDoc = null },
-                onRename = { renameTarget = doc; menuDoc = null },
-                onMove = { menuDoc = null; nav.openMove(listOf(doc.id)) },
-                onDuplicate = {
-                    menuDoc = null
+                onDismiss = { coverTarget = null },
+                onPick = { color ->
                     scope.launch {
-                        repo.duplicateDoc(doc)
-                        toast("已复制")
-                    }
-                },
-                onShare = { shareDoc = doc; menuDoc = null },
-                onToggleShortcut = {
-                    scope.launch {
-                        repo.setShortcut(doc, !doc.isShortcut)
-                        menuDoc = doc.copy(isShortcut = !doc.isShortcut)
-                        toast(if (!doc.isShortcut) "已添加到快速访问" else "已取消快速访问")
-                    }
-                },
-                onEncrypt = {
-                    menuDoc = null
-                    if (doc.isEncrypted) decryptTarget = doc else encryptTarget = doc
-                },
-                onMultiSelect = { menuDoc = null; selecting = true; selectedIds = setOf(doc.id) },
-                onAddToDesktop = { menuDoc = null; addToDesktop(doc) },
-                onDelete = {
-                    menuDoc = null
-                    scope.launch {
-                        repo.trashDoc(doc)
-                        toast("已移入回收站")
+                        repo.setCover(doc, color)
+                        coverTarget = null
+                        toast(if (color == 0) "已恢复默认封面" else "已更换封面")
                     }
                 }
             )
@@ -1518,6 +1574,199 @@ private fun DocMenuSheet(
                 },
                 onClick = onDelete
             )
+        }
+    }
+}
+
+/** 文件夹 … 菜单（对照官方图二 144852）：与单纯文档不一样——
+ * 只有三张卡（重命名 / 移动 / 更换封面，没有复制与分享与协作），
+ * 列表只有快速访问 / 加密 / 多选 / 删除（没有添加到桌面）。
+ * 移动图标是左右双向箭头（SwapHorizGlyph），不是文档的文件夹+箭头。 */
+@Composable
+private fun FolderMenuSheet(
+    doc: Doc,
+    onDismiss: () -> Unit,
+    onRename: () -> Unit,
+    onMove: () -> Unit,
+    onChangeCover: () -> Unit,
+    onToggleShortcut: () -> Unit,
+    onEncrypt: () -> Unit,
+    onMultiSelect: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val palette = LocalPalette.current
+    Column(modifier = Modifier.padding(top = 4.dp, bottom = 24.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (doc.title.isBlank()) "无标题" else doc.title,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(palette.capsuleBg)
+                    .clickable { onDismiss() },
+                contentAlignment = Alignment.Center
+            ) {
+                CloseGlyph(tint = palette.icon, glyphSize = 20.dp)
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            NewSheetItem(label = "重命名", tint = palette.icon, onClick = onRename, card = true, modifier = Modifier.weight(1f), iconContent = { PencilOutlineGlyph(tint = palette.icon) })
+            NewSheetItem(label = "移动", tint = palette.icon, onClick = onMove, card = true, modifier = Modifier.weight(1f), iconContent = { SwapHorizGlyph(tint = palette.icon) })
+            NewSheetItem(label = "更换封面", tint = palette.icon, onClick = onChangeCover, card = true, modifier = Modifier.weight(1f), iconContent = { CoverTagGlyph(tint = palette.icon) })
+        }
+        Spacer(Modifier.height(12.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.surface)
+        ) {
+            MenuListRow(
+                label = "快速访问",
+                trailing = {
+                    if (doc.isShortcut) {
+                        FlashOffOutlineGlyph(tint = palette.icon)
+                    } else {
+                        FlashOutlineGlyph(tint = palette.icon)
+                    }
+                },
+                onClick = onToggleShortcut
+            )
+            Divider(color = palette.divider, modifier = Modifier.padding(start = 16.dp))
+            MenuListRow(
+                label = "加密",
+                trailing = {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        tint = palette.hint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                onClick = onEncrypt
+            )
+            Divider(color = palette.divider, modifier = Modifier.padding(start = 16.dp))
+            MenuListRow(
+                label = "多选",
+                trailing = {
+                    Icon(
+                        imageVector = Icons.Outlined.CheckCircleOutline,
+                        contentDescription = null,
+                        tint = palette.icon,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                onClick = onMultiSelect
+            )
+            Divider(color = palette.divider, modifier = Modifier.padding(start = 16.dp))
+            MenuListRow(
+                label = "删除",
+                danger = true,
+                trailing = {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = null,
+                        tint = XiaobuColors.Danger,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                onClick = onDelete
+            )
+        }
+    }
+}
+
+/** 更换封面：选一格预设色设为文件夹封面（DocCover 会显示色块），或恢复默认（文件夹图标）。 */
+@Composable
+private fun CoverPickerSheet(
+    doc: Doc,
+    onDismiss: () -> Unit,
+    onPick: (Int) -> Unit
+) {
+    val palette = LocalPalette.current
+    Column(modifier = Modifier.padding(top = 4.dp, bottom = 24.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "更换封面",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.text,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(palette.capsuleBg)
+                    .clickable { onDismiss() },
+                contentAlignment = Alignment.Center
+            ) {
+                CloseGlyph(tint = palette.icon, glyphSize = 20.dp)
+            }
+        }
+        // 8 格预设色 + 恢复默认。
+        val colors = listOf(
+            0xFF59595C.toInt(), 0xFF8E6E53.toInt(), 0xFF7A9A5B.toInt(), 0xFF5B7A9A.toInt(),
+            0xFF9A5B6E.toInt(), 0xFF6E5B9A.toInt(), 0xFFB08A3C.toInt(), 0xFF4A7A6E.toInt()
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            colors.forEach { c ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .aspectRatio(1f)
+                        .clip(CircleShape)
+                        .background(Color(c))
+                        .clickable { onPick(c) }
+                        .border(
+                            width = if (doc.coverColor == c) 2.dp else 0.dp,
+                            color = if (doc.coverColor == c) palette.text else Color.Transparent,
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (doc.coverColor == c) {
+                        CheckGlyph(tint = Color.White)
+                    }
+                }
+            }
+        }
+        TextButton(
+            onClick = { onPick(0) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        ) {
+            Text("恢复默认封面", color = palette.hint, fontSize = 15.sp)
         }
     }
 }
