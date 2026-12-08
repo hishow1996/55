@@ -4,7 +4,6 @@ import androidx.navigation.NavController
 
 /** 路由集中定义。 */
 object Routes {
-    const val SPLASH = "splash"
     const val HOME = "home"
     const val SEARCH = "search"
     const val EDITOR = "editor/{docId}"
