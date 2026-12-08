@@ -206,6 +206,9 @@ fun HomeScreen(nav: NavActions) {
     fun openDoc(doc: Doc) {
         if (doc.isFolder) {
             folderStack = folderStack + doc
+            // 文件夹内容只在“全部”页显示；从捷径页（最近编辑/快捷卡片）点文件夹时
+            // 也要切到“全部”页，否则画面停在捷径、看着像点不开。
+            topTab = 0
             return
         }
         if (doc.isEncrypted) {
@@ -377,9 +380,17 @@ fun HomeScreen(nav: NavActions) {
                 }
             } else if (bottomTab == 0) {
                 // ---- 顶部栏：全部 / 捷径 + 搜索 ----
+                // 官方顶部栏与页面同色：捷径页底色 #F9F9F9，顶部栏也是 #F9F9F9；
+                // 全部页是白色，顶部栏也是白色。小布旧版顶部栏透出根布局白色，
+                // 在捷径页与 #F9F9F9 页面脱节。深色模式两边都跟深色底。
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(
+                            if (palette.isDark) palette.bg
+                            else if (topTab == 1) Color(0xFFF9F9F9)
+                            else palette.bg
+                        )
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -622,6 +633,8 @@ fun HomeScreen(nav: NavActions) {
                         }
                         if (shortcutDocs.isEmpty()) {
                             // 官方无文档时是一张白卡：空盒子插画 + “没有文档”（对照官方图 191927）。
+                            // 实测官方白卡高约 101dp（小布旧版 136dp 偏高）、盒子离卡顶约 12dp
+                            // （小布旧版 44dp），卡底到“最近编辑”约 56dp（小布旧版约 98dp）。
                             item {
                                 Column(
                                     modifier = Modifier
@@ -632,18 +645,20 @@ fun HomeScreen(nav: NavActions) {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(136.dp)
+                                            .height(104.dp)
                                             .clip(RoundedCornerShape(8.dp))
                                             .background(palette.surface),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        Spacer(Modifier.height(44.dp))
+                                        Spacer(Modifier.height(14.dp))
                                         EmptyBoxGlyph()
                                         Spacer(Modifier.height(6.dp))
                                         Text(text = "没有文档", fontSize = 14.sp, color = palette.hint)
                                     }
-                                    // 卡片到底部“最近编辑”之间官方留白约 74dp，标题行自带 12dp 上边距，这里再补 60dp。
-                                    Spacer(Modifier.height(60.dp))
+                                    // 卡片到“最近编辑”之间留白收小（旧版 60dp + 标题行 12dp，
+                                    // 合计约 98dp；官方约 56dp，这里补 28dp + 标题行 12dp = 40dp，
+                                    // 另白卡本身矮了 32dp，整体与官方接近）。
+                                    Spacer(Modifier.height(28.dp))
                                 }
                             }
                         } else {
@@ -692,6 +707,11 @@ fun HomeScreen(nav: NavActions) {
                                 doc = doc,
                                 showEditPrefix = false,
                                 onClick = { openDoc(doc) },
+                                onLongClick = {
+                                    // 捷径页最近编辑长按之前没接线（默认空实现），
+                                    // 与其他列表一致：长按开 … 菜单（文件夹菜单或文档菜单）。
+                                    if (!selecting) menuDoc = doc
+                                },
                                 onMoreClick = { menuDoc = doc }
                             )
                             RowDivider()
