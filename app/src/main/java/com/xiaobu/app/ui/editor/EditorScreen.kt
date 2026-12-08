@@ -407,22 +407,14 @@ fun EditorScreen(nav: NavActions, docId: String) {
             repo.addNode(docId, null, 0, "")
         }
     }
-    // 记住浏览位置：只在首次打开时恢复一次。LaunchedEffect(doc) 会在每次文档
-    // 写库后重跑，若每次都恢复，会把退出键盘时刚清掉的 focusedNodeId 又拉回
-    // lastNodeId，光标重现、键盘工具条也不消失（图一 061707 的 bug）。
-    var positionRestored by remember { mutableStateOf(false) }
+    // 官方：进文档默认不显示输入光标（图 172619），点页面才出现光标；
+    // 退出键盘后光标消失、回到无光标界面。所以进文档不自动聚焦/选中上次节点，
+    // 只加载标题；lastNodeId 仍随焦点变化写库，但进文档时不再用它恢复焦点。
     LaunchedEffect(doc) {
         val d = doc ?: return@LaunchedEffect
         if (!titleLoaded) {
             titleText = d.title
             titleLoaded = true
-        }
-        if (!positionRestored) {
-            positionRestored = true
-            if (rememberPositionPref && d.lastNodeId != null && focusedNodeId == null) {
-                focusedNodeId = d.lastNodeId
-                selectedNodeId = d.lastNodeId
-            }
         }
     }
     // 标题防抖保存
