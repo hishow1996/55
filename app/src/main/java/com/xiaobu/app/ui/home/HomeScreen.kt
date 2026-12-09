@@ -99,6 +99,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -110,6 +111,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -560,11 +562,12 @@ fun HomeScreen(nav: NavActions) {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(2),
                             modifier = Modifier.weight(1f),
+                            // 同机截图实测官方宫格：左右边距 18dp，列距 9.33dp，行距 9dp，卡片 157x138dp。
                             contentPadding = PaddingValues(
-                                start = 16.dp, end = 16.dp, top = 4.dp, bottom = 110.dp
+                                start = 18.dp, end = 18.dp, top = 9.33.dp, bottom = 110.dp
                             ),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(9.33.dp),
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
                             gridItems(displayDocs, key = { it.id }) { doc ->
                                 DocGridCard(
@@ -1137,7 +1140,12 @@ private fun ShortcutCard(doc: Doc, modifier: Modifier = Modifier, onClick: () ->
     }
 }
 
-/** 宫格视图卡片：封面大图 + 标题 + 日期；长按进多选（对照 G0 宫格模式）。 */
+/**
+ * 宫格视图卡片（对照官方宫格，同机截图逐像素量）：
+ * 白卡 157x138dp、圆角 8dp、无描边；图标（文件夹 / 文档）按列表图标放大 2 倍后居中，
+ * 离卡顶 26dp；标题 16sp 居中、日期“编辑于 …” 12sp 居中（超长省略）；右上角横排 ···。
+ * 旧版不区分文件夹，一律画文档图标，所以文件夹封面 / 图案在宫格里不显示——现在直接复用 [DocCover]。
+ */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun DocGridCard(
@@ -1149,79 +1157,96 @@ private fun DocGridCard(
     onMoreClick: () -> Unit
 ) {
     val palette = LocalPalette.current
-    Column(
+    val dateColor = if (palette.isDark) palette.hint else Color(0xFFB2B2B2)
+    val dotsColor = if (palette.isDark) palette.hint else Color(0xFF787A7C)
+    // 文档的矩形封面（照片 / 渐变 / 纯色，32x38dp）放大 1.4 倍；文件夹和默认文档图标放大 2 倍。
+    val rectCover = !doc.isFolder && (doc.coverImage != null || doc.coverPreset != 0 || doc.coverColor != 0)
+    val iconScale = if (rectCover) 1.4f else 2f
+    Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (palette.isDark) palette.capsuleBg else XiaobuColors.BgLight)
+            .fillMaxWidth()
+            .height(138.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (palette.isDark) palette.capsuleBg else palette.surface)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(10.dp)
     ) {
+        // 图标：文件夹字形从画布顶 1 个单位起画，所以画布顶比文档高 2dp 对齐（墨迹都在离卡顶 26dp）。
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(88.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(palette.surface)
-                .border(1.dp, palette.divider, RoundedCornerShape(8.dp)),
+                .align(Alignment.TopCenter)
+                .padding(top = if (doc.isFolder) 24.dp else 26.dp)
+                .size(52.dp, 48.dp),
             contentAlignment = Alignment.Center
         ) {
-            if (doc.coverColor != 0) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(doc.coverColor))
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Outlined.Description,
-                    contentDescription = null,
-                    tint = palette.hint,
-                    modifier = Modifier.size(28.dp)
-                )
+            Box(Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }) {
+                DocCover(doc)
             }
-            if (selecting) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) XiaobuColors.Primary else Color.White)
-                        .border(
-                            1.5.dp,
-                            if (selected) XiaobuColors.Primary else palette.hint,
-                            CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (selected) {
-                        CheckGlyph(tint = Color.White, glyphSize = 14.dp)
-                    }
+        }
+        // 标题：16sp，两侧留 13.5dp，居中，超长省略。
+        Text(
+            text = if (doc.title.isBlank()) "无标题" else doc.title,
+            fontSize = 16.sp,
+            lineHeight = 20.sp,
+            color = palette.text,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(start = 13.5.dp, end = 13.5.dp, top = 82.6.dp)
+        )
+        // 日期：12sp，两侧留 11.5dp，居中，超长省略（官方形如“编辑于 2026/12/08 16:...”）。
+        Text(
+            text = "编辑于 " + formatEditTime(doc.updatedAt),
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
+            color = dateColor,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(start = 11.5.dp, end = 11.5.dp, top = 107.15.dp)
+        )
+        if (selecting) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) XiaobuColors.Primary else Color.White)
+                    .border(
+                        1.5.dp,
+                        if (selected) XiaobuColors.Primary else palette.hint,
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
+                    CheckGlyph(tint = Color.White, glyphSize = 14.dp)
+                }
+            }
+        } else {
+            // 右上角横排三点：墨迹 14dp 宽、点径约 2.3dp、点距 5.8dp，中心离右缘 18dp、离顶 17.5dp。
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(36.dp, 35.dp)
+                    .clickable(onClick = onMoreClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(Modifier.size(14.dp, 3.dp)) {
+                    val r = 1.17.dp.toPx()
+                    val cy = size.height / 2
+                    drawCircle(dotsColor, r, Offset(r, cy))
+                    drawCircle(dotsColor, r, Offset(size.width / 2, cy))
+                    drawCircle(dotsColor, r, Offset(size.width - r, cy))
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = if (doc.title.isBlank()) "无标题" else doc.title,
-                fontSize = 14.sp,
-                color = palette.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            if (!selecting) {
-                IconButton(onClick = onMoreClick, modifier = Modifier.size(26.dp)) {
-                    Icon(
-                        imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = "更多操作",
-                        tint = palette.hint,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-        Text(text = formatEditTime(doc.updatedAt), fontSize = 12.sp, color = palette.hint)
     }
 }
 
