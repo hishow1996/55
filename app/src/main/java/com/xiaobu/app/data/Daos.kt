@@ -22,10 +22,11 @@ interface DocDao {
     @Query("SELECT * FROM docs WHERE isTemplate=1 ORDER BY createdAt DESC")
     fun templates(): Flow<List<Doc>>
 
-    @Query("SELECT * FROM docs WHERE isTrash=0 AND isTemplate=0 AND isShortcut=1 ORDER BY updatedAt DESC")
+    // 官方捷径页只显示文档、不显示文件夹；不按 parentId 过滤，所以文件夹里的文档也会出现。
+    @Query("SELECT * FROM docs WHERE isTrash=0 AND isTemplate=0 AND isFolder=0 AND isShortcut=1 ORDER BY updatedAt DESC")
     fun shortcutDocs(): Flow<List<Doc>>
 
-    @Query("SELECT * FROM docs WHERE isTrash=0 AND isTemplate=0 ORDER BY updatedAt DESC LIMIT :limit")
+    @Query("SELECT * FROM docs WHERE isTrash=0 AND isTemplate=0 AND isFolder=0 ORDER BY updatedAt DESC LIMIT :limit")
     fun recentDocs(limit: Int): Flow<List<Doc>>
 
     @Query("SELECT * FROM docs WHERE id=:id")
