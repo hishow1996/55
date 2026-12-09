@@ -608,14 +608,17 @@ fun HomeScreen(nav: NavActions) {
                                 // 水平边距 18dp，文字 14sp，闪电 15dp。
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 18.dp, end = 18.dp, top = 15.dp),
+                                    .padding(start = 18.dp, end = 11.3.dp, top = 15.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                // 官方闪电 11.3x15.3dp、线宽 1dp、浅灰 #9A9A9A，墨迹左缘离屏 20.3dp，文字起点 40.3dp。
                                 FlashOutlineGlyph(
-                                    tint = palette.hint,
-                                    size = 15.dp
+                                    tint = if (palette.isDark) palette.hint else Color(0xFF9A9A9A),
+                                    size = 15.33.dp,
+                                    strokeWidth = 1.dp,
+                                    modifier = Modifier.padding(start = 2.33.dp)
                                 )
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(8.6.dp))
                                 Text(text = "快速访问", fontSize = 14.sp, color = palette.hint)
                                 // 官方右上角“全部 >”（有快捷文档时才显示，无文档时不显示，对照官方图 191927）。
                                 if (shortcutDocs.isNotEmpty()) {
@@ -625,6 +628,8 @@ fun HomeScreen(nav: NavActions) {
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(text = "全部", fontSize = 14.sp, color = palette.hint)
+                                        // 官方“全部”与箭头间距比旧版大 2.7dp，箭头右缘离屏 16dp。
+                                        Spacer(Modifier.width(2.7.dp))
                                         Icon(
                                             imageVector = Icons.Outlined.ChevronRight,
                                             contentDescription = null,
@@ -666,9 +671,11 @@ fun HomeScreen(nav: NavActions) {
                         } else {
                             // 官方是横向一排卡片（可左右滑），不是两列网格。
                             item {
+                                // 同机截图实测（官方 vs 小布）：卡片顶比旧版低 4.3dp；卡底到“最近编辑”文字中心 45dp
+                                // （旧版 31dp）；横排右侧在离屏 13dp 处裁切（第三张卡被切掉一截）。
                                 LazyRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 6.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(end = 13.dp),
+                                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.33.dp, bottom = 20.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     items(shortcutDocs, key = { it.id }) { doc ->
@@ -684,7 +691,7 @@ fun HomeScreen(nav: NavActions) {
                         item {
                             Row(
                                 // 官方：标题到第一行文档标题中心约 51dp（旧版 48dp）；时钟 17dp、文字 14sp、左边距 18dp。
-                                modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 15.dp),
+                                modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -1123,16 +1130,23 @@ private fun ShortcutCard(doc: Doc, modifier: Modifier = Modifier, onClick: () ->
             .clip(RoundedCornerShape(8.dp))
             .background(if (palette.isDark) palette.capsuleBg else palette.surface)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(start = 12.dp, top = 18.dp, end = 12.dp, bottom = 12.dp)
+            .padding(start = 12.dp, top = 18.dp, end = 12.dp, bottom = 14.5.dp)
     ) {
-        // 图标离卡片左缘 17dp（标题离左缘 12dp，图标再进 5dp），与官方一致。
-        Box(modifier = Modifier.padding(start = 5.dp)) {
+        // 官方实测（同机截图）：文档图标 21.3x25.6dp（比列表图标大 6.7%），墨迹左缘 / 顶缘离卡片 17.3dp；
+        // 标题 14sp 加粗（Medium，旧版 16sp 常规），标题墨迹中心离卡顶 66.7dp。
+        Box(
+            modifier = Modifier
+                .padding(start = 3.dp)
+                .graphicsLayer { scaleX = 1.067f; scaleY = 1.067f }
+        ) {
             DocCover(doc)
         }
         Spacer(Modifier.weight(1f))
         Text(
             text = if (doc.title.isBlank()) "无标题" else doc.title,
-            fontSize = 16.sp,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
             color = palette.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -1344,7 +1358,7 @@ private object HomeCache {
  * 每次发射后回调 [onEmit] 更新快照。
  */
 @Composable
-private fun <T> rememberFlowState(key: Any?, cached: T?, flow: Flow<T>, onEmit: (T) -> Unit): State<T?> {
+internal fun <T> rememberFlowState(key: Any?, cached: T?, flow: Flow<T>, onEmit: (T) -> Unit): State<T?> {
     val state = remember(key) { mutableStateOf(cached) }
     LaunchedEffect(key) {
         flow.collect {
@@ -1968,13 +1982,41 @@ private fun flashBoltPath(w: Float, h: Float): Path {
     }
 }
 
-/** 镂空闪电（1.5dp 细线自绘）：Material 的 Outlined.FlashOn 画出来仍是实心，改自绘描边版。公开给 HomeComponents 的 DocRow 复用（快速访问标记）。 */
+/**
+ * 镂空闪电（自绘描边）：对照官方“快速访问”闪电逐像素描的轮廓——斜体、圆角，
+ * 顶边向右倾、右侧有一个小缺口、尾部收成圆尖；旧版是方正的直立闪电（线更粗）。
+ * [size] 是高度，宽度 = 0.74 x 高度（官方标题行图标 11.3x15.3dp、行右侧 8.7x11.3dp）。
+ * 官方标题行线宽约 1dp、行右侧约 0.8dp，所以线宽由调用处传入。
+ * 公开给 HomeComponents 的 DocRow 复用（快速访问标记）。
+ */
 @Composable
-fun FlashOutlineGlyph(tint: Color, modifier: Modifier = Modifier, size: Dp = 18.dp) {
-    Canvas(modifier.size(size)) {
+fun FlashOutlineGlyph(
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 18.dp,
+    strokeWidth: Dp = 1.dp
+) {
+    Canvas(modifier.size(width = size * 0.74f, height = size)) {
+        val w = this.size.width
+        val h = this.size.height
+        fun p(u: Float, v: Float) = Offset(u * w, v * h)
+        val bolt = Path().apply {
+            val a = p(0.265f, 0.043f)
+            moveTo(a.x, a.y)
+            listOf(
+                p(0.853f, 0.054f), // 右上角
+                p(0.750f, 0.359f), // 右侧缺口内角
+                p(0.926f, 0.522f), // 缺口右尖
+                p(0.368f, 0.957f), // 底部尖
+                p(0.265f, 0.891f), // 尾部左下
+                p(0.324f, 0.620f), // 尾部左上内角
+                p(0.044f, 0.413f)  // 左尖
+            ).forEach { lineTo(it.x, it.y) }
+            close()
+        }
         drawPath(
-            flashBoltPath(this.size.width, this.size.height), tint,
-            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            bolt, tint,
+            style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
     }
 }
