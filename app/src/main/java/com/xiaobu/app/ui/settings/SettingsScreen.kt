@@ -113,6 +113,8 @@ private fun SettingsListContent(
     var sdkDialog by remember { mutableStateOf(false) }
     var deleteAccountDialog by remember { mutableStateOf(false) }
     var exitDialog by remember { mutableStateOf(false) }
+    var versionTaps by remember { mutableStateOf(0) }
+    var lastVersionTap by remember { mutableStateOf(0L) }
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
     Column(
@@ -187,9 +189,6 @@ private fun SettingsListContent(
                     onClick = { onOpen(10) }
                 )
                 SettingsNavRow(title = "自定义编辑工具栏", onClick = onOpenToolbar)
-                SettingsNavRow(title = "外观设置", onClick = { onOpen(5) })
-                SettingsNavRow(title = "实验室", onClick = { onOpen(6) })
-                SettingsNavRow(title = "导入文档", onClick = { onOpen(8) })
                 SettingsNavRow(title = "帮助中心", divider = false, onClick = { onOpen(7) })
             }
             // 通用设置卡
@@ -244,7 +243,18 @@ private fun SettingsListContent(
                 SettingsNavRow(title = "永久删除账号", onClick = { deleteAccountDialog = true })
                 SettingsNavRow(
                     title = "检查版本", value = "1.0.0", divider = false,
-                    onClick = { toast("已是最新版本") }
+                    onClick = {
+                        // 官方的“实验室”是开发用入口，不放在列表里：连点 5 次版本行进入。
+                        val now = System.currentTimeMillis()
+                        versionTaps = if (now - lastVersionTap < 1500) versionTaps + 1 else 1
+                        lastVersionTap = now
+                        if (versionTaps >= 5) {
+                            versionTaps = 0
+                            onOpen(6)
+                        } else {
+                            toast("已是最新版本")
+                        }
+                    }
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))

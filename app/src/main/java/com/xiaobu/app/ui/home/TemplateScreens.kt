@@ -327,7 +327,7 @@ fun TemplatePreviewScreen(nav: NavActions, templateId: String) {
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .height(44.dp)
             ) {
-                Text(text = "使用此模板", fontSize = 15.sp, color = Color.White)
+                Text(text = "就用这个了", fontSize = 15.sp, color = Color.White)
             }
         }
     }

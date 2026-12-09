@@ -95,6 +95,9 @@ class MainActivity : ComponentActivity() {
                         composable(Routes.PRIVACY) { PrivacyScreen(nav) }
                         composable(Routes.BACKUP) { BackupScreen(nav) }
                         composable(Routes.DAY_STATUS) { DayStatusScreen(nav) }
+                        composable(Routes.IMPORT) {
+                            com.xiaobu.app.ui.settings.ImportScreen(nav = nav, onBack = { nav.back() })
+                        }
                     }
                     // 快捷方式 / 磁贴 / 小部件 / 提醒带入的动作（须在 NavHost 之后）。
                     LaunchedEffect(Unit) {

@@ -832,7 +832,8 @@ fun HomeScreen(nav: NavActions) {
                 onFolder = { showNewSheet = false; showCreateFolder = true },
                 onPaste = { showNewSheet = false; pasteTextAsDoc() },
                 onTemplates = { showNewSheet = false; nav.openTemplates() },
-                onUnsupported = { name -> toast("$name：后续版本支持") }
+                onUnsupported = { name -> toast("$name：后续版本支持") },
+                onImport = { showNewSheet = false; nav.openImport() }
             )
         }
     }

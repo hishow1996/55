@@ -261,7 +261,8 @@ internal fun NewSheetContent(
     onFolder: () -> Unit,
     onPaste: () -> Unit,
     onTemplates: () -> Unit,
-    onUnsupported: (String) -> Unit
+    onUnsupported: (String) -> Unit,
+    onImport: () -> Unit = { onUnsupported("导入") }
 ) {
     val palette = LocalPalette.current
     val ink = if (palette.isDark) palette.text else Color(0xFF1C1C1C)
@@ -302,7 +303,7 @@ internal fun NewSheetContent(
             NewSheetCell("大纲笔记", onOutline, Modifier.width(rowOneW), ink) { NewDocGlyph(DocBlue, sheetBg) }
             NewSheetCell("思维导图", onMindMap, Modifier.width(rowOneW), ink) { NewMindMapGlyph(MindGreen) }
             NewSheetCell("文件夹", onFolder, Modifier.width(rowOneW), ink) { NewFolderGlyph(FolderGray) }
-            NewSheetCell("导入", { onUnsupported("导入") }, Modifier.width(rowOneW), ink) { NewImportGlyph(FolderGray) }
+            NewSheetCell("导入", onImport, Modifier.width(rowOneW), ink) { NewImportGlyph(FolderGray) }
         }
         Spacer(Modifier.height(40.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {

@@ -19,6 +19,7 @@ object Routes {
     const val PRIVACY = "privacy"
     const val BACKUP = "backup"
     const val DAY_STATUS = "day_status"
+    const val IMPORT = "import"
 
     fun editor(docId: String) = "editor/$docId"
     fun mindmap(docId: String) = "mindmap/$docId"
@@ -54,4 +55,5 @@ class NavActions(private val nav: NavController) {
     fun openPrivacy() = nav.navigate(Routes.PRIVACY)
     fun openBackup() = nav.navigate(Routes.BACKUP)
     fun openDayStatus() = nav.navigate(Routes.DAY_STATUS)
+    fun openImport() = nav.navigate(Routes.IMPORT)
 }
