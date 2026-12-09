@@ -24,6 +24,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -2709,7 +2710,12 @@ private fun NodeRow(
                             )
                         }
                     }
-                    .clickable { onBulletClick(node) },
+                    // 官方点圆点没有按下底色：默认的 clickable 会在 24dp 方块上画灰色涟漪，
+                    // 所以关掉 indication（点击和长按手势逻辑不变）。
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onBulletClick(node) },
                 contentAlignment = Alignment.Center
             ) {
                 NodeBullet(
