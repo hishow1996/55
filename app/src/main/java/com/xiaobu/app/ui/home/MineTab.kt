@@ -138,14 +138,22 @@ private fun statusEmoji(status: String): String = when (status) {
     else -> "🌤️"
 }
 
+/** “我的”页统计快照：进程内缓存，只用来给 [rememberFlowState] 当初始值（避免先闪 0）。 */
+private object MineCache {
+    var docCount: Int? = null
+    var totalWords: Int? = null
+}
+
 /** “我的”页：通知 / 头像昵称 ID / 统计 / 今日状态卡片 / 入口列表。 */
 @Composable
 internal fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
     val colors = mineColors()
     val repo = App.repo
     val context = LocalContext.current
-    val docCount by remember { repo.docs.docCount() }.collectAsState(initial = 0)
-    val totalWords by remember { repo.docs.totalWords() }.collectAsState(initial = 0)
+    // 统计数字：以前初始值是 0，数据库查询返回前先画一帧“0”再跳到真实数字。
+    // 现在未读到时留空，读到过一次后缓存起来，下次进入“我的”页直接显示上次的数字。
+    val docCountState by rememberFlowState(Unit, MineCache.docCount, remember { repo.docs.docCount() }) { MineCache.docCount = it }
+    val totalWordsState by rememberFlowState(Unit, MineCache.totalWords, remember { repo.docs.totalWords() }) { MineCache.totalWords = it }
     val installDate by repo.prefs.installDate.collectAsState()
     // 安装日期没记录过时，用系统里的首次安装时间补上（否则 ID 为空、使用天数一直是 1）。
     LaunchedEffect(installDate) {
@@ -157,7 +165,8 @@ internal fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
         }
     }
     val daysUsed = remember(installDate) { daysSinceInstall(installDate) }
-    val wordsText = if (totalWords >= 10000) "${totalWords / 10000}w" else totalWords.toString()
+    val docCountText = docCountState?.toString() ?: ""
+    val wordsText = totalWordsState?.let { if (it >= 10000) "${it / 10000}w" else it.toString() } ?: ""
     // 本地 ID：由安装日期派生，8 位数字（不照搬官方账号 ID）
     val localId = remember(installDate) {
         if (installDate.isBlank()) "——"
@@ -247,7 +256,7 @@ internal fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
         ) {
             StatItem(daysUsed.toString(), "使用天数", Modifier.weight(1f))
             Box(Modifier.width(0.67.dp).fillMaxHeight().background(colors.statLine))
-            StatItem(docCount.toString(), "文档篇数", Modifier.weight(1f))
+            StatItem(docCountText, "文档篇数", Modifier.weight(1f))
             Box(Modifier.width(0.67.dp).fillMaxHeight().background(colors.statLine))
             StatItem(wordsText, "编辑字数", Modifier.weight(1f))
         }
