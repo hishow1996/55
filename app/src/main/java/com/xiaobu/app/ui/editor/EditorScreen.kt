@@ -150,11 +150,15 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import coil.compose.AsyncImage
 import com.xiaobu.app.App
 import com.xiaobu.app.MainActivity
@@ -1984,54 +1988,65 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
     }
 
-    // 展开 / 折叠：浅灰圆角弹窗，紧挨在胶囊第 3 个图标上方（对照官方图 164304 实测：
-    // 宽约 80dp、背景 #EFF0F2、标题居中 17sp、项间为短居中分隔线、菜单底贴按钮顶上方 8dp、
-    // 标题行 48dp、每项约 41dp）。
+    // 展开 / 折叠：对照官方截图逐像素实测复刻（屏宽 1080px、密度 3.0）：
+    // 宽 80dp、高 216dp、圆角 4dp、无阴影、底色 #EFF0F2；菜单底距胶囊按钮顶 3dp；
+    // 标题 12sp 次要色、四项 14sp，字距 -0.65sp（官方字距偏紧）；
+    // 分隔线 24dp×0.67dp；各行高度 47/47/40/40/39.5dp（官方首项偏高），
+    // 第 2~4 项文字比行中心高约 3.4dp（官方文字贴近上分隔线）。
     if (showExpandMenu) {
         val density = LocalDensity.current
         val menuWidth = 80.dp
         val menuHeight = 216.dp
         val bounds = expandButtonBounds
-        val menuOffset = if (bounds != null) {
-            with(density) {
-                IntOffset(
-                    x = (bounds.center.x - menuWidth.toPx() / 2).roundToInt(),
-                    y = (bounds.top - 8.dp.toPx() - menuHeight.toPx()).roundToInt()
-                )
+        // 用窗口坐标直接定位。旧写法 Popup(alignment, offset) 的 offset 是相对父布局原点的，
+        // 原点在状态栏下方，整体下移一个状态栏高度，菜单会压到胶囊上（图一的错位）。
+        val positionProvider = remember(bounds, density) {
+            object : PopupPositionProvider {
+                override fun calculatePosition(
+                    anchorBounds: IntRect,
+                    windowSize: IntSize,
+                    layoutDirection: LayoutDirection,
+                    popupContentSize: IntSize
+                ): IntOffset {
+                    val b = bounds ?: return IntOffset.Zero
+                    val gap = with(density) { 3.dp.toPx() }
+                    val x = (b.center.x - popupContentSize.width / 2f).roundToInt()
+                        .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+                    val y = (b.top - gap - popupContentSize.height).roundToInt().coerceAtLeast(0)
+                    return IntOffset(x, y)
+                }
             }
-        } else {
-            IntOffset.Zero
         }
+        val dividerColor = Color(0xFFD8D8D8)
+        val itemHeights = listOf(47.dp, 40.dp, 40.dp, 39.5.dp)
+        val textShifts = listOf(0.dp, (-3.4).dp, (-3.4).dp, (-3.4).dp)
         Popup(
-            alignment = Alignment.TopStart,
-            offset = menuOffset,
+            popupPositionProvider = positionProvider,
             onDismissRequest = { showExpandMenu = false }
         ) {
             Column(
                 Modifier
                     .width(menuWidth)
                     .height(menuHeight)
-                    .shadow(8.dp, RoundedCornerShape(12.dp))
-                    .background(palette.capsuleBg, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(palette.capsuleBg)
             ) {
                 Box(
-                    Modifier.fillMaxWidth().height(48.dp),
+                    Modifier.fillMaxWidth().height(47.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    // 标题 12sp 单行：官方实测标题墨迹宽 171px=57dp（“展开 / 折叠”
-                    // 4 字 +“ / ”），字号约 11sp；17sp/15sp 都偏大。
-                    // 12sp 约 60dp 能放下，maxLines=1 兜底，绝不换行。
                     Text(
                         "展开 / 折叠",
-                        color = palette.text,
+                        color = palette.text.copy(alpha = 0.78f),
                         fontSize = 12.sp,
+                        letterSpacing = (-0.65).sp,
                         fontWeight = FontWeight.Normal,
                         maxLines = 1
                     )
                 }
                 Box(
-                    Modifier.align(Alignment.CenterHorizontally).width(23.dp).height(1.dp)
-                        .background(Color(0xFFD8D8D8))
+                    Modifier.align(Alignment.CenterHorizontally).width(24.dp).height(0.67.dp)
+                        .background(dividerColor)
                 )
                 val levels = listOf(
                     "全部主题" to { toggleExpandAll() },
@@ -2043,18 +2058,23 @@ fun EditorScreen(nav: NavActions, docId: String) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(41.dp)
+                            .height(itemHeights[idx])
                             .clickable { showExpandMenu = false; action() },
                         contentAlignment = Alignment.Center
                     ) {
-                        // 四项 13sp：官方实测“全部主题”墨迹宽 157px=52.3dp，4 字每字
-                        // 13.1dp，字号约 13sp；17sp 偏大。行高 41dp、菜单高 216dp 不变。
-                        Text(label, color = palette.text, fontSize = 13.sp)
+                        Text(
+                            label,
+                            color = palette.text,
+                            fontSize = 14.sp,
+                            letterSpacing = (-0.65).sp,
+                            maxLines = 1,
+                            modifier = Modifier.offset(y = textShifts[idx])
+                        )
                     }
                     if (idx < levels.size - 1) {
                         Box(
-                            Modifier.align(Alignment.CenterHorizontally).width(23.dp).height(1.dp)
-                                .background(Color(0xFFD8D8D8))
+                            Modifier.align(Alignment.CenterHorizontally).width(24.dp).height(0.67.dp)
+                                .background(dividerColor)
                         )
                     }
                 }
