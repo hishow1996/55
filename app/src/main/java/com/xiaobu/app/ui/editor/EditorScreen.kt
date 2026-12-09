@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.view.KeyEvent
+import android.view.ViewTreeObserver
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
 import android.widget.Toast
@@ -40,7 +41,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -99,6 +99,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -134,6 +135,7 @@ import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.text.AnnotatedString
@@ -316,7 +318,21 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var multiSelecting by remember { mutableStateOf(false) }
     var multiSelected by remember { mutableStateOf(setOf<String>()) }
     var searchReplaceMode by remember { mutableStateOf(false) }
-    val imeVisible = WindowInsets.isImeVisible
+    // 键盘可见性：不用 WindowInsets.isImeVisible（未启用 edge-to-edge 时，API 30 以下
+    // 设备用系统按钮收键盘后它不会回落为 false，导致光标和编辑工具栏残留）。
+    // 改为监听窗口可见区域变化（adjustResize 下键盘弹起/收起都会触发布局）。
+    val view = LocalView.current
+    var imeVisible by remember { mutableStateOf(false) }
+    DisposableEffect(view) {
+        val rect = android.graphics.Rect()
+        val listener = ViewTreeObserver.OnGlobalLayoutListener {
+            view.getWindowVisibleDisplayFrame(rect)
+            val h = view.rootView.height
+            imeVisible = h - rect.bottom > h * 0.15f
+        }
+        view.viewTreeObserver.addOnGlobalLayoutListener(listener)
+        onDispose { view.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
+    }
     val focusManager = LocalFocusManager.current
     // 官方：退出键盘后取消输入状态、不再显示光标（图一）。
     // 只处理 true -> false 的边沿：首次进入时键盘本来就没开，不做多余动作；
@@ -330,7 +346,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
             hadIme = true
         } else if (hadIme) {
             hadIme = false
-            focusManager.clearFocus()
+            focusManager.clearFocus(force = true)
             focusedNodeId = null
             descEditingNodeId = null
             focusedTableCell = null
