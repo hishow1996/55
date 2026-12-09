@@ -65,8 +65,34 @@ class Repo(context: Context) {
         docs.docsIn(doc.id).first().forEach { trashDoc(it) }
     }
 
-    suspend fun restoreDoc(doc: Doc) {
-        docs.update(doc.copy(isTrash = false, trashedAt = null))
+    /**
+     * 从回收站恢复。原来所在的文件夹还在就回原位；文件夹已不在（或还在回收站里）就放到根目录。
+     * 恢复文件夹时里面一起删掉的内容也一并恢复。返回 true 表示放到了根目录。
+     */
+    suspend fun restoreDoc(doc: Doc): Boolean {
+        val parent = doc.parentId?.let { docs.getById(it) }
+        val toRoot = doc.parentId != null && (parent == null || parent.isTrash)
+        docs.update(doc.copy(isTrash = false, trashedAt = null, parentId = if (toRoot) null else doc.parentId))
+        if (doc.isFolder) restoreChildren(doc.id)
+        return toRoot
+    }
+
+    private suspend fun restoreChildren(folderId: String) {
+        docs.trashedChildren(folderId).forEach { child ->
+            docs.update(child.copy(isTrash = false, trashedAt = null))
+            if (child.isFolder) restoreChildren(child.id)
+        }
+    }
+
+    /** 清空回收站：里面的文档、文件夹连同内容全部物理删除。 */
+    suspend fun emptyTrash() {
+        docs.allTrashedNow().forEach { deleteForever(it) }
+    }
+
+    /** 回收站只保留 7 天，超过的自动彻底删除（对照官方“删除后可在7天内恢复”）。 */
+    suspend fun purgeExpiredTrash(now: Long = System.currentTimeMillis()) {
+        val cutoff = now - 7L * 24 * 60 * 60 * 1000
+        docs.allTrashedNow().filter { (it.trashedAt ?: now) < cutoff }.forEach { deleteForever(it) }
     }
 
     suspend fun deleteForever(doc: Doc) {

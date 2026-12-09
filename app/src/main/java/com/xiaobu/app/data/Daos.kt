@@ -19,6 +19,12 @@ interface DocDao {
     @Query("SELECT * FROM docs WHERE isTrash=1 AND isTemplate=0 ORDER BY trashedAt DESC")
     fun trashDocs(): Flow<List<Doc>>
 
+    @Query("SELECT * FROM docs WHERE isTrash=1 AND isTemplate=0 AND parentId=:parentId")
+    suspend fun trashedChildren(parentId: String): List<Doc>
+
+    @Query("SELECT * FROM docs WHERE isTrash=1 AND isTemplate=0")
+    suspend fun allTrashedNow(): List<Doc>
+
     @Query("SELECT * FROM docs WHERE isTemplate=1 ORDER BY createdAt DESC")
     fun templates(): Flow<List<Doc>>
 

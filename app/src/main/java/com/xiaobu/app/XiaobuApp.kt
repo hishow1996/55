@@ -14,6 +14,7 @@ class XiaobuApp : Application() {
         // 本地自动备份：每天首次打开应用时在本机留一份（对照官方备份列表；失败不影响使用）。
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             runCatching { com.xiaobu.app.ui.settings.LocalBackups.autoBackupIfDue(repo) }
+            runCatching { repo.purgeExpiredTrash() }
         }
     }
 }

@@ -319,6 +319,19 @@ fun HomeScreen(nav: NavActions) {
         else if (folderStack.isNotEmpty()) folderStack = folderStack.dropLast(1)
     }
 
+    // 在主页上再按一次返回键才退出应用（对照官方 Main_PressAgainToExit）。
+    val exitContext = LocalContext.current
+    var lastBackAt by remember { mutableStateOf(0L) }
+    BackHandler(enabled = !(selecting || folderStack.isNotEmpty() || showAllShortcuts)) {
+        val now = System.currentTimeMillis()
+        if (now - lastBackAt < 2000) {
+            (exitContext as? Activity)?.finish()
+        } else {
+            lastBackAt = now
+            Toast.makeText(exitContext, "再按一次返回键，退出应用", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     // 页面底色与状态栏/导航栏同色（对照官方图实测）：首页 #F9F9F9，“我的”页 #F7F7F7。
     val pageBg = when {
         palette.isDark -> palette.bg
