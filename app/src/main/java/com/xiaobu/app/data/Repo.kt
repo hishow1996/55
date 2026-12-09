@@ -96,6 +96,7 @@ class Repo(context: Context) {
     }
 
     suspend fun deleteForever(doc: Doc) {
+        if (doc.isFolder) docs.trashedChildren(doc.id).forEach { deleteForever(it) }
         nodes.deleteByDoc(doc.id)
         docs.deleteById(doc.id)
     }

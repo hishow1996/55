@@ -67,6 +67,10 @@ internal fun lineIcon(name: String, path: String): ImageVector =
     ).build()
 
 internal object MenuIcons {
+    val Restore = lineIcon(
+        "Restore",
+        "M4.2 12 a7.8 7.8 0 1 0 2.4 -5.6 M4.1 3.9 V7.8 H8 M12 8 V12.3 L14.8 14.2"
+    )
     val Rename = lineIcon(
         "Rename",
         "M18 2.1 C19 1.4 20.4 1.6 21.2 2.5 C22.3 3.6 22.4 5.1 21.5 6 L8.3 19.4 Q7.7 20 6.8 20.3 L2.4 21.6 Q1.5 21.8 1.8 20.9 L3 16.9 Q3.2 16.2 3.8 15.6 L17 2.9 Q17.5 2.4 18 2.1 Z M15.5 5.5 L18.8 8.7 M13.1 21 H21"

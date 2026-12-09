@@ -2,22 +2,27 @@ package com.xiaobu.app.ui.home
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,104 +32,137 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaobu.app.App
 import com.xiaobu.app.data.Doc
+import com.xiaobu.app.ui.ArrowBackGlyph
 import com.xiaobu.app.ui.nav.NavActions
-import com.xiaobu.app.ui.settings.SettingsTopBar
 import com.xiaobu.app.ui.theme.LocalPalette
-import com.xiaobu.app.ui.theme.XiaobuColors
-import com.xiaobu.app.util.formatEditTime
 import kotlinx.coroutines.launch
 
 /**
- * 回收站：删除后 7 天内可恢复；每行恢复 / 彻底删除（二次确认弹窗）。
+ * 回收站（对照官方 4.3.3）：页面底色 #F7F7F7、56dp 标题栏（返回 + 左对齐 16sp 粗体标题）、
+ * 行样式与首页文档列表相同；点行或点 ··· 弹出底部面板“恢复 / 彻底删除”。
+ * 提示：删除后可在 7 天内恢复。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrashScreen(nav: NavActions) {
     val palette = LocalPalette.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = App.repo
-    val trashDocs by repo.trashDocs().collectAsState(initial = emptyList())
+    val allTrash by repo.trashDocs().collectAsState(initial = emptyList())
+    // 文件夹被删时里面的内容也一起进了回收站；列表里只显示最外层，恢复 / 删除文件夹时内容跟着走。
+    val trashDocs = remember(allTrash) {
+        val ids = allTrash.map { it.id }.toSet()
+        allTrash.filter { it.parentId == null || it.parentId !in ids }
+    }
+    var menuDoc by remember { mutableStateOf<Doc?>(null) }
     var deleteTarget by remember { mutableStateOf<Doc?>(null) }
     var showEmptyConfirm by remember { mutableStateOf(false) }
+    val pageBg = if (palette.isDark) palette.bg else MinePageBg
 
-    fun toast(msg: String) =
-        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+    fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.bg)
+            .background(pageBg)
+            .statusBarsPadding()
     ) {
-        Box(Modifier.fillMaxWidth()) {
-            SettingsTopBar(title = "回收站", onBack = { nav.back() })
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable { nav.back() },
+                contentAlignment = Alignment.Center
+            ) {
+                ArrowBackGlyph(tint = palette.icon, glyphSize = 20.dp)
+            }
+            Text(
+                text = "回收站",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.text,
+                modifier = Modifier.weight(1f)
+            )
             if (trashDocs.isNotEmpty()) {
-                TextButton(
-                    onClick = { showEmptyConfirm = true },
+                Text(
+                    text = "清空",
+                    fontSize = 15.sp,
+                    color = palette.text,
                     modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 4.dp)
-                ) {
-                    Text(text = "清空", fontSize = 15.sp, color = palette.text)
-                }
+                        .clickable { showEmptyConfirm = true }
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                )
             }
         }
 
         if (trashDocs.isEmpty()) {
-            EmptyState(text = "回收站是空的", icon = Icons.Outlined.Delete)
+            EmptyState(text = "没有文档", icon = Icons.Outlined.Delete)
         } else {
             Text(
                 text = "删除后可在7天内通过回收站进行恢复",
-                fontSize = 13.sp,
-                color = palette.hint,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                fontSize = 12.sp,
+                color = if (palette.isDark) palette.hint else Color(0xFFB2B3B4),
+                modifier = Modifier.padding(start = 18.dp, top = 2.dp, bottom = 6.dp)
             )
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp)
+                contentPadding = PaddingValues(bottom = 24.dp)
             ) {
                 items(trashDocs, key = { it.id }) { doc ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        DocCover(doc)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (doc.title.isBlank()) "无标题" else doc.title,
-                                fontSize = 18.sp,
-                                color = palette.text,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "删除于 ${formatEditTime(doc.trashedAt ?: doc.updatedAt)}",
-                                fontSize = 13.sp,
-                                color = palette.hint,
-                                maxLines = 1
-                            )
-                        }
-                        TextButton(onClick = {
+                    DocRow(
+                        doc = doc,
+                        showEditPrefix = false,
+                        onClick = { menuDoc = doc },
+                        onMoreClick = { menuDoc = doc }
+                    )
+                    RowDivider()
+                }
+            }
+        }
+    }
+
+    menuDoc?.let { doc ->
+        ModalBottomSheet(
+            onDismissRequest = { menuDoc = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = if (palette.isDark) palette.bg else MenuSheetStyle.LightBg,
+            shape = MenuSheetStyle.Shape,
+            scrimColor = Color.Black.copy(alpha = if (palette.isDark) 0.5f else 0.15f),
+            dragHandle = null
+        ) {
+            Column(modifier = Modifier.padding(bottom = 20.dp)) {
+                MenuSheetHeader(title = doc.title.ifBlank { "无标题" }, onDismiss = { menuDoc = null })
+                MenuActionRow {
+                    MenuActionCard(
+                        MenuIcons.Restore, "恢复",
+                        {
+                            menuDoc = null
                             scope.launch {
                                 val toRoot = repo.restoreDoc(doc)
                                 toast(if (toRoot) "已恢复到文档根目录" else "恢复成功")
                             }
-                        }) {
-                            Text(text = "恢复", fontSize = 14.sp, color = XiaobuColors.Primary)
-                        }
-                        TextButton(onClick = { deleteTarget = doc }) {
-                            Text(text = "彻底删除", fontSize = 14.sp, color = XiaobuColors.Danger)
-                        }
-                    }
-                    RowDivider()
+                        },
+                        Modifier.weight(1f)
+                    )
+                    MenuActionCard(
+                        MenuIcons.Trash, "彻底删除",
+                        { menuDoc = null; deleteTarget = doc },
+                        Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -147,18 +185,17 @@ fun TrashScreen(nav: NavActions) {
         )
     }
 
-    // 彻底删除二次确认
     deleteTarget?.let { doc ->
         ConfirmDialog(
-            title = "彻底删除",
-            message = "将彻底删除「${doc.title.ifBlank { "无标题" }}」，删除后不可恢复，确定吗？",
-            confirmText = "彻底删除",
+            title = if (doc.isFolder) "确定彻底删除此文件夹？" else "确定彻底删除此文档？",
+            message = "点击确定会物理删除所有数据，无法恢复，务必谨慎操作",
+            confirmText = "确定",
             danger = true,
             onConfirm = {
                 deleteTarget = null
                 scope.launch {
                     repo.deleteForever(doc)
-                    toast("已彻底删除")
+                    toast("删除成功")
                 }
             },
             onDismiss = { deleteTarget = null }
