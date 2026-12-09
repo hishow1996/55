@@ -177,15 +177,22 @@ fun HomeScreen(nav: NavActions) {
     var quickAccessDoc by remember { mutableStateOf<Doc?>(null) } // 长按快速访问卡片弹出的单卡片菜单
     var showNewSheet by remember { mutableStateOf(false) }
     // 导入文件（对照官方：先弹“导入文件提醒”→ 选文件 → “导入确认” → 导入成功）
-    var showImportHint by remember { mutableStateOf(false) }
+    var showImportSheet by remember { mutableStateOf(false) }
+    var importKind by remember { mutableStateOf(ImportKind.OPML) }
     var importUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var importName by remember { mutableStateOf("") }
     val importPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            importName = com.xiaobu.app.util.Attachments.displayName(context, uri).ifBlank { "导入文档" }
-            importUri = uri
+            val name = com.xiaobu.app.util.Attachments.displayName(context, uri).ifBlank { "导入文档" }
+            val ext = name.substringAfterLast('.', "").lowercase()
+            if (ext !in importKind.exts) {
+                Toast.makeText(context, "不支持导入该文件格式", Toast.LENGTH_SHORT).show()
+            } else {
+                importName = name
+                importUri = uri
+            }
         }
     }
     var showCoverSheet by remember { mutableStateOf(false) }
@@ -845,22 +852,29 @@ fun HomeScreen(nav: NavActions) {
                 onPaste = { showNewSheet = false; pasteTextAsDoc() },
                 onTemplates = { showNewSheet = false; nav.openTemplates() },
                 onUnsupported = { name -> toast("$name：后续版本支持") },
-                onImport = { showNewSheet = false; showImportHint = true }
+                onImport = { showNewSheet = false; showImportSheet = true }
             )
         }
     }
 
-    if (showImportHint) {
-        ConfirmDialog(
-            title = "导入文件提醒",
-            message = "目前仅支持导入以下3种文件类型\n\n• XMind文件（.xmind）\n• OPML文件（.opml）\n• FreeMind文件（.mm）",
-            confirmText = "确定",
-            onConfirm = {
-                showImportHint = false
-                importPicker.launch(arrayOf("*/*"))
-            },
-            onDismiss = { showImportHint = false }
-        )
+    if (showImportSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showImportSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = if (palette.isDark) palette.bg else MenuSheetStyle.LightBg,
+            shape = MenuSheetStyle.Shape,
+            scrimColor = Color.Black.copy(alpha = if (palette.isDark) 0.5f else 0.15f),
+            dragHandle = null
+        ) {
+            ImportSheetContent(
+                onDismiss = { showImportSheet = false },
+                onPick = { kind ->
+                    showImportSheet = false
+                    importKind = kind
+                    importPicker.launch(arrayOf("*/*"))
+                }
+            )
+        }
     }
     importUri?.let { uri ->
         ConfirmDialog(
