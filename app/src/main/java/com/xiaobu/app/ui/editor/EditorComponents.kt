@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -60,11 +59,11 @@ fun bodyFontSizeSp(fontSizePref: Int): Float = when (fontSizePref) {
     else -> 17f
 }
 
-/** fontSize 偏好 0/1/2 -> 文档标题 22/24/26sp（官方图 063323 实测默认约 24sp）。 */
+/** fontSize 偏好 0/1/2 -> 文档标题 26/28/30sp（幕布标题约 26-28sp，默认 28sp）。 */
 fun titleFontSizeSp(fontSizePref: Int): Float = when (fontSizePref) {
-    0 -> 22f
-    2 -> 26f
-    else -> 24f
+    0 -> 26f
+    2 -> 30f
+    else -> 28f
 }
 
 /** lineSpacing 偏好 0/1/2 -> 1.0/1.25/1.5 倍行高。 */
@@ -412,7 +411,6 @@ fun NodeBullet(
     color: Color = XiaobuColors.TitleBlack,
     modifier: Modifier = Modifier,
     collapsed: Boolean = false,
-    dotSize: Dp = 7.dp,
     onClick: (() -> Unit)? = null
 ) {
     val palette = LocalPalette.current
@@ -430,7 +428,7 @@ fun NodeBullet(
             )
             Box(
                 Modifier
-                    .size(dotSize)
+                    .size(7.dp)
                     .clip(CircleShape)
                     .background(color)
             )
@@ -438,7 +436,7 @@ fun NodeBullet(
     } else {
         Box(
             modifier = m
-                .size(dotSize)
+                .size(7.dp)
                 .clip(CircleShape)
                 .background(color)
         )

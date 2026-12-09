@@ -140,12 +140,14 @@ import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
@@ -292,6 +294,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var focusRootId by remember { mutableStateOf<String?>(null) }
     var selectedNodeId by remember { mutableStateOf<String?>(null) }
     var focusedNodeId by remember { mutableStateOf<String?>(null) }
+    // 退格删节点后焦点接力：上次删节点的时间（800ms 内键盘闪一下不算用户收键盘），
+    // 以及光标要落到文字末尾的节点 id（删完接力到上一个节点 / 描述退回标题时用）。
+    var lastDeleteAt by remember { mutableStateOf(0L) }
+    var focusAtEndNodeId by remember { mutableStateOf<String?>(null) }
     // 行内描述编辑：正在编辑描述的节点 id（null = 未编辑），对照官方图一/图二。
     var descEditingNodeId by remember { mutableStateOf<String?>(null) }
     var readOnly by remember { mutableStateOf(false) }
@@ -349,6 +355,9 @@ fun EditorScreen(nav: NavActions, docId: String) {
         if (imeVisible) {
             hadIme = true
         } else if (hadIme) {
+            // 刚删过节点（800ms 内）：被删的输入框消失会让键盘闪一下，
+            // 不是用户收键盘，不清焦点，光标留在上一个节点，删除才能继续。
+            if (System.currentTimeMillis() - lastDeleteAt < 800) return@LaunchedEffect
             hadIme = false
             focusManager.clearFocus(force = true)
             focusedNodeId = null
@@ -611,10 +620,17 @@ fun EditorScreen(nav: NavActions, docId: String) {
      * 改成全文档只剩 1 个节点时才不删；删焦点根节点后回到上一级。 */
     fun backspaceEmpty(node: Node) {
         if (allNodes.size <= 1) return
+        lastDeleteAt = System.currentTimeMillis()
         val idx = visible.indexOfFirst { it.node.id == node.id }
         val prev = if (idx > 0) visible[idx - 1].node else null
         val isFocusRoot = node.id == focusRootId
         val parentId = node.parentId
+        // 顶级聚焦根节点没有父级时，接力给上一个顶级兄弟（没有则下一个），不然光标消失。
+        val topPrev = if (isFocusRoot && parentId == null) {
+            val tops = allNodes.filter { it.parentId == null }.sortedBy { it.order }
+            val i = tops.indexOfFirst { it.id == node.id }
+            if (i > 0) tops[i - 1] else tops.getOrNull(i + 1)
+        } else null
         scope.launch {
             pushSnapshot()
             repo.deleteNode(node)
@@ -622,11 +638,13 @@ fun EditorScreen(nav: NavActions, docId: String) {
             if (isFocusRoot) {
                 // 删的是当前聚焦的根节点：回到上一级（顶级则回全部）。
                 focusRootId = parentId
-                selectedNodeId = parentId
-                focusedNodeId = parentId
+                selectedNodeId = topPrev?.id ?: parentId
+                focusedNodeId = topPrev?.id ?: parentId
+                focusAtEndNodeId = topPrev?.id ?: parentId
             } else if (prev != null) {
                 selectedNodeId = prev.id
                 focusedNodeId = prev.id
+                focusAtEndNodeId = prev.id
             }
         }
     }
@@ -1652,6 +1670,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 backspaceEmptyRef.value(node)
             } }
             val onEditStable: () -> Unit = remember { { lastEditAt = System.currentTimeMillis() } }
+            val onFocusAtEndChangeStable: (String?) -> Unit = remember { { id -> focusAtEndNodeId = id } }
             val onFocusStable: (Node) -> Unit = remember(readOnlyRef) { { node ->
                 if (!readOnlyRef.value) {
                     selectedNodeId = node.id
@@ -1859,7 +1878,9 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             multiSelecting = multiSelecting,
                             multiSelected = flat.node.id in multiSelected,
                             onBulletLongPress = onBulletLongPressStable,
-                            onRowSelectToggle = onRowSelectToggleStable
+                            onRowSelectToggle = onRowSelectToggleStable,
+                            focusAtEndNodeId = focusAtEndNodeId,
+                            onFocusAtEndChange = onFocusAtEndChangeStable
                         )
                     }
                     item { Spacer(Modifier.height(24.dp)) }
@@ -2535,7 +2556,11 @@ private fun NodeRow(
     onBulletLongPress: (Node) -> Unit = {},
     onRowSelectToggle: (Node) -> Unit = {},
     // 敲字上报：编辑器用它记上次敲字时间，退出时只等防抖真正需要的时间。
-    onEdit: () -> Unit = {}
+    onEdit: () -> Unit = {},
+    // 退格接力光标：要把光标落到文字末尾的节点 id，及改它的回调
+    //（删节点接力到上一个节点、描述退格回标题时用；点按获得焦点时不用）。
+    focusAtEndNodeId: String? = null,
+    onFocusAtEndChange: (String?) -> Unit = {}
 ) {
     val node = flat.node
     val palette = LocalPalette.current
@@ -2543,15 +2568,30 @@ private fun NodeRow(
     val density = LocalDensity.current
     val isTitleStyle = node.isTitle || (markdownEnabled && node.text.startsWith("# "))
     val fontSize = if (isTitleStyle) bodySp + 4f else bodySp
-    var text by remember(node.id, node.text) { mutableStateOf(node.text) }
+    var textValue by remember(node.id) {
+        mutableStateOf(TextFieldValue(node.text, TextRange(node.text.length)))
+    }
+    // 库里的文字变了（撤销、别的设备）时才同步文字、保留光标；
+    // 只记 node.id，不记 node.text——防抖保存后库值追上本地文字时，
+    // 若重建 TextFieldValue 会把光标弹到末尾（在中间打字会被打断）。
+    LaunchedEffect(node.text) {
+        if (node.text != textValue.text) {
+            val sel = textValue.selection
+            val end = node.text.length
+            textValue = textValue.copy(
+                text = node.text,
+                selection = TextRange(sel.start.coerceIn(0, end), sel.end.coerceIn(0, end))
+            )
+        }
+    }
     val focusRequester = remember { FocusRequester() }
     // 图片长宽比：Coil 加载成功后取原图尺寸，加载前用官方实测比 0.46 占位。
     var imageRatio by remember(node.imagePath) { mutableStateOf(0.46f) }
 
-    // 文本防抖 500ms 写库。
-    LaunchedEffect(text) {
+    // 文本防抖 500ms 写库（只看文字本身，选区变化不触发）。
+    LaunchedEffect(textValue.text) {
         delay(500)
-        if (text != node.text) onTextDebounced(node, text)
+        if (textValue.text != node.text) onTextDebounced(node, textValue.text)
     }
     // 表格内容：本地 state + 500ms 防抖写库（与标题/描述同一套，不推撤销快照）。
     // 提到 if 外（条件 remember 会在表格增删时错位）；无表时直接返回，不写库。
@@ -2563,7 +2603,15 @@ private fun NodeRow(
     }
     LaunchedEffect(isFocused, isTableCellFocused) {
         // 格子获得焦点时不抢回标题（否则点格子会被标题夺走焦点）。
-        if (isFocused && !isTableCellFocused) runCatching { focusRequester.requestFocus() }
+        if (isFocused && !isTableCellFocused) {
+            // 退格接力来的焦点：光标明确落到文字末尾，接住继续删；
+            // 点按获得的焦点不走这里，光标留在点按位置。
+            if (flat.node.id == focusAtEndNodeId) {
+                textValue = textValue.copy(selection = TextRange(textValue.text.length))
+                onFocusAtEndChange(null)
+            }
+            runCatching { focusRequester.requestFocus() }
+        }
     }
 
     // 描述行内编辑：与标题同一套保存方式（本地 state + 500ms 防抖写库，不推撤销快照）。
@@ -2694,7 +2742,7 @@ private fun NodeRow(
             ) {
                 if (masked) {
                     Text(
-                        text = "•".repeat(text.length.coerceAtLeast(3)),
+                        text = "•".repeat(textValue.text.length.coerceAtLeast(3)),
                         style = textStyle,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2708,7 +2756,7 @@ private fun NodeRow(
                 } else if (readOnly) {
                     // 阅读模式：只读展示，不聚焦、不出光标、不弹键盘；匹配文字橙色高亮（对照官方图12）。
                     Text(
-                        text = highlightSearchMatches(AnnotatedString(text), searchQuery),
+                        text = highlightSearchMatches(AnnotatedString(textValue.text), searchQuery),
                         style = textStyle,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2718,12 +2766,12 @@ private fun NodeRow(
                     // 软键盘删除键拦截：空文本时删节点（硬件键盘走 onKeyEvent；
                     // 软键盘删除不走 KeyEvent，见文件尾 BackspaceInterceptInput）。
                     BackspaceInterceptInput(
-                        isEmpty = { text.isEmpty() },
+                        isEmpty = { textValue.text.isEmpty() },
                         onEmptyBackspace = { if (!readOnly) onBackspaceEmpty(node) }
                     ) {
                         BasicTextField(
-                            value = text,
-                            onValueChange = { if (!readOnly) { text = it; onEdit() } },
+                            value = textValue,
+                            onValueChange = { if (!readOnly) { textValue = it; onEdit() } },
                             readOnly = readOnly,
                             textStyle = textStyle,
                             // 匹配文字橙色高亮（对照官方图12），不改原文。
@@ -2733,10 +2781,10 @@ private fun NodeRow(
                                 }
                             },
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            keyboardActions = KeyboardActions(onNext = { onEnter(node, text) }),
+                            keyboardActions = KeyboardActions(onNext = { onEnter(node, textValue.text) }),
                             decorationBox = { inner ->
                                 // 空子节点占位“添加”（对照 122442）；根级空节点无占位；有图片的空节点不占位。
-                                if (text.isEmpty() && flat.depth > 0 && node.imagePath == null) {
+                                if (textValue.text.isEmpty() && flat.depth > 0 && node.imagePath == null) {
                                     Box {
                                         Text("添加", color = palette.hint, fontSize = fontSize.sp)
                                         inner()
@@ -2751,7 +2799,7 @@ private fun NodeRow(
                                     // 回车由 keyboardActions.onNext 统一处理（软键盘与硬件键盘都走 IME），
                                     // 这里只处理空节点退格，避免一次回车新建两个节点。
                                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                                    if (event.key == Key.Backspace && text.isEmpty()) {
+                                    if (event.key == Key.Backspace && textValue.text.isEmpty()) {
                                         onBackspaceEmpty(node)
                                         true
                                     } else false
@@ -2766,12 +2814,14 @@ private fun NodeRow(
                 // 点描述进入行内编辑；编辑态即使为空也显示输入框（占位“添加描述”），
                 // 退出后若为空则收起、不占行高。回车换行，不新建节点。
                 if (isDescEditing) {
-                    // 软键盘删除键拦截：描述删空后再按删除，先收起描述行并把焦点交回标题。
+                    // 软键盘删除键拦截：描述删空后再按删除，先收起描述行并把焦点交回标题，
+                    // 光标落到标题文字末尾，再按就删节点。
                     BackspaceInterceptInput(
                         isEmpty = { descText.isEmpty() },
                         onEmptyBackspace = {
                             if (!readOnly) {
                                 onDescBlur(node)
+                                onFocusAtEndChange(node.id)
                                 runCatching { focusRequester.requestFocus() }
                             }
                         }
