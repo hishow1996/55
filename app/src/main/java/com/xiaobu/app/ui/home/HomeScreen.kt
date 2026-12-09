@@ -126,10 +126,6 @@ import com.xiaobu.app.ui.ArrowBackGlyph
 import com.xiaobu.app.ui.HouseOutlineGlyph
 import com.xiaobu.app.ui.SmileyFilledGlyph
 import com.xiaobu.app.ui.SmileyOutlineGlyph
-import com.xiaobu.app.ui.PencilOutlineGlyph
-import com.xiaobu.app.ui.FolderMoveGlyph
-import com.xiaobu.app.ui.CopyOutlineGlyph
-import com.xiaobu.app.ui.ShareOutlineGlyph
 import com.xiaobu.app.ui.CheckGlyph
 import com.xiaobu.app.ui.CloseGlyph
 import com.xiaobu.app.ui.DocFilledGlyph
@@ -140,8 +136,6 @@ import com.xiaobu.app.ui.AudioWaveGlyph
 import com.xiaobu.app.ui.ClipboardOutlineGlyph
 import com.xiaobu.app.ui.CoverImages
 import com.xiaobu.app.ui.CoverPresets
-import com.xiaobu.app.ui.CoverTagGlyph
-import com.xiaobu.app.ui.SwapHorizGlyph
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.settings.SettingsTextDialog
 import com.xiaobu.app.ui.theme.LocalPalette
@@ -794,8 +788,10 @@ fun HomeScreen(nav: NavActions) {
         ModalBottomSheet(
             onDismissRequest = { menuDoc = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = palette.bg,
-            // 官方菜单顶部没有拖动横杠；去掉后内容上移约 22dp，标题离顶约 28dp，与官方一致。
+            containerColor = if (palette.isDark) palette.bg else MenuSheetStyle.LightBg,
+            shape = MenuSheetStyle.Shape,
+            scrimColor = Color.Black.copy(alpha = if (palette.isDark) 0.5f else 0.15f),
+            // 官方菜单顶部没有拖动横杠。
             dragHandle = null
         ) {
             // 文件夹与单纯文档的 … 菜单不一样（对照官方图二 144852）：文件夹是三张卡
@@ -1560,7 +1556,7 @@ private fun NewSheetItem(
     }
 }
 
-/** 文档 … 菜单 BottomSheet（对照 G3）：重命名 / 移动 / 复制 / 分享与协作 + 快速访问 / 加密 / 多选 / 添加到桌面 / 删除。 */
+/** 文档 … 菜单：重命名 / 移动 / 复制 / 分享与协作 + 快速访问 / 加密 / 多选 / 添加到桌面 / 删除。 */
 @Composable
 private fun DocMenuSheet(
     doc: Doc,
@@ -1575,123 +1571,25 @@ private fun DocMenuSheet(
     onAddToDesktop: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val palette = LocalPalette.current
-    Column(modifier = Modifier.padding(top = 4.dp, bottom = 24.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (doc.title.isBlank()) "无标题" else doc.title,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            // 关闭钮按官方：36dp 浅灰圆 + 20dp 深色细线 ✕。原 IconButton 会被强制撑到 48dp 触摸区，
-            // 圆过大、✕ 显得小；改用 Box 固定 36dp。
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(palette.capsuleBg)
-                    .clickable { onDismiss() },
-                contentAlignment = Alignment.Center
-            ) {
-                CloseGlyph(tint = palette.icon, glyphSize = 20.dp)
-            }
+    Column(modifier = Modifier.padding(bottom = 20.dp)) {
+        MenuSheetHeader(title = doc.title.ifBlank { "无标题" }, onDismiss = onDismiss)
+        MenuActionRow {
+            MenuActionCard(MenuIcons.Rename, "重命名", onRename, Modifier.weight(1f))
+            MenuActionCard(MenuIcons.Move, "移动", onMove, Modifier.weight(1f))
+            MenuActionCard(MenuIcons.Copy, "复制", onDuplicate, Modifier.weight(1f))
+            MenuActionCard(MenuIcons.Share, "分享与协作", onShare, Modifier.weight(1f))
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            NewSheetItem(label = "重命名", tint = palette.icon, onClick = onRename, card = true, modifier = Modifier.weight(1f), iconContent = { PencilOutlineGlyph(tint = palette.icon) })
-            NewSheetItem(label = "移动", tint = palette.icon, onClick = onMove, card = true, modifier = Modifier.weight(1f), iconContent = { FolderMoveGlyph(tint = palette.icon) })
-            NewSheetItem(label = "复制", tint = palette.icon, onClick = onDuplicate, card = true, modifier = Modifier.weight(1f), iconContent = { CopyOutlineGlyph(tint = palette.icon) })
-            NewSheetItem(label = "分享与协作", tint = palette.icon, onClick = onShare, card = true, modifier = Modifier.weight(1f), iconContent = { ShareOutlineGlyph(tint = palette.icon) })
-        }
-        Spacer(Modifier.height(12.dp))
-        // 列表在一个白色圆角容器内、行间细分隔线；各行左侧无图标（对照 G3）。
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(palette.surface)
-        ) {
-            MenuListRow(
-                label = "快速访问",
-                trailing = {
-                    if (doc.isShortcut) {
-                        FlashOffOutlineGlyph(tint = palette.icon)
-                    } else {
-                        FlashOutlineGlyph(tint = palette.icon)
-                    }
-                },
-                onClick = onToggleShortcut
-            )
-            Divider(color = palette.divider, modifier = Modifier.padding(start = 16.dp))
-            MenuListRow(
-                label = "加密",
-                trailing = {
-                    Icon(
-                        imageVector = Icons.Outlined.Lock,
-                        contentDescription = null,
-                        tint = palette.hint,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                onClick = onEncrypt
-            )
-            Divider(color = palette.divider, modifier = Modifier.padding(start = 16.dp))
-            MenuListRow(
-                label = "多选",
-                trailing = {
-                    Icon(
-                        imageVector = Icons.Outlined.CheckCircleOutline,
-                        contentDescription = null,
-                        tint = palette.icon,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                onClick = onMultiSelect
-            )
-            Divider(color = palette.divider, modifier = Modifier.padding(start = 16.dp))
-            MenuListRow(
-                label = "添加到桌面",
-                trailing = {
-                    AddToHomeGlyph(tint = palette.icon)
-                },
-                onClick = onAddToDesktop
-            )
-            Divider(color = palette.divider, modifier = Modifier.padding(start = 16.dp))
-            MenuListRow(
-                label = "删除",
-                danger = true,
-                trailing = {
-                    Icon(
-                        imageVector = Icons.Outlined.Delete,
-                        contentDescription = null,
-                        tint = XiaobuColors.Danger,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                onClick = onDelete
-            )
+        MenuListGroup {
+            MenuGroupRow("快速访问", if (doc.isShortcut) MenuIcons.FlashOff else MenuIcons.Flash, onToggleShortcut)
+            MenuGroupRow("加密", MenuIcons.Lock, onEncrypt)
+            MenuGroupRow("多选", MenuIcons.MultiSelect, onMultiSelect)
+            MenuGroupRow("添加到桌面", MenuIcons.AddToHome, onAddToDesktop)
+            MenuGroupRow("删除", MenuIcons.Trash, onDelete, danger = true, divider = false)
         }
     }
 }
 
-/** 文件夹 … 菜单（对照官方图二 144852）：与单纯文档不一样——
- * 只有三张卡（重命名 / 移动 / 更换封面，没有复制与分享与协作），
- * 列表只有快速访问 / 加密 / 多选 / 删除（没有添加到桌面）。
- * 移动图标是左右双向箭头（SwapHorizGlyph），不是文档的文件夹+箭头。 */
+/** 文件夹 … 菜单：重命名 / 移动 / 更换封面 + 快速访问 / 加密 / 多选 / 删除（没有复制、分享、添加到桌面）。 */
 @Composable
 private fun FolderMenuSheet(
     doc: Doc,
@@ -1704,103 +1602,18 @@ private fun FolderMenuSheet(
     onMultiSelect: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val palette = LocalPalette.current
-    Column(modifier = Modifier.padding(top = 4.dp, bottom = 24.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (doc.title.isBlank()) "无标题" else doc.title,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(palette.capsuleBg)
-                    .clickable { onDismiss() },
-                contentAlignment = Alignment.Center
-            ) {
-                CloseGlyph(tint = palette.icon, glyphSize = 20.dp)
-            }
+    Column(modifier = Modifier.padding(bottom = 20.dp)) {
+        MenuSheetHeader(title = doc.title.ifBlank { "无标题" }, onDismiss = onDismiss)
+        MenuActionRow {
+            MenuActionCard(MenuIcons.Rename, "重命名", onRename, Modifier.weight(1f))
+            MenuActionCard(MenuIcons.Move, "移动", onMove, Modifier.weight(1f))
+            MenuActionCard(MenuIcons.Cover, "更换封面", onChangeCover, Modifier.weight(1f), lightTint = MenuSheetStyle.LightCoverIcon)
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            NewSheetItem(label = "重命名", tint = palette.icon, onClick = onRename, card = true, modifier = Modifier.weight(1f), iconContent = { PencilOutlineGlyph(tint = palette.icon) })
-            NewSheetItem(label = "移动", tint = palette.icon, onClick = onMove, card = true, modifier = Modifier.weight(1f), iconContent = { SwapHorizGlyph(tint = palette.icon) })
-            NewSheetItem(label = "更换封面", tint = palette.icon, onClick = onChangeCover, card = true, modifier = Modifier.weight(1f), iconContent = { CoverTagGlyph(tint = palette.icon) })
-        }
-        Spacer(Modifier.height(12.dp))
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(palette.surface)
-        ) {
-            MenuListRow(
-                label = "快速访问",
-                trailing = {
-                    if (doc.isShortcut) {
-                        FlashOffOutlineGlyph(tint = palette.icon)
-                    } else {
-                        FlashOutlineGlyph(tint = palette.icon)
-                    }
-                },
-                onClick = onToggleShortcut
-            )
-            Divider(color = palette.divider, modifier = Modifier.padding(start = 16.dp))
-            MenuListRow(
-                label = "加密",
-                trailing = {
-                    Icon(
-                        imageVector = Icons.Outlined.Lock,
-                        contentDescription = null,
-                        tint = palette.hint,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                onClick = onEncrypt
-            )
-            Divider(color = palette.divider, modifier = Modifier.padding(start = 16.dp))
-            MenuListRow(
-                label = "多选",
-                trailing = {
-                    Icon(
-                        imageVector = Icons.Outlined.CheckCircleOutline,
-                        contentDescription = null,
-                        tint = palette.icon,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                onClick = onMultiSelect
-            )
-            Divider(color = palette.divider, modifier = Modifier.padding(start = 16.dp))
-            MenuListRow(
-                label = "删除",
-                danger = true,
-                trailing = {
-                    Icon(
-                        imageVector = Icons.Outlined.Delete,
-                        contentDescription = null,
-                        tint = XiaobuColors.Danger,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                onClick = onDelete
-            )
+        MenuListGroup {
+            MenuGroupRow("快速访问", if (doc.isShortcut) MenuIcons.FlashOff else MenuIcons.Flash, onToggleShortcut)
+            MenuGroupRow("加密", MenuIcons.Lock, onEncrypt)
+            MenuGroupRow("多选", MenuIcons.MultiSelect, onMultiSelect)
+            MenuGroupRow("删除", MenuIcons.Trash, onDelete, danger = true, divider = false)
         }
     }
 }
@@ -2585,26 +2398,6 @@ private fun EmptyBoxGlyph(modifier: Modifier = Modifier) {
             poly(pp(0.50f, 0.62f), pp(0.92f, 0.42f), pp(1.0f, 0.60f), pp(0.62f, 0.80f)),
             Color(0xFFF6F6F8)
         )
-    }
-}
-
-/** 方屏 + 屏内加号 + 下方横线（1.5dp 细线自绘，添加到桌面）：Material 的 Outlined.AddToHomeScreen 在装出的包里会变成手机带箭头图标，改自绘保证效果。 */
-@Composable
-private fun AddToHomeGlyph(tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(18.dp)) {
-        val stroke = 1.5.dp.toPx()
-        val w = size.width
-        val h = size.height
-        drawRoundRect(
-            tint,
-            Offset(w * 0.08f, h * 0.10f),
-            Size(w * 0.84f, h * 0.56f),
-            CornerRadius(2.dp.toPx()),
-            style = Stroke(width = stroke, cap = StrokeCap.Round)
-        )
-        drawLine(tint, Offset(w * 0.5f, h * 0.27f), Offset(w * 0.5f, h * 0.49f), strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.39f, h * 0.38f), Offset(w * 0.61f, h * 0.38f), strokeWidth = stroke, cap = StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.20f, h * 0.86f), Offset(w * 0.80f, h * 0.86f), strokeWidth = stroke, cap = StrokeCap.Round)
     }
 }
 
