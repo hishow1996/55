@@ -320,7 +320,7 @@ fun HomeScreen(nav: NavActions) {
     }
 
     // 在主页上再按一次返回键才退出应用（对照官方 Main_PressAgainToExit）。
-    val exitContext = LocalContext.current
+    val exitContext = context
     var lastBackAt by remember { mutableStateOf(0L) }
     BackHandler(enabled = !(selecting || folderStack.isNotEmpty() || showAllShortcuts)) {
         val now = System.currentTimeMillis()
