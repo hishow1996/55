@@ -1,6 +1,11 @@
 package com.xiaobu.app.ui.home
 
 import android.widget.Toast
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -17,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -27,7 +31,6 @@ import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -51,7 +54,6 @@ import com.xiaobu.app.ui.ArrowBackGlyph
 import com.xiaobu.app.ui.PlusGlyph
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.theme.LocalPalette
-import com.xiaobu.app.ui.theme.XiaobuColors
 import kotlinx.coroutines.launch
 
 /**
@@ -102,107 +104,119 @@ fun TemplateCenterScreen(nav: NavActions) {
         list
     }
 
+    // 尺寸、颜色对照官方 list_templates_center_activity / list_item_template：
+    // 标题栏 46dp、标题 18sp 粗体 #16181A；页签条 40dp，选中 #5856D5，底部 #E2E2E2 细线；
+    // 卡片 163:216 缩略图 + 白色说明区（标题 16sp、副标题 12sp #92929C），圆角 8dp。
+    val tabSelected = if (palette.isDark) Color(0xFF8F8DFF) else Color(0xFF5856D5)
+    val titleInk = if (palette.isDark) palette.text else Color(0xFF16181A)
+    val descInk = if (palette.isDark) palette.hint else Color(0xFF92929C)
+    val lineColor = if (palette.isDark) palette.divider else Color(0xFFE2E2E2)
+    val pageBg = if (palette.isDark) palette.bg else Color.White
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.bg)
+            .background(pageBg)
+            .statusBarsPadding()
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .height(46.dp)
         ) {
-            IconButton(onClick = { nav.back() }) {
+            IconButton(onClick = { nav.back() }, modifier = Modifier.align(Alignment.CenterStart)) {
                 ArrowBackGlyph(tint = palette.icon, glyphSize = 20.dp)
             }
             Text(
                 text = "模板中心",
-                fontSize = 17.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = palette.text,
-                modifier = Modifier.weight(1f)
+                color = titleInk,
+                modifier = Modifier.align(Alignment.Center)
             )
-            // 上传模板（官方“上传模板”）：从文件导入
-            IconButton(onClick = {
-                importPicker.launch(arrayOf("text/*", "application/xml", "text/xml", "application/json", "application/zip", "application/octet-stream", "application/x-opml"))
-            }) {
-                Icon(Icons.Outlined.CloudUpload, contentDescription = "上传模板", tint = palette.icon, modifier = Modifier.size(20.dp))
-            }
-            // 排序：最近使用 / 创建时间 / 名称
-            Box {
-                IconButton(onClick = { showSortMenu = true }) {
-                    Icon(Icons.Outlined.Sort, contentDescription = "排序", tint = palette.icon, modifier = Modifier.size(20.dp))
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 上传模板：从文件导入
+                IconButton(onClick = {
+                    importPicker.launch(arrayOf("text/*", "application/xml", "text/xml", "application/json", "application/zip", "application/octet-stream", "application/x-opml"))
+                }) {
+                    Icon(Icons.Outlined.CloudUpload, contentDescription = "上传模板", tint = palette.icon, modifier = Modifier.size(20.dp))
                 }
-                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                    listOf("最近使用", "创建时间", "名称").forEachIndexed { i, name ->
-                        DropdownMenuItem(
-                            text = { Text(name, color = if (sortMode == i) XiaobuColors.Primary else palette.text) },
-                            onClick = { sortMode = i; showSortMenu = false }
+                // 排序方式：最近使用 / 创建时间 / 名称
+                Box {
+                    IconButton(onClick = { showSortMenu = true }) {
+                        Icon(Icons.Outlined.Sort, contentDescription = "排序方式", tint = palette.icon, modifier = Modifier.size(20.dp))
+                    }
+                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                        listOf("最近使用", "创建时间", "名称").forEachIndexed { i, name ->
+                            DropdownMenuItem(
+                                text = { Text(name, color = if (sortMode == i) tabSelected else palette.text) },
+                                onClick = { sortMode = i; showSortMenu = false }
+                            )
+                        }
+                    }
+                }
+                IconButton(onClick = { showCreateTemplate = true }) {
+                    PlusGlyph(tint = palette.icon, glyphSize = 20.dp)
+                }
+            }
+        }
+        // 页签条：全部模板 / 最近使用
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .padding(horizontal = 8.dp)
+        ) {
+            for ((i, name) in listOf("全部模板", "最近使用").withIndex()) {
+                Box(
+                    modifier = Modifier
+                        .clickable { tab = i }
+                        .padding(horizontal = 12.dp)
+                        .height(40.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        name, fontSize = 15.sp,
+                        fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal,
+                        color = if (tab == i) tabSelected else titleInk
+                    )
+                    if (tab == i) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .width(24.dp)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(tabSelected)
                         )
                     }
                 }
             }
-            // 新建模板（对照 G20 命名弹窗）
-            IconButton(onClick = { showCreateTemplate = true }) {
-                PlusGlyph(tint = palette.icon, glyphSize = 20.dp)
-            }
         }
-        // 页签：全部模板 / 最近使用
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            for ((i, name) in listOf("全部模板", "最近使用").withIndex()) {
-                Text(
-                    name, fontSize = 15.sp,
-                    fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal,
-                    color = if (tab == i) XiaobuColors.Primary else palette.hint,
-                    modifier = Modifier
-                        .clickable { tab = i }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                )
-            }
-        }
+        Box(Modifier.fillMaxWidth().height(0.67.dp).background(lineColor))
 
         if (shown.isEmpty()) {
-            EmptyState(text = if (tab == 1) "还没有使用过模板" else "暂无模板", icon = Icons.Outlined.Description)
+            EmptyState(text = if (tab == 1) "暂无最近使用的模板" else "暂无模板", icon = Icons.Outlined.Description)
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp)
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(shown, key = { it.id }) { tpl ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { nav.openTemplatePreview(tpl.id) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        DocCover(tpl)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (tpl.title.isBlank()) "无标题" else tpl.title,
-                                fontSize = 15.sp,
-                                color = palette.text,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = (if (tpl.nodeCount > 0) "${tpl.nodeCount} 个主题" else "模板") +
-                                    (if (tpl.tplUsedAt > 0) " · ${com.xiaobu.app.util.formatEditTime(tpl.tplUsedAt)} 使用过" else ""),
-                                fontSize = 13.sp,
-                                color = palette.hint,
-                                maxLines = 1
+                items(shown.chunked(2), key = { row -> row.first().id }) { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        for (tpl in pair) {
+                            TemplateCard(
+                                tpl = tpl,
+                                descInk = descInk,
+                                modifier = Modifier.weight(1f),
+                                onClick = { nav.openTemplatePreview(tpl.id) }
                             )
                         }
-                        Icon(
-                            imageVector = Icons.Outlined.ChevronRight,
-                            contentDescription = "查看",
-                            tint = palette.hint
-                        )
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
-                    RowDivider()
                 }
             }
         }
@@ -246,29 +260,30 @@ fun TemplatePreviewScreen(nav: NavActions, templateId: String) {
     fun toast(msg: String) =
         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
+    // 对照官方 list_template_preview_activity：顶部白条右侧关闭 ✕（内边距 18dp）；
+    // 底部白底操作条（上下 24dp、左右 28dp）：左“探索其他模板”灰底、右“就用这个了”紫底，各 42dp 高、6dp 圆角。
+    val pageBg = if (palette.isDark) palette.bg else Color.White
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.bg)
+            .background(pageBg)
+            .statusBarsPadding()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = { nav.back() }) {
-                ArrowBackGlyph(tint = palette.icon, glyphSize = 20.dp)
+        Box(Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .clickable { nav.back() }
+                    .padding(18.dp)
+            ) {
+                androidx.compose.foundation.Canvas(Modifier.size(14.dp)) {
+                    val w = 1.6.dp.toPx()
+                    val c = if (palette.isDark) palette.icon else Color(0xFF16181A)
+                    drawLine(c, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, size.height), w, androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(c, androidx.compose.ui.geometry.Offset(size.width, 0f), androidx.compose.ui.geometry.Offset(0f, size.height), w, androidx.compose.ui.graphics.StrokeCap.Round)
+                }
             }
-            Text(
-                text = template?.title?.ifBlank { "模板预览" } ?: "模板预览",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Spacer(Modifier.height(50.dp))
         }
 
         if (template == null) {
@@ -279,6 +294,15 @@ fun TemplatePreviewScreen(nav: NavActions, templateId: String) {
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
             ) {
+                item {
+                    Text(
+                        text = template.title.ifBlank { "无标题" },
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.text,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+                    )
+                }
                 if (nodes.isEmpty()) {
                     item {
                         Text(
@@ -311,24 +335,101 @@ fun TemplatePreviewScreen(nav: NavActions, templateId: String) {
                 }
             }
 
-            // 使用此模板
-            Button(
-                onClick = {
-                    scope.launch {
-                        val doc = repo.createFromTemplate(template)
-                        toast("已创建文档")
-                        nav.openEditor(doc.id)
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = XiaobuColors.Primary),
-                shape = RoundedCornerShape(24.dp),
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .height(44.dp)
+                    .background(pageBg)
+                    .padding(horizontal = 28.dp, vertical = 24.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = "就用这个了", fontSize = 15.sp, color = Color.White)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (palette.isDark) palette.capsuleBg else Color(0xFFEBECEC))
+                        .clickable { nav.back() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ArrowBackGlyph(tint = palette.icon, glyphSize = 16.dp)
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "探索其他模板", fontSize = 14.sp,
+                            color = if (palette.isDark) palette.text else Color(0xFF26282A)
+                        )
+                    }
+                }
+                Spacer(Modifier.width(11.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF5856D5))
+                        .clickable {
+                            scope.launch {
+                                val doc = repo.createFromTemplate(template)
+                                toast("已创建文档")
+                                nav.openEditor(doc.id)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = "就用这个了", fontSize = 14.sp, color = Color.White)
+                }
             }
+        }
+    }
+}
+
+/** 模板中心的卡片：缩略图（163:216）+ 说明区；圆角 8dp，细边框。 */
+@Composable
+private fun TemplateCard(
+    tpl: com.xiaobu.app.data.Doc,
+    descInk: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val palette = LocalPalette.current
+    val shape = RoundedCornerShape(8.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .border(0.67.dp, if (palette.isDark) palette.divider else Color(0xFFEBECEC), shape)
+            .background(if (palette.isDark) palette.surface else Color.White)
+            .clickable { onClick() }
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(163f / 150f)
+                .background(if (palette.isDark) palette.capsuleBg else Color(0xFFF5F5F5)),
+            contentAlignment = Alignment.Center
+        ) {
+            DocCover(tpl)
+        }
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                text = if (tpl.title.isBlank()) "无标题" else tpl.title,
+                fontSize = 16.sp,
+                lineHeight = 22.sp,
+                letterSpacing = 0.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (palette.isDark) palette.text else Color(0xFF16181A),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = (if (tpl.nodeCount > 0) "${tpl.nodeCount} 个主题" else "模板") +
+                    (if (tpl.tplUsedAt > 0) " · ${com.xiaobu.app.util.formatEditTime(tpl.tplUsedAt)}使用" else ""),
+                fontSize = 12.sp,
+                letterSpacing = 0.sp,
+                color = descInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
