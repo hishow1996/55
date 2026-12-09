@@ -176,6 +176,18 @@ fun HomeScreen(nav: NavActions) {
     var coverTarget by remember { mutableStateOf<Doc?>(null) }
     var quickAccessDoc by remember { mutableStateOf<Doc?>(null) } // 长按快速访问卡片弹出的单卡片菜单
     var showNewSheet by remember { mutableStateOf(false) }
+    // 导入文件（对照官方：先弹“导入文件提醒”→ 选文件 → “导入确认” → 导入成功）
+    var showImportHint by remember { mutableStateOf(false) }
+    var importUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var importName by remember { mutableStateOf("") }
+    val importPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            importName = com.xiaobu.app.util.Attachments.displayName(context, uri).ifBlank { "导入文档" }
+            importUri = uri
+        }
+    }
     var showCoverSheet by remember { mutableStateOf(false) }
     var showCreateFolder by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Doc?>(null) }
@@ -833,9 +845,48 @@ fun HomeScreen(nav: NavActions) {
                 onPaste = { showNewSheet = false; pasteTextAsDoc() },
                 onTemplates = { showNewSheet = false; nav.openTemplates() },
                 onUnsupported = { name -> toast("$name：后续版本支持") },
-                onImport = { showNewSheet = false; nav.openImport() }
+                onImport = { showNewSheet = false; showImportHint = true }
             )
         }
+    }
+
+    if (showImportHint) {
+        ConfirmDialog(
+            title = "导入文件提醒",
+            message = "目前仅支持导入以下3种文件类型\n\n• XMind文件（.xmind）\n• OPML文件（.opml）\n• FreeMind文件（.mm）",
+            confirmText = "确定",
+            onConfirm = {
+                showImportHint = false
+                importPicker.launch(arrayOf("*/*"))
+            },
+            onDismiss = { showImportHint = false }
+        )
+    }
+    importUri?.let { uri ->
+        ConfirmDialog(
+            title = "导入确认",
+            message = "是否导入「$importName」为小布文档？",
+            confirmText = "导入",
+            onConfirm = {
+                importUri = null
+                val parentId = folderStack.lastOrNull()?.id
+                scope.launch {
+                    val msg = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                ?: return@withContext "导入失败，请稍后重试！"
+                            if (bytes.size > 20 * 1024 * 1024) return@withContext "导入文件过大"
+                            val result = com.xiaobu.app.util.ImportUtil.parse(importName, bytes)
+                            if (result.rows.isEmpty()) return@withContext "不支持导入该文件格式"
+                            repo.createDocFromOutline(result.title, result.rows, parentId = parentId)
+                            "导入成功"
+                        }.getOrElse { "导入失败，请稍后重试！" }
+                    }
+                    toast(msg)
+                }
+            },
+            onDismiss = { importUri = null }
+        )
     }
 
     // 文档 … 菜单 BottomSheet（对照 G3：浅灰底 + 白卡）
