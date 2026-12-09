@@ -81,6 +81,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -149,6 +150,7 @@ import com.xiaobu.app.util.ExportUtil
 import com.xiaobu.app.util.formatEditTime
 import com.xiaobu.app.util.shareFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -194,9 +196,18 @@ fun HomeScreen(nav: NavActions) {
     var shareDoc by remember { mutableStateOf<Doc?>(null) }
 
     val currentParentId = folderStack.lastOrNull()?.id
-    val docs by repo.docsIn(currentParentId).collectAsState(initial = emptyList())
-    val shortcutDocs by repo.shortcutDocs().collectAsState(initial = emptyList())
-    val recentDocs by repo.recentDocs(10).collectAsState(initial = emptyList())
+    // 启动闪屏修复：Flow 首次发射前以前用 emptyList() 当初始值，导致先画一帧
+    // “暂无文档，点击 + 新建”/“没有文档”空状态，再跳到真实列表。现在初始值为 null（未加载），
+    // 未加载时不画列表区；从编辑页返回首页时用上次的快照当初始值，避免回到首页再闪一次。
+    val docsState by rememberFlowState(currentParentId, HomeCache.docs[currentParentId], repo.docsIn(currentParentId)) {
+        HomeCache.docs = HomeCache.docs + (currentParentId to it)
+    }
+    val shortcutState by rememberFlowState(Unit, HomeCache.shortcuts, repo.shortcutDocs()) { HomeCache.shortcuts = it }
+    val recentState by rememberFlowState(Unit, HomeCache.recent, repo.recentDocs(10)) { HomeCache.recent = it }
+    val docs: List<Doc> = docsState ?: emptyList()
+    val shortcutDocs: List<Doc> = shortcutState ?: emptyList()
+    val recentDocs: List<Doc> = recentState ?: emptyList()
+    val homeReady = if (topTab == 0) docsState != null else (shortcutState != null && recentState != null)
     // 排序后的文档列表（排序在内存里做，不动数据层）
     val displayDocs = remember(docs, sortMode) {
         when (sortMode) {
@@ -459,7 +470,10 @@ fun HomeScreen(nav: NavActions) {
                     }
                 }
 
-                if (topTab == 0) {
+                if (!homeReady) {
+                    // 数据还没读出来：留空白（顶栏与底部胶囊照常显示），不闪空状态。
+                    Spacer(Modifier.weight(1f))
+                } else if (topTab == 0) {
                     // ---- 文件夹面包屑 ----
                     if (folderStack.isNotEmpty()) {
                         Row(
@@ -1293,6 +1307,29 @@ private fun MultiSelectAction(
             color = if (danger) XiaobuColors.Danger else palette.text
         )
     }
+}
+
+/** 首页列表快照：进程内缓存，仅用来给 [rememberFlowState] 当初始值（避免首帧空白/空状态闪烁）。 */
+private object HomeCache {
+    var docs: Map<String?, List<Doc>> = emptyMap()
+    var shortcuts: List<Doc>? = null
+    var recent: List<Doc>? = null
+}
+
+/**
+ * 订阅 Flow，初始值为 [cached]（null 表示还没加载）。key 变化时重置为新 key 的缓存值，
+ * 每次发射后回调 [onEmit] 更新快照。
+ */
+@Composable
+private fun <T> rememberFlowState(key: Any?, cached: T?, flow: Flow<T>, onEmit: (T) -> Unit): State<T?> {
+    val state = remember(key) { mutableStateOf(cached) }
+    LaunchedEffect(key) {
+        flow.collect {
+            state.value = it
+            onEmit(it)
+        }
+    }
+    return state
 }
 
 /** 顶栏标签：20sp，选中加粗 + 18×2dp 短横线。 */
