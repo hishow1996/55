@@ -775,15 +775,17 @@ fun HomeScreen(nav: NavActions) {
 
     // ================= 弹窗与 BottomSheet =================
 
-    // 新建 BottomSheet（对照官方图 191855：无拖动横杠）。
+    // 新建 BottomSheet（对照官方图 145448 逐像素复刻：底色 #F7F7F7、顶圆角 12dp、遮罩 15%、无拖动横杠）。
     if (showNewSheet) {
         ModalBottomSheet(
             onDismissRequest = { showNewSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = palette.surface,
+            containerColor = if (palette.isDark) palette.surface else Color(0xFFF7F7F7),
+            shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+            scrimColor = Color.Black.copy(alpha = if (palette.isDark) 0.5f else 0.15f),
             dragHandle = null
         ) {
-            NewDocSheet(
+            NewSheetContent(
                 onDismiss = { showNewSheet = false },
                 onOutline = { showNewSheet = false; createNew("无标题", isFolder = false) },
                 onMindMap = { showNewSheet = false; createNew("无标题", isFolder = false, isMindMap = true) },
