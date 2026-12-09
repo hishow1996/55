@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -300,8 +301,14 @@ fun DocRow(
                     DotsGlyph(color = dotsColor, radius = 1.35.dp, spacing = 5.7.dp)
                 }
                 if (doc.isShortcut) {
-                    Spacer(Modifier.height(4.dp))
-                    FlashOutlineGlyph(tint = palette.hint, size = 12.dp)
+                    // 官方实测（同机截图）：闪电 8.7x11.3dp、线宽 0.8dp、颜色深灰（比标题行的浅灰深），
+                    // 顶离行顶 43.7dp（紧跟 ··· 按钮下方 -1.5dp），中心在 ··· 中心右侧 3.8dp。
+                    FlashOutlineGlyph(
+                        tint = if (palette.isDark) palette.hint else Color(0xFF6E6E6E),
+                        size = 11.33.dp,
+                        strokeWidth = 0.8.dp,
+                        modifier = Modifier.offset(x = 3.83.dp, y = (-1.5).dp)
+                    )
                 }
             }
         }
