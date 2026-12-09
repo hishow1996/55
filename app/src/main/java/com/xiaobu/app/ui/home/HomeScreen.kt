@@ -591,17 +591,19 @@ fun HomeScreen(nav: NavActions) {
                     ) {
                         item {
                             Row(
+                                // 同机截图实测：顶栏短横线到“快速访问”文字中心官方约 28dp（旧版 17dp），
+                                // 水平边距 18dp，文字 14sp，闪电 15dp。
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    .padding(start = 18.dp, end = 18.dp, top = 15.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 FlashOutlineGlyph(
                                     tint = palette.hint,
-                                    size = 14.dp
+                                    size = 15.dp
                                 )
-                                Spacer(Modifier.width(6.dp))
-                                Text(text = "快速访问", fontSize = 13.sp, color = palette.hint)
+                                Spacer(Modifier.width(8.dp))
+                                Text(text = "快速访问", fontSize = 14.sp, color = palette.hint)
                                 // 官方右上角“全部 >”（有快捷文档时才显示，无文档时不显示，对照官方图 191927）。
                                 if (shortcutDocs.isNotEmpty()) {
                                     Spacer(Modifier.weight(1f))
@@ -622,32 +624,30 @@ fun HomeScreen(nav: NavActions) {
                         }
                         if (shortcutDocs.isEmpty()) {
                             // 官方无文档时是一张白卡：空盒子插画 + “没有文档”（对照官方图 191927）。
-                            // 实测官方白卡高约 101dp（小布旧版 136dp 偏高）、盒子离卡顶约 12dp
-                            // （小布旧版 44dp），卡底到“最近编辑”约 56dp（小布旧版约 98dp）。
+                            // 同机截图（官方 vs 小布，同一设备同一密度）实测：官方白卡高约 136dp，
+                            // 盒子离卡顶约 41dp、盒子 52x42dp，“没有文档” 12sp，卡底到“最近编辑”文字中心约 45dp。
                             item {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 18.dp, end = 18.dp, top = 15.dp),
+                                        .padding(start = 18.dp, end = 18.dp, top = 14.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(104.dp)
+                                            .height(136.dp)
                                             .clip(RoundedCornerShape(8.dp))
                                             .background(palette.surface),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        Spacer(Modifier.height(14.dp))
+                                        Spacer(Modifier.height(41.dp))
                                         EmptyBoxGlyph()
-                                        Spacer(Modifier.height(6.dp))
-                                        Text(text = "没有文档", fontSize = 14.sp, color = palette.hint)
+                                        Spacer(Modifier.height(12.dp))
+                                        Text(text = "没有文档", fontSize = 12.sp, color = palette.hint)
                                     }
-                                    // 卡片到“最近编辑”之间留白收小（旧版 60dp + 标题行 12dp，
-                                    // 合计约 98dp；官方约 56dp，这里补 28dp + 标题行 12dp = 40dp，
-                                    // 另白卡本身矮了 32dp，整体与官方接近）。
-                                    Spacer(Modifier.height(28.dp))
+                                    // 卡底到“最近编辑”文字中心：官方约 45dp（旧版约 53dp）。
+                                    Spacer(Modifier.height(20.dp))
                                 }
                             }
                         } else {
@@ -655,7 +655,7 @@ fun HomeScreen(nav: NavActions) {
                             item {
                                 LazyRow(
                                     modifier = Modifier.fillMaxWidth(),
-                                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 6.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     items(shortcutDocs, key = { it.id }) { doc ->
@@ -670,17 +670,18 @@ fun HomeScreen(nav: NavActions) {
                         }
                         item {
                             Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                // 官方：标题到第一行文档标题中心约 51dp（旧版 48dp）；时钟 17dp、文字 14sp、左边距 18dp。
+                                modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 15.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.AccessTime,
                                     contentDescription = null,
                                     tint = palette.hint,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                Text(text = "最近编辑", fontSize = 13.sp, color = palette.hint)
+                                Text(text = "最近编辑", fontSize = 14.sp, color = palette.hint)
                             }
                         }
                         if (recentDocs.isEmpty()) {
@@ -1305,7 +1306,7 @@ private fun HeaderTab(text: String, selected: Boolean, onClick: () -> Unit) {
             modifier = Modifier
                 .height(46.dp)
                 .clickable(onClick = onClick)
-                .padding(bottom = 3.dp),
+                .padding(bottom = 5.dp),
             contentAlignment = Alignment.BottomCenter
         ) {
             Box(Modifier.height(26.dp), contentAlignment = Alignment.Center) {
@@ -2487,13 +2488,13 @@ private fun FlashOffOutlineGlyph(tint: Color, modifier: Modifier = Modifier, siz
     }
 }
 
-/** 空盒子插画（对照官方图 191927：快速访问无文档时的空状态）：等距视角的开盖纸盒，顶面开口 + 左右前面 + 4 个翻盖，带渐变 shading。深色模式整体压暗 0.6，避免白盒子在深色卡片上过亮。 */
+/** 空盒子插画（对照官方“没有文档”空状态）：等距视角的开盖纸盒，52x42dp，body 近似立方体；顶面开口 + 左右前面 + 4 个翻盖，带渐变 shading。深色模式整体压暗 0.6，避免白盒子在深色卡片上过亮。 */
 @Composable
 private fun EmptyBoxGlyph(modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
     Canvas(
         modifier
-            .size(64.dp, 40.dp)
+            .size(52.dp, 42.dp)
             .alpha(if (palette.isDark) 0.6f else 1f)
     ) {
         val w = size.width
@@ -2507,44 +2508,44 @@ private fun EmptyBoxGlyph(modifier: Modifier = Modifier) {
         }
         // 后翻盖（最远，先画）
         drawPath(
-            poly(pp(0.125f, 0.45f), pp(0.50f, 0.25f), pp(0.375f, 0.0f), pp(0.0f, 0.20f)),
+            poly(pp(0.08f, 0.42f), pp(0.50f, 0.22f), pp(0.40f, 0.0f), pp(0.0f, 0.20f)),
             Color(0xFFEDEDF0)
         )
         drawPath(
-            poly(pp(0.50f, 0.25f), pp(0.875f, 0.45f), pp(1.0f, 0.20f), pp(0.625f, 0.0f)),
+            poly(pp(0.50f, 0.22f), pp(0.92f, 0.42f), pp(1.0f, 0.20f), pp(0.60f, 0.0f)),
             Color(0xFFEDEDF0)
         )
         // 顶面开口（盒内，偏暗显深度）
         drawPath(
-            poly(pp(0.50f, 0.25f), pp(0.875f, 0.45f), pp(0.50f, 0.65f), pp(0.125f, 0.45f)),
+            poly(pp(0.50f, 0.22f), pp(0.92f, 0.42f), pp(0.50f, 0.62f), pp(0.08f, 0.42f)),
             Brush.linearGradient(
                 listOf(Color(0xFFBCBCC2), Color(0xFF9E9EA6)),
-                start = pt(0.50f, 0.25f), end = pt(0.50f, 0.65f)
+                start = pt(0.50f, 0.22f), end = pt(0.50f, 0.62f)
             )
         )
         // 左前面
         drawPath(
-            poly(pp(0.125f, 0.45f), pp(0.50f, 0.65f), pp(0.50f, 0.95f), pp(0.125f, 0.75f)),
+            poly(pp(0.08f, 0.42f), pp(0.50f, 0.62f), pp(0.50f, 1.0f), pp(0.08f, 0.80f)),
             Brush.linearGradient(
                 listOf(Color(0xFFF4F4F6), Color(0xFFD9D9DE)),
-                start = pt(0.30f, 0.45f), end = pt(0.30f, 0.95f)
+                start = pt(0.30f, 0.42f), end = pt(0.30f, 1.0f)
             )
         )
         // 右前面（稍暗）
         drawPath(
-            poly(pp(0.875f, 0.45f), pp(0.50f, 0.65f), pp(0.50f, 0.95f), pp(0.875f, 0.75f)),
+            poly(pp(0.92f, 0.42f), pp(0.50f, 0.62f), pp(0.50f, 1.0f), pp(0.92f, 0.80f)),
             Brush.linearGradient(
                 listOf(Color(0xFFECECF0), Color(0xFFC9C9CF)),
-                start = pt(0.70f, 0.45f), end = pt(0.70f, 0.95f)
+                start = pt(0.70f, 0.42f), end = pt(0.70f, 1.0f)
             )
         )
         // 前翻盖（最近）
         drawPath(
-            poly(pp(0.125f, 0.45f), pp(0.50f, 0.65f), pp(0.375f, 0.85f), pp(0.0f, 0.65f)),
+            poly(pp(0.08f, 0.42f), pp(0.50f, 0.62f), pp(0.38f, 0.80f), pp(0.0f, 0.60f)),
             Color(0xFFF6F6F8)
         )
         drawPath(
-            poly(pp(0.50f, 0.65f), pp(0.875f, 0.45f), pp(1.0f, 0.65f), pp(0.625f, 0.85f)),
+            poly(pp(0.50f, 0.62f), pp(0.92f, 0.42f), pp(1.0f, 0.60f), pp(0.62f, 0.80f)),
             Color(0xFFF6F6F8)
         )
     }
