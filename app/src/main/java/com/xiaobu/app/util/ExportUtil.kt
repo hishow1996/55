@@ -63,6 +63,10 @@ object ExportUtil {
                     }
                 }
                 if (n.imagePath != null) sb.append(indent).append("  ![](").append(n.imagePath).append(")\n")
+                for (a in Attachments.decode(n.attachments)) {
+                    sb.append(indent).append("  📎 [").append(a.name).append("](").append(a.path).append(")\n")
+                }
+                if (!n.refDocId.isNullOrBlank()) sb.append(indent).append("  @").append(n.refDocId).append("\n")
                 if (!n.tableJson.isNullOrBlank()) {
                     val table = parseTable(n.tableJson)
                     for ((ri, row) in table.rows.withIndex()) {
@@ -85,12 +89,9 @@ object ExportUtil {
         return file
     }
 
-    fun exportWord(context: Context, doc: Doc, nodes: List<Node>): File {
-        // 纯文本 .doc：用 Markdown 文本直接写入，Word / WPS 可正常打开。
-        val file = File(exportDir(context), safeName(doc.title) + ".doc")
-        file.writeText(buildMarkdown(doc, nodes), Charsets.UTF_8)
-        return file
-    }
+    fun exportWord(context: Context, doc: Doc, nodes: List<Node>): File =
+        // 真 .docx（Word / WPS 直接打开，不弹格式告警）；旧版是把 Markdown 文本写进 .doc 的伪 Word。
+        ExportMore.exportDocx(context, doc, nodes)
 
     // ---------- PDF ----------
 

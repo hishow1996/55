@@ -17,11 +17,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.Highlight
 import androidx.compose.material.icons.outlined.FormatIndentDecrease
 import androidx.compose.material.icons.outlined.FormatIndentIncrease
@@ -72,7 +74,8 @@ import com.xiaobu.app.ui.theme.XiaobuColors
 // 这里用每行的上移/下移按钮实现同样的排序结果（见 CONTRACT 硬约束：拿不准时选最简单可用的实现）。
 val ToolbarDefaultOrder: List<String> = listOf(
     "font", "desc", "image", "todo", "remind", "table", "cloze",
-    "quote", "tag", "link", "icon", "delete", "copy", "undo", "redo"
+    "quote", "tag", "link", "icon", "delete", "copy", "undo", "redo",
+    "marker" // 列表标记（官方 editor_list_marker_popupwindow）：排在滚动条末尾，可在本页调整顺序或隐藏
 )
 
 /** 编辑器工具条默认隐藏项：日期提醒默认不在条上（对照 G9/G27）。 */
@@ -86,10 +89,11 @@ val ToolbarLabels: Map<String, String> = mapOf(
     "remind" to "日期提醒",
     "table" to "表格",
     "cloze" to "挖空",
-    "quote" to "引用",
+    "quote" to "引用文档",
     "tag" to "标签",
     "link" to "链接",
-    "icon" to "主题图标",
+    "icon" to "添加图标",
+    "marker" to "列表标记",
     "delete" to "删除",
     "copy" to "复制",
     "undo" to "撤销",
@@ -363,14 +367,13 @@ private fun ToolbarItemIcon(key: String) {
         "cloze" -> Text(
             text = "[…]", fontSize = 14.sp, fontWeight = FontWeight.Normal, color = palette.icon
         )
-        "quote" -> Text(
-            text = "@", fontSize = 16.sp, fontWeight = FontWeight.Normal, color = palette.icon
-        )
+        "quote" -> Icon(Icons.Outlined.AlternateEmail, null, tint = palette.icon, modifier = size)
         "tag" -> Text(
             text = "#", fontSize = 16.sp, fontWeight = FontWeight.Normal, color = palette.icon
         )
         "link" -> Icon(Icons.Outlined.Link, null, tint = palette.icon, modifier = size)
         "icon" -> Icon(Icons.Outlined.EmojiEmotions, null, tint = palette.icon, modifier = size)
+        "marker" -> Icon(Icons.Outlined.FormatListNumbered, null, tint = palette.icon, modifier = size)
         "delete" -> Icon(Icons.Outlined.Delete, null, tint = palette.icon, modifier = size)
         "copy" -> Icon(Icons.Outlined.ContentCopy, null, tint = palette.icon, modifier = size)
         "indent" -> Icon(Icons.Outlined.FormatIndentIncrease, null, tint = palette.icon, modifier = size)

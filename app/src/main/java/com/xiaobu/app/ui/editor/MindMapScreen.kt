@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -167,18 +169,29 @@ fun MindMapScreen(nav: NavActions, docId: String) {
         offset += panChange
     }
     val theme = MindMapThemes[themeIndex]
-    val boxes = remember(nodes, horizontal, nodeFontSize, docTitle) {
-        layoutMindMap(docTitle, nodes, horizontal, nodeFontSize)
+    // ---- 演示模式：presentIndex >= 0 时只画“第 presentIndex 个一级分支”及其子孙 ----
+    var presentIndex by remember { mutableStateOf(-1) }
+    val topIds = remember(nodes) { childrenOf(nodes, null).map { it.id } }
+    val shownNodes = remember(nodes, presentIndex) {
+        val i = presentIndex
+        if (i < 0 || i >= topIds.size) nodes
+        else {
+            val keep = (listOf(topIds[i]) + descendantsOf(nodes, topIds[i]).map { it.id }).toSet()
+            nodes.filter { it.id in keep }
+        }
+    }
+    val boxes = remember(shownNodes, horizontal, nodeFontSize, docTitle) {
+        layoutMindMap(docTitle, shownNodes, horizontal, nodeFontSize)
     }
     val textMeasurer = rememberTextMeasurer()
 
     // 视图：0=大纲 1=画布。官方导图页只有导图视图（图二），没有第三个页面；
-    // 未选过时默认进画布（旧版有节点默认进大纲，会导致点导图图标落到大纲）。
+    // 未选过时默认进画布（旧版有节点默认进大纲，会导致点导图图标落到大纲）。演示模式强制画布。
     val viewPrefs = remember {
         context.getSharedPreferences("xiaobu_prefs", Context.MODE_PRIVATE)
     }
     var viewMode by remember { mutableStateOf(viewPrefs.getInt("mindmap_view_$docId", -1)) }
-    val effectiveView = if (viewMode < 0) 1 else viewMode
+    val effectiveView = if (presentIndex >= 0) 1 else if (viewMode < 0) 1 else viewMode
     fun setView(mode: Int) {
         viewMode = mode
         viewPrefs.edit().putInt("mindmap_view_$docId", mode).apply()
@@ -247,7 +260,8 @@ fun MindMapScreen(nav: NavActions, docId: String) {
         }
         val intent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
-            putExtra("docId", d.id)
+            // MainActivity 读取的键是 xiaobu_open_doc（此前误写 docId，固定到桌面后打不开对应文档）。
+            putExtra("xiaobu_open_doc", d.id)
         }
         val info = ShortcutInfo.Builder(context, "doc_${d.id}")
             .setShortLabel(if (d.title.isBlank()) "无标题" else d.title.take(10))
@@ -429,6 +443,16 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                         DropdownMenuItem(
                             text = { Text("文档统计", color = palette.text) },
                             onClick = { showMoreMenu = false; showStats = true }
+                        )
+                        // 演示模式（官方导图“逐分支演示”）：一次只显示一个一级分支，底部切换上一支 / 下一支。
+                        DropdownMenuItem(
+                            text = { Text("演示模式", color = palette.text) },
+                            onClick = {
+                                showMoreMenu = false
+                                presentIndex = 0
+                                scale = 1f
+                                offset = Offset.Zero
+                            }
                         )
                         DropdownMenuItem(
                             text = { Text("删除", color = XiaobuColors.Danger) },
@@ -1182,6 +1206,42 @@ fun MindMapScreen(nav: NavActions, docId: String) {
             },
             onDismiss = { showDeleteConfirm = false }
         )
+    }
+
+    // ---- 演示模式控制条（底部悬浮深色胶囊）：上一支 / 第几支 / 下一支 / 退出 ----
+    if (presentIndex >= 0) {
+        androidx.activity.compose.BackHandler { presentIndex = -1 }
+        val branchTitle = nodes.firstOrNull { it.id == topIds.getOrNull(presentIndex) }
+            ?.text?.ifBlank { "无标题" } ?: ""
+        Popup(
+            alignment = Alignment.BottomCenter,
+            offset = IntOffset(0, -with(density) { 100.dp.roundToPx() }),
+            onDismissRequest = {}
+        ) {
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xE61D1D1F))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = { if (presentIndex > 0) { presentIndex--; offset = Offset.Zero; scale = 1f } }) {
+                    Text("上一支", color = Color.White, fontSize = 14.sp)
+                }
+                Text(
+                    "${presentIndex + 1} / ${topIds.size}  $branchTitle",
+                    color = Color.White, fontSize = 13.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 150.dp)
+                )
+                TextButton(onClick = { if (presentIndex < topIds.size - 1) { presentIndex++; offset = Offset.Zero; scale = 1f } }) {
+                    Text("下一支", color = Color.White, fontSize = 14.sp)
+                }
+                IconButton(onClick = { presentIndex = -1 }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.Close, contentDescription = "退出演示", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
     }
 }
 

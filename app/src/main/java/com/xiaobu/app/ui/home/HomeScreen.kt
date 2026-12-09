@@ -185,8 +185,10 @@ fun HomeScreen(nav: NavActions) {
     var unlockError by remember { mutableStateOf<String?>(null) }
     var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
     var viewMode by remember { mutableStateOf(0) } // 0=列表 1=宫格
-    var sortMode by remember { mutableStateOf(0) } // 0=按编辑时间 1=按标题 2=按创建时间
+    // 0=按编辑时间 1=按标题 2=按创建时间 3=自定义排序（排序方式会记住）
+    var sortMode by remember { mutableStateOf(HomeSortPref.get(context)) }
     var showTopMenu by remember { mutableStateOf(false) }
+    var showManualSort by remember { mutableStateOf(false) } // 自定义排序面板
     var shareDoc by remember { mutableStateOf<Doc?>(null) }
 
     val currentParentId = folderStack.lastOrNull()?.id
@@ -207,6 +209,12 @@ fun HomeScreen(nav: NavActions) {
         when (sortMode) {
             1 -> docs.sortedBy { it.title }
             2 -> docs.sortedByDescending { it.createdAt }
+            // 自定义排序：文件夹在前，组内按保存的序号；序号相同的（新建的）按编辑时间倒序。
+            3 -> docs.sortedWith(
+                compareByDescending<Doc> { it.isFolder }
+                    .thenBy { it.manualOrder }
+                    .thenByDescending { it.updatedAt }
+            )
             else -> docs
         }
     }
@@ -459,9 +467,28 @@ fun HomeScreen(nav: NavActions) {
                                     onDismiss = { showTopMenu = false },
                                     onSync = { showTopMenu = false; toast("数据已保存在本机，无需同步") },
                                     onMultiSelect = { showTopMenu = false; selecting = true },
-                                    onSort = { mode -> sortMode = mode; showTopMenu = false },
-                                    onCustomSort = { showTopMenu = false; toast("自定义排序即将上线") },
+                                    onSort = { mode ->
+                                        sortMode = mode
+                                        HomeSortPref.set(context, mode)
+                                        showTopMenu = false
+                                    },
+                                    onCustomSort = { showTopMenu = false; showManualSort = true },
                                     onView = { mode -> viewMode = mode; showTopMenu = false }
+                                )
+                            }
+                            // 自定义排序（官方“自定义排序”）：面板里上下调整，保存后首页按此顺序显示。
+                            if (showManualSort) {
+                                ManualSortSheet(
+                                    initial = displayDocs,
+                                    onDismiss = { showManualSort = false },
+                                    onSave = { ordered ->
+                                        showManualSort = false
+                                        scope.launch {
+                                            ordered.forEachIndexed { i, d -> repo.docs.setManualOrder(d.id, i + 1) }
+                                            sortMode = 3
+                                            HomeSortPref.set(context, 3)
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -2157,7 +2184,7 @@ private fun TopMenuPopup(
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SortPill(label = "按标题", selected = sortMode == 1, modifier = Modifier.weight(1f), onClick = { onSort(1) })
-                    SortPill(label = "自定义排序", selected = false, modifier = Modifier.weight(1f), onClick = onCustomSort)
+                    SortPill(label = "自定义排序", selected = sortMode == 3, modifier = Modifier.weight(1f), onClick = onCustomSort)
                 }
             }
             Spacer(Modifier.height(12.dp))

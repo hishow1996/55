@@ -78,6 +78,7 @@ fun SearchScreen(nav: NavActions) {
     var searching by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(0) } // 0=全部 1=文档 2=文件夹
     var showFilterMenu by remember { mutableStateOf(false) }
+    var tagFilter by remember { mutableStateOf<String?>(null) } // 标签筛选（官方搜索页的“标签”）
     val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
@@ -85,7 +86,18 @@ fun SearchScreen(nav: NavActions) {
     }
 
     // 输入防抖 300ms 后检索
-    LaunchedEffect(query, filter) {
+    LaunchedEffect(query, filter, tagFilter) {
+        // 标签筛选：列出含该标签的全部文档（不区分文档/文件夹筛选）。
+        val tf = tagFilter
+        if (tf != null) {
+            searching = true
+            hits = repo.docsByTag(tf).map { d ->
+                val n = repo.nodesOfNow(d.id).count { it.tag == tf }
+                SearchHit(d, "含标签 #$tf · $n 条主题")
+            }
+            searching = false
+            return@LaunchedEffect
+        }
         if (query.isBlank()) {
             hits = emptyList()
             searching = false
@@ -116,6 +128,8 @@ fun SearchScreen(nav: NavActions) {
         }
         hits = result
         searching = false
+        // 有结果的关键词记入“最近搜索”（最多 20 条）
+        if (result.isNotEmpty()) repo.addSearchHistory(query.trim())
     }
 
     Column(
@@ -144,7 +158,7 @@ fun SearchScreen(nav: NavActions) {
                 Spacer(Modifier.width(8.dp))
                 BasicTextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = { query = it; if (it.isNotEmpty()) tagFilter = null },
                     singleLine = true,
                     textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -209,9 +223,15 @@ fun SearchScreen(nav: NavActions) {
             )
         }
 
+        // 已选标签条：点 ✕ 取消筛选
+        tagFilter?.let { TagFilterBar(tag = "#$it", count = hits.size) { tagFilter = null } }
+
         when {
-            query.isBlank() -> {
-                SearchEmptyState()
+            query.isBlank() && tagFilter == null -> {
+                SearchStartPanel(
+                    onHistory = { query = it },
+                    onTag = { tagFilter = it }
+                )
             }
             searching -> {
                 Text(

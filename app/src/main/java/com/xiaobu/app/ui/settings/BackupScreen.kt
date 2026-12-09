@@ -1,6 +1,12 @@
 package com.xiaobu.app.ui.settings
 
 import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.TextButton
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -85,11 +91,19 @@ fun BackupScreen(nav: NavActions) {
         scope.launch {
             busy = true
             try {
-                val json = context.contentResolver.openInputStream(uri)?.use { input ->
-                    input.readBytes().toString(Charsets.UTF_8)
-                } ?: error("无法读取备份文件")
-                val counts = restoreBackupJson(repo, json)
-                message = "恢复成功：已导入 ${counts.first} 篇文档、${counts.second} 个节点、${counts.third} 条打卡记录（按 id 覆盖合并）。"
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("无法读取备份文件")
+                val isZip = bytes.size > 3 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
+                val text = if (isZip) {
+                    val c = withContext(Dispatchers.IO) {
+                        LocalBackups.restoreZip(context, repo, java.io.ByteArrayInputStream(bytes))
+                    }
+                    "恢复成功：已导入 ${c[0]} 篇文档、${c[1]} 个节点、${c[2]} 条打卡记录、${c[3]} 个图片/附件文件（按 id 覆盖合并）。"
+                } else {
+                    val counts = withContext(Dispatchers.IO) { restoreBackupJson(repo, bytes.toString(Charsets.UTF_8)) }
+                    "恢复成功：已导入 ${counts.first} 篇文档、${counts.second} 个节点、${counts.third} 条打卡记录（按 id 覆盖合并）。"
+                }
+                message = text
             } catch (e: Exception) {
                 message = "恢复失败：备份文件无效或已损坏（${e.message ?: "未知错误"}）。"
             } finally {
@@ -97,6 +111,35 @@ fun BackupScreen(nav: NavActions) {
             }
         }
     }
+
+    // 完整备份（含图片与附件）：打成 zip 另存到用户选择的位置
+    val zipLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            busy = true
+            var zipFile: File? = null
+            try {
+                val zip = withContext(Dispatchers.IO) { LocalBackups.buildFullZip(context, repo) }.also { zipFile = it }
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out -> zip.inputStream().use { it.copyTo(out) } }
+                        ?: error("无法打开保存位置")
+                }
+                val now = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date())
+                saveLastBackupTime(context, now)
+                lastBackup = now
+                message = "完整备份成功：文档、图片与附件已打包保存（$now）。"
+            } catch (e: Exception) {
+                message = "备份失败：${e.message ?: "未知错误"}"
+            } finally {
+                busy = false
+                zipFile?.delete()
+            }
+        }
+    }
+    var localBackups by remember { mutableStateOf(LocalBackups.list(context)) }
+    var busy2 by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -143,13 +186,113 @@ fun BackupScreen(nav: NavActions) {
             )
             Spacer(modifier = Modifier.height(12.dp))
             OutlinedButton(
-                onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) },
+                onClick = { importLauncher.launch(arrayOf("application/json", "application/zip", "text/*")) },
                 enabled = !busy,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
             ) {
                 Text("从文件恢复", fontSize = 15.sp, color = XiaobuColors.Primary)
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+            Text(text = "完整备份（含图片与附件）", fontSize = 16.sp, color = palette.text)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "把全部文档连同文档里的图片、附件打成一个压缩包保存。换机时用“从文件恢复”选择这个压缩包即可整包还原。",
+                fontSize = 14.sp,
+                color = palette.hint
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = {
+                    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
+                    zipLauncher.launch("小布完整备份_$stamp.zip")
+                },
+                enabled = !busy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+            ) {
+                Text("备份全部（含图片与附件）", fontSize = 15.sp, color = XiaobuColors.Primary)
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+            Text(text = "本地自动备份", fontSize = 16.sp, color = palette.text)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "每天打开小布时自动在本机留一份备份，最多保留最近 7 份。备份只存在本机，卸载应用会一并删除。",
+                fontSize = 14.sp,
+                color = palette.hint
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = {
+                    busy2 = true
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val day = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+                                File(LocalBackups.dir(context), "手动备份_$day.json")
+                                    .writeText(buildBackupJson(repo), Charsets.UTF_8)
+                                true
+                            }.getOrDefault(false)
+                        }
+                        localBackups = LocalBackups.list(context)
+                        busy2 = false
+                        if (!ok) Toast.makeText(context, "备份失败", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                enabled = !busy2,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+            ) {
+                Text(if (busy2) "正在备份…" else "立即备份到本机", fontSize = 15.sp, color = XiaobuColors.Primary)
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            if (localBackups.isEmpty()) {
+                Text(text = "还没有本机备份", fontSize = 14.sp, color = palette.hint)
+            } else {
+                localBackups.forEach { f ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = f.name.removeSuffix(".json").replace('_', ' '),
+                                fontSize = 15.sp, color = palette.text
+                            )
+                            Text(
+                                text = "%.1f KB".format(f.length() / 1024f),
+                                fontSize = 12.sp, color = palette.hint
+                            )
+                        }
+                        androidx.compose.material3.TextButton(
+                            enabled = !busy2,
+                            onClick = {
+                                busy2 = true
+                                scope.launch {
+                                    val counts = withContext(Dispatchers.IO) {
+                                        runCatching { restoreBackupJson(repo, f.readText(Charsets.UTF_8)) }.getOrNull()
+                                    }
+                                    busy2 = false
+                                    message = if (counts != null) {
+                                        "已从「${f.name.removeSuffix(".json")}」恢复：${counts.first} 篇文档、${counts.second} 个节点（按 id 覆盖合并）。"
+                                    } else "恢复失败：备份文件损坏"
+                                }
+                            }
+                        ) { Text("恢复", fontSize = 14.sp, color = XiaobuColors.Primary) }
+                        androidx.compose.material3.TextButton(
+                            enabled = !busy2,
+                            onClick = {
+                                f.delete()
+                                localBackups = LocalBackups.list(context)
+                            }
+                        ) { Text("删除", fontSize = 14.sp, color = palette.hint) }
+                    }
+                }
             }
             if (message.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(16.dp))
@@ -175,7 +318,7 @@ private fun esc(s: String): String = s
     .replace("\\", "\\\\").replace("\"", "\\\"")
     .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
 
-private suspend fun buildBackupJson(repo: Repo): String {
+internal suspend fun buildBackupJson(repo: Repo): String {
     val docs = collectAllDocs(repo)
     val sb = StringBuilder()
     sb.append("{\"version\":1,")
@@ -202,6 +345,10 @@ private suspend fun buildBackupJson(repo: Repo): String {
         sb.append("\"nodeCount\":").append(doc.nodeCount).append(",")
         sb.append("\"lastNodeId\":").append(doc.lastNodeId?.let { "\"${esc(it)}\"" } ?: "null").append(",")
         sb.append("\"isDailyNote\":").append(doc.isDailyNote).append(",")
+        sb.append("\"coverPreset\":").append(doc.coverPreset).append(",")
+        sb.append("\"coverImage\":").append(doc.coverImage?.let { "\"${esc(it)}\"" } ?: "null").append(",")
+        sb.append("\"manualOrder\":").append(doc.manualOrder).append(",")
+        sb.append("\"tplUsedAt\":").append(doc.tplUsedAt).append(",")
         sb.append("\"nodes\":").append(Json.nodesToJson(nodes))
         sb.append("}")
     }
@@ -220,7 +367,7 @@ private suspend fun buildBackupJson(repo: Repo): String {
 }
 
 /** 收集全部文档：根文档（含子文档递归）+ 模板 + 回收站，去重。 */
-private suspend fun collectAllDocs(repo: Repo): List<Doc> {
+internal suspend fun collectAllDocs(repo: Repo): List<Doc> {
     val out = linkedMapOf<String, Doc>()
     suspend fun addTree(doc: Doc) {
         if (out.containsKey(doc.id)) return
@@ -234,7 +381,7 @@ private suspend fun collectAllDocs(repo: Repo): List<Doc> {
 }
 
 /** 解析备份并按 id 覆盖式合并导入；返回（文档数，节点数，打卡数）。 */
-private suspend fun restoreBackupJson(repo: Repo, json: String): Triple<Int, Int, Int> {
+internal suspend fun restoreBackupJson(repo: Repo, json: String): Triple<Int, Int, Int> {
     val docsJson = extractArray(json, "docs") ?: error("找不到 docs")
     val docObjs = splitTopObjects(docsJson)
     var nodeCount = 0
@@ -280,7 +427,11 @@ private fun parseDoc(obj: String): Doc? {
         wordCount = intField(obj, "wordCount"),
         nodeCount = intField(obj, "nodeCount"),
         lastNodeId = strOrNullField(obj, "lastNodeId"),
-        isDailyNote = boolField(obj, "isDailyNote")
+        isDailyNote = boolField(obj, "isDailyNote"),
+        coverPreset = intField(obj, "coverPreset"),
+        coverImage = strOrNullField(obj, "coverImage"),
+        manualOrder = intField(obj, "manualOrder"),
+        tplUsedAt = longOrNullField(obj, "tplUsedAt") ?: 0L
     )
 }
 

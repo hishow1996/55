@@ -18,6 +18,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,9 +66,41 @@ fun TemplateCenterScreen(nav: NavActions) {
     val repo = App.repo
     val templates by repo.templates().collectAsState(initial = emptyList())
     var showCreateTemplate by remember { mutableStateOf(false) }
+    // 官方模板中心的“最近使用”与排序：0=全部 1=最近使用；排序 0=最近使用 1=创建时间 2=名称
+    var tab by remember { mutableStateOf(0) }
+    var sortMode by remember { mutableStateOf(0) }
+    var showSortMenu by remember { mutableStateOf(false) }
 
     fun toast(msg: String) =
         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+
+    // 上传模板：从文件导入（Markdown / OPML / XMind / FreeMind / Word / HTML / 文本）并存为模板。
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val msg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val name = com.xiaobu.app.util.Attachments.displayName(context, uri).ifBlank { "导入模板.txt" }
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: return@withContext "读取文件失败"
+                    val result = com.xiaobu.app.util.ImportUtil.parse(name, bytes)
+                    if (result.rows.isEmpty()) return@withContext "没有解析到大纲内容"
+                    App.repo.createDocFromOutline(result.title, result.rows, isTemplate = true)
+                    "已导入为模板"
+                }.getOrElse { "导入失败：${it.message ?: "文件格式无法识别"}" }
+            }
+            toast(msg)
+        }
+    }
+    val shown = remember(templates, tab, sortMode) {
+        var list = if (tab == 1) templates.filter { it.tplUsedAt > 0 }.sortedByDescending { it.tplUsedAt } else templates
+        when (sortMode) {
+            1 -> list = list.sortedByDescending { it.createdAt }
+            2 -> list = list.sortedBy { it.title }
+            else -> if (tab == 0) list = list.sortedByDescending { it.tplUsedAt }
+        }
+        list
+    }
 
     Column(
         modifier = Modifier
@@ -84,20 +123,53 @@ fun TemplateCenterScreen(nav: NavActions) {
                 color = palette.text,
                 modifier = Modifier.weight(1f)
             )
+            // 上传模板（官方“上传模板”）：从文件导入
+            IconButton(onClick = {
+                importPicker.launch(arrayOf("text/*", "application/xml", "text/xml", "application/json", "application/zip", "application/octet-stream", "application/x-opml"))
+            }) {
+                Icon(Icons.Outlined.CloudUpload, contentDescription = "上传模板", tint = palette.icon, modifier = Modifier.size(20.dp))
+            }
+            // 排序：最近使用 / 创建时间 / 名称
+            Box {
+                IconButton(onClick = { showSortMenu = true }) {
+                    Icon(Icons.Outlined.Sort, contentDescription = "排序", tint = palette.icon, modifier = Modifier.size(20.dp))
+                }
+                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                    listOf("最近使用", "创建时间", "名称").forEachIndexed { i, name ->
+                        DropdownMenuItem(
+                            text = { Text(name, color = if (sortMode == i) XiaobuColors.Primary else palette.text) },
+                            onClick = { sortMode = i; showSortMenu = false }
+                        )
+                    }
+                }
+            }
             // 新建模板（对照 G20 命名弹窗）
             IconButton(onClick = { showCreateTemplate = true }) {
                 PlusGlyph(tint = palette.icon, glyphSize = 20.dp)
             }
         }
+        // 页签：全部模板 / 最近使用
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            for ((i, name) in listOf("全部模板", "最近使用").withIndex()) {
+                Text(
+                    name, fontSize = 15.sp,
+                    fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal,
+                    color = if (tab == i) XiaobuColors.Primary else palette.hint,
+                    modifier = Modifier
+                        .clickable { tab = i }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
 
-        if (templates.isEmpty()) {
-            EmptyState(text = "暂无模板", icon = Icons.Outlined.Description)
+        if (shown.isEmpty()) {
+            EmptyState(text = if (tab == 1) "还没有使用过模板" else "暂无模板", icon = Icons.Outlined.Description)
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
-                items(templates, key = { it.id }) { tpl ->
+                items(shown, key = { it.id }) { tpl ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -117,7 +189,8 @@ fun TemplateCenterScreen(nav: NavActions) {
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = if (tpl.nodeCount > 0) "${tpl.nodeCount} 个主题" else "模板",
+                                text = (if (tpl.nodeCount > 0) "${tpl.nodeCount} 个主题" else "模板") +
+                                    (if (tpl.tplUsedAt > 0) " · ${com.xiaobu.app.util.formatEditTime(tpl.tplUsedAt)} 使用过" else ""),
                                 fontSize = 13.sp,
                                 color = palette.hint,
                                 maxLines = 1

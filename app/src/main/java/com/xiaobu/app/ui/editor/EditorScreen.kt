@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.xiaobu.app.ui.editor
 
 import android.app.DatePickerDialog
@@ -125,6 +127,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
@@ -200,8 +205,15 @@ import com.xiaobu.app.util.ReminderUtil
 import com.xiaobu.app.util.copyImageToPrivate
 import com.xiaobu.app.util.formatDate
 import com.xiaobu.app.util.formatEditTime
+import com.xiaobu.app.util.getOrCreateTodayNote
+import com.xiaobu.app.util.applyDailyNoteTemplate
 import com.xiaobu.app.util.privateImageFile
 import com.xiaobu.app.util.shareFile
+import com.xiaobu.app.util.shareText
+import androidx.compose.material.icons.outlined.AlternateEmail
+import androidx.compose.material.icons.outlined.KeyboardAlt
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -378,6 +390,29 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var inputTarget by remember { mutableStateOf<Pair<String, Node>?>(null) } // kind to node
     var deleteImageNode by remember { mutableStateOf<Node?>(null) }
     var revealedCloze by remember { mutableStateOf(setOf<String>()) }
+    // ---- v5 全量复刻（对照官方 4.3.3）：附件 / @文档 / 添加图标 / 列表标记 / 快捷键列表 / 导出与分享面板 /
+    // 今日速记模板 / 恢复归档 / 新手引导 / 字号与荧光笔样式条 ----
+    var attachNode by remember { mutableStateOf<Node?>(null) } // 打开“文件”面板的节点
+    var attachPickNode by remember { mutableStateOf<Node?>(null) } // 正在为哪个节点选择文件
+    var previewAttachment by remember { mutableStateOf<com.xiaobu.app.util.AttachmentItem?>(null) }
+    var refPickerNode by remember { mutableStateOf<Node?>(null) }
+    var tagPickerNode by remember { mutableStateOf<Node?>(null) }
+    var emojiPickerNode by remember { mutableStateOf<Node?>(null) }
+    var linkNode by remember { mutableStateOf<Node?>(null) }
+    var showMarkerPopup by remember { mutableStateOf(false) }
+    var showShortcutHelp by remember { mutableStateOf(false) }
+    var showExportSheet by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
+    var exportHideCloze by remember { mutableStateOf(false) }
+    var showDailyNoteSheet by remember { mutableStateOf(false) }
+    var showGuide by remember { mutableStateOf(false) }
+    var showSizeBar by remember { mutableStateOf(false) }
+    var showHlBar by remember { mutableStateOf(false) }
+    var recoveryArchive by remember { mutableStateOf<com.xiaobu.app.data.RecoveryArchive?>(null) }
+    var pwdTarget by remember { mutableStateOf<Doc?>(null) }
+    var dailyNoteTarget by remember { mutableStateOf<Doc?>(null) } // 待套模板的今日速记
+    var refTitles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var edited by remember { mutableStateOf(false) } // 本次进入后是否改过内容（恢复归档只在改过后才写）
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val listState = rememberLazyListState()
     val undoStack = remember { ArrayDeque<List<Node>>() }
@@ -474,6 +509,49 @@ fun EditorScreen(nav: NavActions, docId: String) {
         if (!rememberPositionPref) return@LaunchedEffect
         val d = repo.getDoc(docId) ?: return@LaunchedEffect
         if (d.lastNodeId != fid) repo.docs.update(d.copy(lastNodeId = fid))
+    }
+
+    // ---- v5：@文档引用标题缓存 ----
+    LaunchedEffect(allNodes) {
+        val ids = allNodes.mapNotNull { it.refDocId }.distinct()
+        val missing = ids.filter { it !in refTitles }
+        if (missing.isNotEmpty()) {
+            val found = withContext(Dispatchers.IO) {
+                missing.mapNotNull { id -> repo.getDoc(id)?.let { id to it.title.ifBlank { "无标题" } } }
+            }
+            refTitles = refTitles + found
+        }
+    }
+    // ---- v5：恢复归档 ----
+    // 进入时：有上次异常退出留下的归档且内容与库不同 → 弹恢复；相同则静默清除。
+    // 编辑后：3 秒防抖写快照。正常退出（exitEditor / 页面销毁）清除。
+    LaunchedEffect(docId) {
+        val arch = repo.recoveryOf(docId)
+        if (arch != null) {
+            val current = com.xiaobu.app.util.Json.nodesToJson(repo.nodesOfNow(docId))
+            if (arch.snapshotJson != current) recoveryArchive = arch else repo.clearRecovery(docId)
+        }
+        if (!DailyNotePrefs.guideDone()) showGuide = true
+    }
+    var recoveryBaseline by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(allNodes) {
+        if (allNodes.isEmpty()) return@LaunchedEffect
+        val json = com.xiaobu.app.util.Json.nodesToJson(allNodes)
+        if (recoveryBaseline == null) {
+            recoveryBaseline = json // 首次加载的内容不算“未保存修改”
+            return@LaunchedEffect
+        }
+        if (json == recoveryBaseline) return@LaunchedEffect
+        delay(3000)
+        repo.saveRecovery(docId, doc?.title ?: titleText, allNodes)
+    }
+    DisposableEffect(docId) {
+        onDispose {
+            val id = docId
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                runCatching { App.repo.clearRecovery(id) }
+            }
+        }
     }
 
     // ---------- 快照 / 撤销重做 ----------
@@ -662,6 +740,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 repo.refreshDocStats(docId)
                 repo.saveVersion(repo.getDoc(docId) ?: d)
             }
+            // 正常退出：清掉恢复归档（只有异常退出留下的归档才会在下次进入时提示恢复）。
+            repo.clearRecovery(docId)
             nav.back()
         }
     }
@@ -724,23 +804,96 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
     }
 
+    // ---------- 文件（附件）选择：官方“文件”面板 → 选择文件，最大 50M ----------
+    val attachPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val nid = attachPickNode?.id
+        attachPickNode = null
+        if (uri == null || nid == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            val name = com.xiaobu.app.util.Attachments.displayName(context, uri)
+            var size = -1L
+            try {
+                context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val i = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                        if (i >= 0 && !c.isNull(i)) size = c.getLong(i)
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            if (size > 50L * 1024 * 1024) {
+                withContext(Dispatchers.Main) { toast("文件超过 50M，无法添加") }
+                return@launch
+            }
+            val item = com.xiaobu.app.util.Attachments.copyToPrivate(context, uri, name)
+            if (item == null) {
+                withContext(Dispatchers.Main) { toast("文件添加失败") }
+                return@launch
+            }
+            val n = repo.nodesOfNow(docId).firstOrNull { it.id == nid }
+            if (n != null) {
+                val list = com.xiaobu.app.util.Attachments.decode(n.attachments) + item
+                repo.updateNode(n.copy(attachments = com.xiaobu.app.util.Attachments.encode(list)))
+                edited = true
+                withContext(Dispatchers.Main) { attachNode = n.copy(attachments = com.xiaobu.app.util.Attachments.encode(list)) }
+            }
+        }
+    }
+
+    /** 删除节点上的一个附件（同时删私有目录里的文件）。 */
+    fun removeAttachment(node: Node, item: com.xiaobu.app.util.AttachmentItem) {
+        scope.launch {
+            val list = com.xiaobu.app.util.Attachments.decode(node.attachments).filter { it.path != item.path }
+            val json = com.xiaobu.app.util.Attachments.encode(list)
+            val fresh = repo.nodesOfNow(docId).firstOrNull { it.id == node.id } ?: node
+            repo.updateNode(fresh.copy(attachments = json.ifBlank { null }))
+            com.xiaobu.app.util.Attachments.file(context, item).delete()
+            edited = true
+            attachNode = fresh.copy(attachments = json)
+            previewAttachment = null
+        }
+    }
+
     // ---------- 导出 ----------
     fun doExport(kind: String) {
         val d = doc ?: return
+        if (kind == "text") {
+            // 分享为文本：直接走系统分享面板，不生成文件。
+            shareText(context, ExportUtil.buildMarkdown(d, allNodes), "分享文本")
+            return
+        }
         scope.launch {
             val (file, mime, title) = withContext(Dispatchers.IO) {
+                // “隐藏全部挖空内容”：PDF 与图片导出时把挖空文字换成方块。
+                val hide = exportHideCloze
+                fun src(): List<Node> = if (hide) applyHideCloze(allNodes) else allNodes
+                val docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                 when (kind) {
-                    "pdf" -> Triple(ExportUtil.exportPdf(context, d, allNodes), "application/pdf", "导出 PDF")
-                    "word" -> Triple(ExportUtil.exportWord(context, d, allNodes), "application/msword", "导出 Word")
-                    "longimage" -> Triple(ExportUtil.exportLongImage(context, d, allNodes), "image/png", "导出长图")
-                    "mindmap" -> Triple(
+                    "pdf", "mindpdf" -> Triple(ExportUtil.exportPdf(context, d, src()), "application/pdf", "导出 PDF")
+                    "word", "docx" -> Triple(ExportUtil.exportWord(context, d, src()), docxMime, "导出 Word")
+                    "longimage" -> Triple(ExportUtil.exportLongImage(context, d, src()), "image/png", "导出长图")
+                    "multiimage" -> {
+                        val f = com.xiaobu.app.util.ExportMore.exportMultiImages(context, d, src())
+                        Triple(f, if (f.extension == "zip") "application/zip" else "image/png", "导出多图")
+                    }
+                    "mindmap", "mindimage" -> Triple(
                         ExportUtil.exportMindMapImage(
-                            context, allNodes, MindMapThemes[0], true,
+                            context, src(), MindMapThemes[0], true,
                             bodyFontSizeSp(fontSizePref), d.title
                         ),
                         "image/png", "导出思维导图图片"
                     )
-                    else -> Triple(ExportUtil.exportMarkdown(context, d, allNodes), "text/markdown", "导出 Markdown")
+                    "svg" -> Triple(
+                        com.xiaobu.app.util.ExportMore.exportMindMapSvg(
+                            context, src(), MindMapThemes[0], true, bodyFontSizeSp(fontSizePref), d.title
+                        ),
+                        "image/svg+xml", "导出思维导图 SVG"
+                    )
+                    "xmind" -> Triple(com.xiaobu.app.util.ExportMore.exportXmind(context, d, src()), "application/zip", "导出 XMind")
+                    "opml" -> Triple(com.xiaobu.app.util.ExportMore.exportOpml(context, d, src()), "text/x-opml", "导出 OPML")
+                    "freemind" -> Triple(com.xiaobu.app.util.ExportMore.exportFreeMind(context, d, src()), "text/xml", "导出 FreeMind")
+                    "html" -> Triple(com.xiaobu.app.util.ExportMore.exportHtml(context, d, src()), "text/html", "导出 HTML")
+                    else -> Triple(ExportUtil.exportMarkdown(context, d, src()), "text/markdown", "导出 Markdown")
                 }
             }
             shareFile(context, file, mime, title)
@@ -761,7 +914,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
         val intent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
-            putExtra("docId", d.id)
+            // MainActivity 读取的键是 xiaobu_open_doc（此前误写 docId，固定到桌面后打不开对应文档）。
+            putExtra("xiaobu_open_doc", d.id)
         }
         val info = ShortcutInfo.Builder(context, "doc_${d.id}")
             .setShortLabel(if (d.title.isBlank()) "无标题" else d.title.take(10))
@@ -781,7 +935,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
             toolbarHiddenPref.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         }
         val ordered = toolbarOrderPref.split(",").map { it.trim() }
-            .filter { it.isNotEmpty() && it in defaultOrder }
+            .filter { it.isNotEmpty() && it in ToolbarLabels }
         (ordered + defaultOrder.filter { it !in ordered }).filter { it !in hidden }
     }
     val toolbarLabels = ToolbarLabels
@@ -845,22 +999,27 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 scope.launch { repo.updateNode(n.copy(clozeHidden = !n.clozeHidden)) }
                 toast(if (n.clozeHidden) "已取消挖空" else "已设为挖空，点按可查看")
             }
-            "quote" -> {
-                val n = requireSelected() ?: return
-                val t = if (n.text.startsWith("> ")) n.text.removePrefix("> ") else "> " + n.text
-                scope.launch { repo.updateNode(n.copy(text = t)) }
-            }
             "tag" -> {
                 val n = requireSelected() ?: return
-                inputTarget = "tag" to n
+                tagPickerNode = n
             }
             "link" -> {
                 val n = requireSelected() ?: return
-                inputTarget = "link" to n
+                linkNode = n
             }
             "icon" -> {
                 val n = requireSelected() ?: return
-                inputTarget = "icon" to n
+                emojiPickerNode = n
+            }
+            // 官方 @ 按钮：引用一篇文档（editor_at_tag_panel_layout）。
+            "quote" -> {
+                val n = requireSelected() ?: return
+                refPickerNode = n
+            }
+            // 列表标记：数字 / 中文数字 / 罗马数字 / 英文字母（editor_list_marker_popupwindow）。
+            "marker" -> {
+                if (requireSelected() == null) return
+                showMarkerPopup = !showMarkerPopup
             }
             "delete" -> {
                 val n = requireSelected() ?: return
@@ -1319,7 +1478,15 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     Modifier
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(if (selectedNode?.highlight == true) palette.capsuleBg else Color.Transparent)
-                                        .clickable { onStyleKey("highlight") }
+                                        // 官方：点一下套默认黄色；长按弹出 7 色 + 无的荧光笔样式条。
+                                        .combinedClickable(
+                                            onClick = { onStyleKey("highlight") },
+                                            onLongClick = {
+                                                showHlBar = !showHlBar
+                                                showSizeBar = false
+                                                showColorRow = false
+                                            }
+                                        )
                                         .padding(horizontal = 10.dp, vertical = 6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -1349,6 +1516,12 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 }
                             }
                             if ("heading" !in subHidden) StyleGlyph(text = "H₁", weight = FontWeight.Bold, active = selectedNode?.isTitle == true) { onStyleKey("title") }
+                            // 字号（官方 fl_fontsize_style）：点开“正文 / H1 / H2 / H3”样式条。
+                            StyleGlyph(text = "A₁", weight = FontWeight.Bold, active = showSizeBar) {
+                                showSizeBar = !showSizeBar
+                                showHlBar = false
+                                showColorRow = false
+                            }
                         }
                         if (showColorRow) {
                             Row(Modifier.padding(start = 8.dp, bottom = 4.dp)) {
@@ -1378,6 +1551,24 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                             color = if (c == 0) palette.text else Color.White,
                                             fontSize = 11.sp
                                         )
+                                    }
+                                }
+                            }
+                        }
+                        if (showSizeBar) {
+                            SizeStyleBar(selectedNode?.sizeLevel ?: 0) { lvl ->
+                                val targets = if (multiSelecting) allNodes.filter { it.id in multiSelected }
+                                else listOfNotNull(requireSelected())
+                                scope.launch { targets.forEach { repo.updateNode(it.copy(sizeLevel = lvl)) } }
+                            }
+                        }
+                        if (showHlBar) {
+                            HighlightStyleBar(selectedNode?.hlColor ?: 0) { idx ->
+                                val targets = if (multiSelecting) allNodes.filter { it.id in multiSelected }
+                                else listOfNotNull(requireSelected())
+                                scope.launch {
+                                    targets.forEach {
+                                        repo.updateNode(it.copy(hlColor = idx, highlight = idx != HighlightStyles.size - 1))
                                     }
                                 }
                             }
@@ -1488,6 +1679,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                             "image" -> inTable
                                             "todo" -> inTable
                                             "cloze" -> inTable
+                                            "marker" -> inTable
                                             "indent" -> !canIndent
                                             "outdent" -> !canOutdent
                                             else -> false
@@ -1525,10 +1717,15 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                                     modifier = Modifier.size(20.dp)
                                                 )
                                                 "cloze" -> Text("[…]", fontWeight = FontWeight.Normal, fontSize = 14.sp, color = tint)
-                                                "quote" -> Text("@", fontWeight = FontWeight.Normal, fontSize = 16.sp, color = tint)
+                                                "quote" -> Icon(Icons.Outlined.AlternateEmail, contentDescription = "引用文档", tint = tint, modifier = Modifier.size(20.dp))
                                                 "tag" -> Text("#", fontWeight = FontWeight.Normal, fontSize = 16.sp, color = tint)
                                                 "link" -> Icon(Icons.Outlined.Link, contentDescription = "链接", tint = tint, modifier = Modifier.size(20.dp))
-                                                "icon" -> Icon(Icons.Outlined.InsertEmoticon, contentDescription = "主题图标", tint = tint, modifier = Modifier.size(20.dp))
+                                                "icon" -> Icon(Icons.Outlined.InsertEmoticon, contentDescription = "添加图标", tint = if (selectedNode?.icon?.isNotBlank() == true) XiaobuColors.Primary else tint, modifier = Modifier.size(20.dp))
+                                                "marker" -> Icon(
+                                                    Icons.Outlined.FormatListNumbered, contentDescription = "列表标记",
+                                                    tint = if (selectedNode?.marker != null) XiaobuColors.Primary else tint,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
                                                 "delete" -> Icon(Icons.Outlined.Delete, contentDescription = "删除", tint = tint, modifier = Modifier.size(20.dp))
                                                 "copy" -> Icon(Icons.Outlined.ContentCopy, contentDescription = "复制", tint = tint, modifier = Modifier.size(20.dp))
                                                 "indent" -> IndentGlyph(decrease = false, tint = tint)
@@ -1881,7 +2078,39 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             onBulletLongPress = onBulletLongPressStable,
                             onRowSelectToggle = onRowSelectToggleStable,
                             focusAtEndNodeId = focusAtEndNodeId,
-                            onFocusAtEndChange = onFocusAtEndChangeStable
+                            onFocusAtEndChange = onFocusAtEndChangeStable,
+                            // v5：列表标记序号（同级同类型连续编号）、@文档标题、附件点击
+                            markerIndex = if (flat.node.marker == null) -1 else
+                                childrenOf(allNodes, flat.node.parentId)
+                                    .filter { it.marker == flat.node.marker }
+                                    .indexOfFirst { it.id == flat.node.id },
+                            refDocTitle = flat.node.refDocId?.let { refTitles[it] },
+                            onRefClick = { n ->
+                                val rid = n.refDocId ?: return@NodeRow
+                                scope.launch {
+                                    if (repo.getDoc(rid) != null) nav.openEditor(rid) else toast("引用的文档已不存在")
+                                }
+                            },
+                            onAttachmentClick = { n, item ->
+                                attachNode = n
+                                previewAttachment = item
+                            },
+                            onShortcut = { action ->
+                                // 快捷键作用在当前获得焦点的节点上（没有焦点时用选中节点）。
+                                val n = allNodes.firstOrNull { it.id == focusedNodeId }
+                                    ?: allNodes.firstOrNull { it.id == selectedNodeId }
+                                when (action) {
+                                    "undo" -> undo()
+                                    "redo" -> redo()
+                                    "find" -> showSearch = true
+                                    "indent" -> if (n != null) indentNode(n)
+                                    "outdent" -> if (n != null) outdentNode(n)
+                                    "bold", "italic", "underline" -> if (n != null) {
+                                        selectedNodeId = n.id
+                                        onStyleKey(action)
+                                    }
+                                }
+                            }
                         )
                     }
                     item { Spacer(Modifier.height(24.dp)) }
@@ -1933,13 +2162,19 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 }
                 Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 12.dp))
                 MenuCardRow(icon = Icons.Outlined.Share, label = "分享与协作") {
-                    showMenu = false; doExport("md")
+                    showMenu = false; showShareSheet = true
                 }
                 MenuCardRow(icon = Icons.Outlined.FileDownload, label = "导出") {
-                    showMenu = false; showExportMenu = true
+                    showMenu = false; showExportSheet = true
                 }
                 MenuCardRow(icon = Icons.Outlined.CloudUpload, label = "上传文件") {
-                    showMenu = false; toast("本地版文档已保存在本机，无需上传")
+                    // 官方“文件”面板（editor_dialog_upload_file）：给当前节点添加附件。
+                    showMenu = false
+                    val target = selectedNode
+                        ?: allNodes.firstOrNull { it.id == focusedNodeId }
+                        ?: visible.firstOrNull()?.node
+                        ?: allNodes.firstOrNull()
+                    if (target != null) attachNode = target else toast("文档还没有可添加文件的主题")
                 }
                 Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 12.dp))
                 MenuCardRow(icon = Icons.Outlined.List, label = "目录") {
@@ -1947,6 +2182,24 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 }
                 MenuCardRow(icon = Icons.Outlined.Dashboard, label = "保存为模板") {
                     showMenu = false; showTemplateDialog = true
+                }
+                // 今日速记（editor_daily_note_menu / editor_dialog_daily_note_template）：打开或新建今天的速记。
+                MenuCardRow(icon = Icons.Outlined.AccessTime, label = "今日速记") {
+                    showMenu = false
+                    scope.launch {
+                        val today = getOrCreateTodayNote(repo)
+                        // 还没给速记设过模板、且今天还没写过：先让用户选模板（官方首次进入速记的引导）。
+                        if (DailyNotePrefs.templateId() == null && today.wordCount == 0 && today.nodeCount <= 1) {
+                            dailyNoteTarget = today
+                            showDailyNoteSheet = true
+                        } else {
+                            nav.openEditor(today.id)
+                        }
+                    }
+                }
+                // 快捷键列表（editor_shortcut_popup_window）。
+                MenuCardRow(icon = Icons.Outlined.KeyboardAlt, label = "快捷键列表") {
+                    showMenu = false; showShortcutHelp = true
                 }
                 MenuCardRow(icon = Icons.Outlined.Tune, label = "显示/功能设置", trailingChevron = true) {
                     showMenu = false; showSettings = true
@@ -1974,39 +2227,64 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
     }
 
-    // 导出格式选择（⋯ 菜单“导出”的二级卡）。
-    if (showExportMenu) {
-        val density = LocalDensity.current
-        val topOffset = with(density) {
-            WindowInsets.statusBars.getTop(density) + 57.dp.roundToPx()
-        }
-        val offsetX = with(density) { 12.dp.roundToPx() }
-        Popup(
-            alignment = Alignment.TopEnd,
-            offset = IntOffset(-offsetX, topOffset),
-            onDismissRequest = { showExportMenu = false }
-        ) {
-            Column(
-                Modifier
-                    .width(240.dp)
-                    .shadow(8.dp, RoundedCornerShape(16.dp))
-                    .background(palette.surface, RoundedCornerShape(16.dp))
-                    .padding(vertical = 6.dp)
-            ) {
-                Text(
-                    "导出", color = palette.text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                )
-                Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 12.dp))
-                for ((kind, label) in listOf(
-                    "md" to "Markdown", "pdf" to "PDF", "word" to "Word",
-                    "longimage" to "长图", "mindmap" to "思维导图图片"
-                )) {
-                    MenuCardRow(icon = Icons.Outlined.FileDownload, label = label) {
-                        showExportMenu = false; doExport(kind)
-                    }
-                }
+    // 导出：官方“导出为”底部面板（editor_export_select_menu）见下方 ExportSheet；
+    // 隐藏水印与偏好共用，隐藏挖空只对本次导出生效。
+    val hideWatermarkPref by prefs.hideWatermark.collectAsState()
+    if (showExportSheet) {
+        ExportSheet(
+            hideWatermark = hideWatermarkPref,
+            onHideWatermarkChange = { prefs.setHideWatermark(it) },
+            hideCloze = exportHideCloze,
+            onHideClozeChange = { exportHideCloze = it },
+            onDismiss = { showExportSheet = false },
+            onPick = { kind ->
+                showExportSheet = false
+                doExport(kind)
             }
+        )
+    }
+    if (showShareSheet) {
+        ShareSheet(
+            encrypted = doc?.isEncrypted == true,
+            onPassword = { showShareSheet = false; pwdTarget = doc },
+            onDismiss = { showShareSheet = false },
+            onExport = { kind ->
+                showShareSheet = false
+                if (kind == "pick") showExportSheet = true else doExport(kind)
+            }
+        )
+    }
+    // 文档密码：设置 / 取消（与首页文档菜单同一套对话框）。
+    pwdTarget?.let { d ->
+        if (d.isEncrypted) {
+            ConfirmDialog(
+                title = "取消加密",
+                message = "取消后打开该文档将不再需要密码，确定取消加密吗？",
+                confirmText = "取消加密",
+                onConfirm = {
+                    pwdTarget = null
+                    scope.launch {
+                        repo.setDocPassword(d, null)
+                        doc = repo.getDoc(docId)
+                        toast("已取消加密")
+                    }
+                },
+                onDismiss = { pwdTarget = null }
+            )
+        } else {
+            com.xiaobu.app.ui.home.PasswordDialog(
+                title = "设置加密密码",
+                isNew = true,
+                onConfirm = { pw ->
+                    pwdTarget = null
+                    scope.launch {
+                        repo.setDocPassword(d, pw)
+                        doc = repo.getDoc(docId)
+                        toast("已加密")
+                    }
+                },
+                onDismiss = { pwdTarget = null }
+            )
         }
     }
 
@@ -2448,32 +2726,134 @@ fun EditorScreen(nav: NavActions, docId: String) {
         )
     }
 
-    inputTarget?.let { (kind, node) ->
-        when (kind) {
-            "tag" -> TextInputDialog(
-                title = "标签", initial = node.tag ?: "", placeholder = "输入标签，如 工作",
-                onConfirm = { v ->
-                    scope.launch { repo.updateNode(node.copy(tag = v.ifBlank { null })) }
-                    inputTarget = null
-                },
-                onDismiss = { inputTarget = null }
-            )
-            "link" -> TextInputDialog(
-                title = "链接", initial = node.linkUrl ?: "", placeholder = "输入网址，如 https://…",
-                onConfirm = { v ->
-                    scope.launch { repo.updateNode(node.copy(linkUrl = v.ifBlank { null })) }
-                    inputTarget = null
-                },
-                onDismiss = { inputTarget = null }
-            )
-            "icon" -> TextInputDialog(
-                title = "主题图标", initial = node.icon ?: "", placeholder = "输入一个 emoji，如 📌",
-                onConfirm = { v ->
-                    scope.launch { repo.updateNode(node.copy(icon = v.ifBlank { null })) }
-                    inputTarget = null
-                },
-                onDismiss = { inputTarget = null }
-            )
+    // ---- v5：官方面板挂载（链接 / 标签 / 添加图标 / @文档 / 列表标记 / 快捷键 / 文件 / 预览 / 导出 / 分享 / 今日速记 / 引导 / 恢复）----
+    linkNode?.let { n ->
+        LinkInputDialog(
+            initial = n.linkUrl ?: "",
+            onDismiss = { linkNode = null },
+            onConfirm = { url ->
+                scope.launch { repo.updateNode(n.copy(linkUrl = url.ifBlank { null })) }
+                linkNode = null
+            }
+        )
+    }
+    tagPickerNode?.let { n ->
+        TagPickerSheet(
+            current = n.tag,
+            onDismiss = { tagPickerNode = null },
+            onPick = { t ->
+                scope.launch { repo.updateNode(n.copy(tag = t)) }
+                tagPickerNode = null
+            }
+        )
+    }
+    emojiPickerNode?.let { n ->
+        EmojiIconSheet(
+            current = n.icon,
+            onDismiss = { emojiPickerNode = null },
+            onPick = { e ->
+                scope.launch { repo.updateNode(n.copy(icon = e)) }
+                emojiPickerNode = null
+            },
+            onClear = {
+                scope.launch { repo.updateNode(n.copy(icon = null)) }
+                emojiPickerNode = null
+            }
+        )
+    }
+    refPickerNode?.let { n ->
+        DocRefSheet(
+            excludeDocId = docId,
+            onDismiss = { refPickerNode = null },
+            onPick = { id ->
+                scope.launch {
+                    repo.updateNode(n.copy(refDocId = id))
+                    refTitles = refTitles + (id to (repo.getDoc(id)?.title?.ifBlank { "无标题" } ?: "文档"))
+                }
+                refPickerNode = null
+            }
+        )
+    }
+    if (showMarkerPopup) {
+        val n = selectedNode
+        MarkerPopup(
+            current = n?.marker,
+            onDismiss = { showMarkerPopup = false },
+            onSelect = { m ->
+                showMarkerPopup = false
+                val targets = if (multiSelecting) allNodes.filter { it.id in multiSelected } else listOfNotNull(n)
+                scope.launch { targets.forEach { repo.updateNode(it.copy(marker = m)) } }
+            }
+        )
+    }
+    if (showShortcutHelp) ShortcutHelpPopup { showShortcutHelp = false }
+    // “文件”面板始终读库里该节点的最新附件，避免添加/删除后面板显示旧值。
+    attachNode?.let { an ->
+        val fresh = allNodes.firstOrNull { it.id == an.id } ?: an
+        FileSheet(
+            items = com.xiaobu.app.util.Attachments.decode(fresh.attachments),
+            onDismiss = { attachNode = null },
+            onPick = { attachPickNode = fresh; attachPicker.launch("*/*") },
+            onOpen = { attachNode = null; previewAttachment = it },
+            onSave = { toast(if (com.xiaobu.app.util.Attachments.saveToDownloads(context, it)) "已保存到“下载”目录" else "保存失败（系统未授予存储权限）") },
+            onDelete = { removeAttachment(fresh, it) }
+        )
+    }
+    previewAttachment?.let { item ->
+        val owner = allNodes.firstOrNull { node -> com.xiaobu.app.util.Attachments.decode(node.attachments).any { it.path == item.path } }
+        FilePreviewSheet(
+            item = item,
+            onDismiss = { previewAttachment = null },
+            onOpen = { com.xiaobu.app.util.Attachments.openExternal(context, item) },
+            onSave = { toast(if (com.xiaobu.app.util.Attachments.saveToDownloads(context, item)) "已保存到“下载”目录" else "保存失败（系统未授予存储权限）") },
+            onDelete = {
+                if (owner != null) removeAttachment(owner, item) else previewAttachment = null
+            }
+        )
+    }
+    if (showDailyNoteSheet) {
+        val templates by repo.templates().collectAsState(initial = emptyList())
+        DailyNoteTemplateSheet(
+            templates = templates,
+            onDismiss = { showDailyNoteSheet = false; dailyNoteTarget = null },
+            onUse = { tpl ->
+                showDailyNoteSheet = false
+                val target = dailyNoteTarget
+                dailyNoteTarget = null
+                scope.launch {
+                    DailyNotePrefs.setTemplateId(tpl?.id)
+                    if (target != null) applyDailyNoteTemplate(repo, target, tpl)
+                    nav.openEditor(target?.id ?: getOrCreateTodayNote(repo).id)
+                }
+            }
+        )
+    }
+    recoveryArchive?.let { arch ->
+        RecoveryDialog(
+            title = arch.title,
+            updatedAt = arch.updatedAt,
+            nodeCount = com.xiaobu.app.util.Json.nodesFromJson(arch.snapshotJson, docId).size,
+            onDiscard = {
+                recoveryArchive = null
+                scope.launch { repo.clearRecovery(docId) }
+            },
+            onRestore = {
+                recoveryArchive = null
+                scope.launch {
+                    val restored = com.xiaobu.app.util.Json.nodesFromJson(arch.snapshotJson, docId)
+                    repo.nodes.deleteByDoc(docId)
+                    repo.nodes.insertAll(restored)
+                    repo.refreshDocStats(docId)
+                    repo.clearRecovery(docId)
+                    toast("已恢复未保存的编辑")
+                }
+            }
+        )
+    }
+    if (showGuide) {
+        EditorGuideDialog {
+            showGuide = false
+            DailyNotePrefs.setGuideDone()
         }
     }
 }
@@ -2561,14 +2941,29 @@ private fun NodeRow(
     // 退格接力光标：要把光标落到文字末尾的节点 id，及改它的回调
     //（删节点接力到上一个节点、描述退格回标题时用；点按获得焦点时不用）。
     focusAtEndNodeId: String? = null,
-    onFocusAtEndChange: (String?) -> Unit = {}
+    onFocusAtEndChange: (String?) -> Unit = {},
+    // v5：列表标记序号（-1=无标记）、@文档引用的标题及点击、附件点击
+    markerIndex: Int = -1,
+    refDocTitle: String? = null,
+    onRefClick: (Node) -> Unit = {},
+    onAttachmentClick: (Node, com.xiaobu.app.util.AttachmentItem) -> Unit = { _, _ -> },
+    // 硬件键盘快捷键动作：undo / redo / bold / italic / underline / find / indent / outdent
+    onShortcut: (String) -> Unit = {}
 ) {
     val node = flat.node
     val palette = LocalPalette.current
     val context = LocalContext.current
     val density = LocalDensity.current
     val isTitleStyle = node.isTitle || (markdownEnabled && node.text.startsWith("# "))
-    val fontSize = if (isTitleStyle) bodySp + 4f else bodySp
+    // 字号样式（官方 editor_fontsize_style_list）：正文 / H1 / H2 / H3。
+    val sizeLevel = node.sizeLevel.coerceIn(0, 3)
+    val fontSize = when {
+        sizeLevel == 1 -> bodySp + 10f
+        sizeLevel == 2 -> bodySp + 6f
+        sizeLevel == 3 -> bodySp + 3f
+        isTitleStyle -> bodySp + 4f
+        else -> bodySp
+    }
     var textValue by remember(node.id) {
         mutableStateOf(TextFieldValue(node.text, TextRange(node.text.length)))
     }
@@ -2636,10 +3031,11 @@ private fun NodeRow(
         color = if (node.textColor != 0) Color(node.textColor)
             else if (node.todoDone) palette.hint else palette.text,
         fontSize = fontSize.sp,
-        fontWeight = if (node.bold || isTitleStyle) FontWeight.Bold else FontWeight.Normal,
+        fontWeight = if (node.bold || isTitleStyle || sizeLevel > 0) FontWeight.Bold else FontWeight.Normal,
         fontStyle = if (node.italic) FontStyle.Italic else FontStyle.Normal,
         textDecoration = if (decorations.isEmpty()) TextDecoration.None else TextDecoration.combine(decorations),
-        background = if (node.highlight) Color(0xFFFFEB3B).copy(alpha = 0.45f) else Color.Transparent,
+        // 荧光笔颜色（官方 7 色）：默认黄 #99FFFF26。
+        background = if (node.highlight) highlightColorOf(node.hlColor) else Color.Transparent,
         lineHeight = (fontSize * lineMult).sp
     )
     // 匹配高亮改为文字橙色底（对照官方图12），不再整行浅紫底。
@@ -2678,7 +3074,9 @@ private fun NodeRow(
             // 圆点始终画；待办时在圆点后、正文前再加一个复选框（对照官方 165955）。
             Box(
                 Modifier
-                    .size(24.dp)
+                    .height(24.dp)
+                    // 列表标记文字（如“12.”）比 24dp 宽时按内容撑开。
+                    .then(if (node.marker != null) Modifier.widthIn(min = 24.dp) else Modifier.width(24.dp))
                     .pointerInput(node.id, readOnly) {
                         // 阅读模式：圆点拖拽手柄禁用。
                         if (!readOnly) {
@@ -2718,11 +3116,17 @@ private fun NodeRow(
                     ) { onBulletClick(node) },
                 contentAlignment = Alignment.Center
             ) {
-                NodeBullet(
+                if (node.marker != null) {
+                    // 列表标记：数字 / 中文数字 / 罗马数字 / 英文字母，替换圆点显示在原位。
+                    Text(
+                        markerLabel(node.marker, markerIndex), fontSize = 12.sp, maxLines = 1,
+                        color = if (palette.isDark) palette.text else Color(0xFF636A70),
+                        modifier = Modifier.padding(end = 4.dp)
+                    )
+                } else NodeBullet(
                     filled = flat.hasChildren,
                     collapsed = node.collapsed,
-                    color = if (palette.isDark) palette.text else Color(0xFF636A70),
-                    dotSize = 6.dp
+                    color = if (palette.isDark) palette.text else Color(0xFF636A70)
                 )
             }
             if (node.isTodo) {
@@ -2805,10 +3209,43 @@ private fun NodeRow(
                                     // 回车由 keyboardActions.onNext 统一处理（软键盘与硬件键盘都走 IME），
                                     // 这里只处理空节点退格，避免一次回车新建两个节点。
                                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                                    if (event.key == Key.Backspace && textValue.text.isEmpty()) {
-                                        onBackspaceEmpty(node)
-                                        true
-                                    } else false
+                                    val ctrl = event.isCtrlPressed || event.isMetaPressed
+                                    when {
+                                        event.key == Key.Backspace && textValue.text.isEmpty() -> {
+                                            onBackspaceEmpty(node)
+                                            true
+                                        }
+                                        // ---- 硬件键盘快捷键（与“快捷键列表”一致）：撤销/重做/粗斜下划线/查找/升降级 ----
+                                        !readOnly && ctrl && event.key == Key.Z -> {
+                                            onShortcut(if (event.isShiftPressed) "redo" else "undo")
+                                            true
+                                        }
+                                        !readOnly && ctrl && event.key == Key.Y -> {
+                                            onShortcut("redo")
+                                            true
+                                        }
+                                        !readOnly && ctrl && event.key == Key.B -> {
+                                            onShortcut("bold")
+                                            true
+                                        }
+                                        !readOnly && ctrl && event.key == Key.I -> {
+                                            onShortcut("italic")
+                                            true
+                                        }
+                                        !readOnly && ctrl && event.key == Key.U -> {
+                                            onShortcut("underline")
+                                            true
+                                        }
+                                        ctrl && event.key == Key.F -> {
+                                            onShortcut("find")
+                                            true
+                                        }
+                                        !readOnly && event.key == Key.Tab -> {
+                                            onShortcut(if (event.isShiftPressed) "outdent" else "indent")
+                                            true
+                                        }
+                                        else -> false
+                                    }
                                 }
                                 .clickable(enabled = enterTopicMode == 1 && flat.hasChildren && !isSelected) {
                                     onTextClickEnterTopic(node)
@@ -2912,6 +3349,61 @@ private fun NodeRow(
                                 .padding(start = 8.dp, top = 2.dp)
                                 .clickable { onClozeToggle(node) }
                         )
+                    }
+                }
+                // @文档引用（editor_at_doc_item_layout）：@ 图标 + 被引用文档标题，点按跳到那篇文档。
+                if (node.refDocId != null) {
+                    Row(
+                        Modifier
+                            .padding(top = 4.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onRefClick(node) }
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Outlined.AlternateEmail, contentDescription = "引用文档",
+                            tint = XiaobuColors.Primary, modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "@${refDocTitle ?: "文档"}", fontSize = 14.sp,
+                            color = if (palette.isDark) palette.text else OfficialColors.Ref,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                // 附件（editor_item_upload_file）：类型色块 + 文件名 + 大小，点按打开预览。
+                val attachments = remember(node.attachments) {
+                    com.xiaobu.app.util.Attachments.decode(node.attachments)
+                }
+                for (a in attachments) {
+                    val kind = com.xiaobu.app.util.Attachments.kind(a.name)
+                    Row(
+                        Modifier
+                            .padding(top = 4.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onAttachmentClick(node, a) }
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(attachmentTint(kind)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(kind, fontSize = 7.sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            a.name, fontSize = 14.sp,
+                            color = if (palette.isDark) palette.text else Color(0xFF585A5B),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(com.xiaobu.app.util.Attachments.humanSize(a.size), fontSize = 12.sp, color = OfficialColors.Hint)
                     }
                 }
                 // 表格：格子直接输入（单行，行高统一）。只读/多选时只显示文本。

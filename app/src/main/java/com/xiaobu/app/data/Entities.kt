@@ -8,6 +8,16 @@ import java.util.UUID
 
 fun newId(): String = UUID.randomUUID().toString()
 
+/** 导入用的Outline 行（层级 / 文本 / 描述 / 待办 / 链接），由 ImportUtil 从各格式文件解析得到。 */
+data class OutlineRow(
+    val depth: Int,
+    val text: String,
+    val desc: String = "",
+    val isTodo: Boolean = false,
+    val todoDone: Boolean = false,
+    val linkUrl: String? = null
+)
+
 /** 文档或文件夹。模板也是 Doc（isTemplate=true），其节点存在 nodes 表中，docId 指向模板自身。 */
 @Entity(tableName = "docs")
 data class Doc(
@@ -29,7 +39,10 @@ data class Doc(
     var wordCount: Int = 0,
     var nodeCount: Int = 0,
     var lastNodeId: String? = null, // 记住上次浏览位置
-    var isDailyNote: Boolean = false // 今日速记文档
+    var isDailyNote: Boolean = false, // 今日速记文档
+    // v5 新增（12-09 官方功能全量复刻）
+    var manualOrder: Int = 0, // 自定义排序的序号（首页“自定义排序”）
+    var tplUsedAt: Long = 0 // 模板最近使用时间（模板中心“最近使用”）
 )
 
 /** 大纲节点。parentId=null 表示文档顶级节点；order 为同级排序。 */
@@ -67,7 +80,13 @@ data class Node(
     var clozeHidden: Boolean = false, // 挖空
     var tag: String? = null,
     var linkUrl: String? = null,
-    var icon: String? = null // 主题图标（emoji）
+    var icon: String? = null, // 主题图标（emoji）
+    // v5 新增（12-09 官方功能全量复刻）
+    var attachments: String? = null, // 附件：[{"name","path","size"}] JSON，path 为私有目录相对路径 attachments/xxx
+    var refDocId: String? = null, // @文档引用
+    var marker: String? = null, // 列表标记：null=圆点，"num"=数字编号，"dash"=短横线，"star"=星号
+    var sizeLevel: Int = 0, // 字号：0=标准 1=小 2=大 3=特大
+    var hlColor: Int = 0 // 荧光笔颜色：0=默认黄，否则 ARGB
 )
 
 /** 历史版本快照：节点树序列化为 JSON。 */
@@ -87,6 +106,22 @@ data class DocVersion(
     val createdAt: Long = System.currentTimeMillis(),
     val title: String = "",
     val snapshotJson: String = "" // [{"id","parentId","order","text",...}] 由 Repo 序列化
+)
+
+/** 搜索历史（v5）：query 为去空格后的关键词。 */
+@Entity(tableName = "search_history")
+data class SearchHistory(
+    @PrimaryKey val query: String,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+/** 恢复归档（v5）：编辑器定时写入的未保存快照，异常退出后下次进入可恢复。正常退出时清除。 */
+@Entity(tableName = "recovery_archive")
+data class RecoveryArchive(
+    @PrimaryKey val docId: String,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val title: String = "",
+    val snapshotJson: String = ""
 )
 
 /** 今日状态打卡：date 格式 yyyy-MM-dd。 */

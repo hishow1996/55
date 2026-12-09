@@ -55,7 +55,14 @@ object Json {
             sb.append("\"clozeHidden\":${n.clozeHidden},")
             sb.append("\"tag\":${n.tag?.let { "\"${esc(it)}\"" } ?: "null"},")
             sb.append("\"linkUrl\":${n.linkUrl?.let { "\"${esc(it)}\"" } ?: "null"},")
-            sb.append("\"icon\":${n.icon?.let { "\"${esc(it)}\"" } ?: "null"}")
+            sb.append("\"icon\":${n.icon?.let { "\"${esc(it)}\"" } ?: "null"},")
+            // v5：补上此前漏存的提醒时间 / 图片宽度，并加入全量复刻新增字段
+            sb.append("\"remindAt\":${n.remindAt ?: "null"},")
+            sb.append("\"imageWidthDp\":${n.imageWidthDp ?: "null"},")
+            sb.append("\"attachments\":${n.attachments?.let { "\"${esc(it)}\"" } ?: "null"},")
+            sb.append("\"refDocId\":${n.refDocId?.let { "\"${esc(it)}\"" } ?: "null"},")
+            sb.append("\"marker\":${n.marker?.let { "\"${esc(it)}\"" } ?: "null"},")
+            sb.append("\"sizeLevel\":${n.sizeLevel},\"hlColor\":${n.hlColor}")
             sb.append("}")
         }
         sb.append("]")
@@ -109,6 +116,16 @@ object Json {
     private fun intField(obj: String, key: String): Int =
         Regex("\"$key\"\\s*:\\s*(-?\\d+)").find(obj)?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
+    private fun longOrNullField(obj: String, key: String): Long? {
+        if (Regex("\"$key\"\\s*:\\s*null").containsMatchIn(obj)) return null
+        return Regex("\"$key\"\\s*:\\s*(-?\\d+)").find(obj)?.groupValues?.get(1)?.toLongOrNull()
+    }
+
+    private fun floatOrNullField(obj: String, key: String): Float? {
+        if (Regex("\"$key\"\\s*:\\s*null").containsMatchIn(obj)) return null
+        return Regex("\"$key\"\\s*:\\s*(-?[\\d.]+)").find(obj)?.groupValues?.get(1)?.toFloatOrNull()
+    }
+
     private fun parseNode(obj: String, docId: String): Node? {
         val id = strField(obj, "id") ?: return null
         return Node(
@@ -133,7 +150,14 @@ object Json {
             clozeHidden = boolField(obj, "clozeHidden"),
             tag = strOrNullField(obj, "tag"),
             linkUrl = strOrNullField(obj, "linkUrl"),
-            icon = strOrNullField(obj, "icon")
+            icon = strOrNullField(obj, "icon"),
+            remindAt = longOrNullField(obj, "remindAt"),
+            imageWidthDp = floatOrNullField(obj, "imageWidthDp"),
+            attachments = strOrNullField(obj, "attachments"),
+            refDocId = strOrNullField(obj, "refDocId"),
+            marker = strOrNullField(obj, "marker"),
+            sizeLevel = intField(obj, "sizeLevel"),
+            hlColor = intField(obj, "hlColor")
         )
     }
 }

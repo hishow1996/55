@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaobu.app.App
+import kotlinx.coroutines.launch
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.settings.SettingsTextDialog
 import com.xiaobu.app.ui.theme.LocalPalette
@@ -186,6 +187,8 @@ internal fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
 
     var showNotice by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
+    var showFeedback by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var showChangelog by remember { mutableStateOf(false) }
 
     Column(
@@ -304,7 +307,13 @@ internal fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
         MineCard {
             MineRow(MineIcons.Trophy, "幕布精选", { nav.openTemplates() })
             MineRow(MineIcons.Star, "我的精选收藏", onOpenShortcuts)
-            MineRow(MineIcons.Book, "玩转幕布", { showHelp = true }, divider = false)
+            // 玩转幕布：打开内置的《小布使用指南》文档（可编辑的正式文档，不是只读弹窗）
+            MineRow(MineIcons.Book, "玩转幕布", {
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                    val doc = com.xiaobu.app.ui.settings.getOrCreateTutorialDoc(App.repo)
+                    nav.openEditor(doc.id)
+                }
+            }, divider = false)
         }
         Spacer(Modifier.height(10.dp))
         MineCard {
@@ -314,7 +323,7 @@ internal fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         MineCard {
             MineRow(MineIcons.Gear, "通用设置", { nav.openSettings() })
-            MineRow(MineIcons.Help, "帮助与反馈", { showHelp = true })
+            MineRow(MineIcons.Help, "帮助与反馈", { showFeedback = true })
             MineRow(MineIcons.Log, "更新日志", { showChangelog = true }, divider = false)
         }
     }
@@ -327,6 +336,9 @@ internal fun MineTab(nav: NavActions, onOpenShortcuts: () -> Unit) {
             onConfirm = { showNotice = false },
             onDismiss = { showNotice = false }
         )
+    }
+    if (showFeedback) {
+        com.xiaobu.app.ui.settings.FeedbackDialog { showFeedback = false }
     }
     if (showHelp) {
         SettingsTextDialog(

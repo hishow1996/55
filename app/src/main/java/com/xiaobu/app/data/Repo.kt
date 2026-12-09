@@ -16,6 +16,8 @@ class Repo(context: Context) {
     val nodes = db.nodeDao()
     val versions = db.versionDao()
     val dayStatus = db.dayStatusDao()
+    val searchHistory = db.searchHistoryDao()
+    val recovery = db.recoveryDao()
     val prefs = Prefs(context)
     val appContext: Context = context.applicationContext
 
@@ -220,6 +222,75 @@ class Repo(context: Context) {
             if (p != null && idMap.containsKey(p)) n.copy(parentId = idMap[p]) else n
         }
         nodes.insertAll(fixed)
+        // 模板最近使用时间（模板中心“最近使用”排序依据）
+        docs.touchTemplate(tpl.id, System.currentTimeMillis())
+        refreshDocStats(doc.id)
+        return doc
+    }
+
+    // ---------- v5：标签 / 搜索历史 / 恢复归档 / 导入 ----------
+    /** 全库出现过的标签（去重、字母序）。 */
+    suspend fun allTags(): List<String> = nodes.allTags()
+
+    /** 含某个标签的全部文档（不区分大小写匹配）。 */
+    suspend fun docsByTag(tag: String): List<Doc> {
+        val ids = nodes.docIdsWithTag(tag)
+        return ids.mapNotNull { docs.getById(it) }
+            .filter { !it.isTrash && !it.isTemplate }
+    }
+
+    suspend fun docsForPicker(keyword: String): List<Doc> =
+        if (keyword.isBlank()) docs.allDocsNow() else docs.searchTitleNow(keyword)
+
+    suspend fun addSearchHistory(keyword: String) {
+        val q = keyword.trim()
+        if (q.isEmpty()) return
+        searchHistory.upsert(SearchHistory(q))
+        // 最多保留 20 条
+        searchHistory.recent(1000).first().drop(20).forEach { searchHistory.delete(it.query) }
+    }
+
+    fun recentSearches(): Flow<List<SearchHistory>> = searchHistory.recent(20)
+
+    /** 恢复归档：编辑器防抖写入；正常退出时 clearRecovery。 */
+    suspend fun saveRecovery(docId: String, title: String, snapshot: List<Node>) {
+        recovery.upsert(RecoveryArchive(docId, System.currentTimeMillis(), title, Json.nodesToJson(snapshot)))
+    }
+
+    suspend fun recoveryOf(docId: String): RecoveryArchive? = recovery.get(docId)
+    suspend fun clearRecovery(docId: String) = recovery.clear(docId)
+
+    /**
+     * 通用导入：按 (层级, 文本, 描述) 列表建节点树（层级只能比上一层深 1，深了按 +1 处理）。
+     * 返回新建的文档。导入的文件成为一篇新文档（或模板）。
+     */
+    suspend fun createDocFromOutline(
+        title: String,
+        outline: List<OutlineRow>,
+        parentId: String? = null,
+        isTemplate: Boolean = false
+    ): Doc {
+        val doc = createDoc(title.ifBlank { "无标题" }, parentId = parentId, isTemplate = isTemplate)
+        // 上一个层级为 depth 的节点 id，及每个父节点下已建的子节点数（避免逐个查库）
+        val lastNodeByDepth = mutableMapOf<Int, String>()
+        val childCount = mutableMapOf<String?, Int>()
+        val built = mutableListOf<Node>()
+        for (row in outline) {
+            var depth = row.depth.coerceAtLeast(0)
+            while (depth > 0 && !lastNodeByDepth.containsKey(depth - 1)) depth--
+            val pid = if (depth == 0) null else lastNodeByDepth[depth - 1]
+            val node = Node(
+                docId = doc.id, parentId = pid,
+                order = childCount[pid] ?: 0,
+                text = row.text, desc = row.desc,
+                isTodo = row.isTodo, todoDone = row.todoDone, linkUrl = row.linkUrl
+            )
+            built += node
+            childCount[pid] = (childCount[pid] ?: 0) + 1
+            lastNodeByDepth[depth] = node.id
+            (depth + 1..40).forEach { lastNodeByDepth.remove(it) }
+        }
+        if (built.isNotEmpty()) nodes.insertAll(built)
         refreshDocStats(doc.id)
         return doc
     }

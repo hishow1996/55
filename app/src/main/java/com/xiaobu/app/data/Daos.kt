@@ -41,6 +41,19 @@ interface DocDao {
     @Query("SELECT COALESCE(SUM(wordCount),0) FROM docs WHERE isTrash=0 AND isTemplate=0")
     fun totalWords(): Flow<Int>
 
+    // ---- v5：全量复刻新增 ----
+    @Query("SELECT * FROM docs WHERE isTrash=0 AND isTemplate=0 AND isFolder=0 ORDER BY updatedAt DESC")
+    suspend fun allDocsNow(): List<Doc>
+
+    @Query("SELECT * FROM docs WHERE isTrash=0 AND isTemplate=0 AND isFolder=0 AND (title LIKE '%'||:q||'%') ORDER BY updatedAt DESC")
+    suspend fun searchTitleNow(q: String): List<Doc>
+
+    @Query("UPDATE docs SET tplUsedAt=:at WHERE id=:id")
+    suspend fun touchTemplate(id: String, at: Long)
+
+    @Query("UPDATE docs SET manualOrder=:order WHERE id=:id")
+    suspend fun setManualOrder(id: String, order: Int)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(doc: Doc)
 
@@ -88,6 +101,46 @@ interface NodeDao {
 
     @Query("SELECT COUNT(*) FROM nodes WHERE docId=:docId")
     suspend fun countOf(docId: String): Int
+
+    // ---- v5：全量复刻新增 ----
+    @Query("SELECT DISTINCT tag FROM nodes WHERE tag IS NOT NULL AND tag<>'' ORDER BY tag ASC")
+    suspend fun allTags(): List<String>
+
+    @Query("SELECT DISTINCT docId FROM nodes WHERE tag=:tag")
+    suspend fun docIdsWithTag(tag: String): List<String>
+
+    @Query("SELECT * FROM nodes WHERE remindAt IS NOT NULL AND remindAt>:now ORDER BY remindAt ASC")
+    fun upcomingReminders(now: Long): Flow<List<Node>>
+}
+
+@Dao
+interface SearchHistoryDao {
+    @Query("SELECT * FROM search_history ORDER BY updatedAt DESC LIMIT :limit")
+    fun recent(limit: Int): Flow<List<SearchHistory>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(h: SearchHistory)
+
+    @Query("DELETE FROM search_history WHERE `query`=:q")
+    suspend fun delete(q: String)
+
+    @Query("DELETE FROM search_history")
+    suspend fun clear()
+
+    @Query("SELECT COUNT(*) FROM search_history")
+    suspend fun count(): Int
+}
+
+@Dao
+interface RecoveryDao {
+    @Query("SELECT * FROM recovery_archive WHERE docId=:docId")
+    suspend fun get(docId: String): RecoveryArchive?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(a: RecoveryArchive)
+
+    @Query("DELETE FROM recovery_archive WHERE docId=:docId")
+    suspend fun clear(docId: String)
 }
 
 @Dao

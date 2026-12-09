@@ -3,6 +3,7 @@
     <string name="app_name">小布</string>
     <string name="widget_daily_note">今日速记</string>
     <string name="widget_daily_note_desc">今日速记 - 快速记录灵感</string>
+    <string name="widget_new_doc">新建文档</string>
     <string name="tile_create">新建文档</string>
     <string name="tile_search">搜索</string>
     <string name="tile_daily_note">速记</string>

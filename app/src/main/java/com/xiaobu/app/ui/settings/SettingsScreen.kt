@@ -63,16 +63,33 @@ import com.xiaobu.app.util.sha256
 // 应用锁设置是本页内的子屏；备份/条款/隐私/关于走 Nav 路由。
 @Composable
 fun SettingsScreen(nav: NavActions) {
-    var page by remember { mutableStateOf(0) } // 0=列表 1=自定义工具栏 2=应用锁设置
+    var page by remember { mutableStateOf(0) } // 0=列表 1=自定义工具栏 2=应用锁 3=文档密码 4=消息通知 5=外观 6=实验室 7=帮助中心 8=导入 10=今日速记模板
     when (page) {
         1 -> ToolbarCustomizeScreen(nav = nav, onBack = { page = 0 })
         2 -> LockSettingsContent(onBack = { page = 0 })
-        else -> SettingsListContent(nav = nav, onOpenToolbar = { page = 1 }, onOpenLock = { page = 2 })
+        3 -> DocPasswordScreen(onBack = { page = 0 })
+        4 -> NotificationsScreen(onBack = { page = 0 })
+        5 -> AppearanceScreen(onBack = { page = 0 })
+        6 -> LabScreen(onBack = { page = 0 })
+        7 -> HelpCenterScreen(nav = nav, onBack = { page = 0 })
+        8 -> ImportScreen(nav = nav, onBack = { page = 0 })
+        10 -> DailyNoteSettingScreen(nav = nav, onBack = { page = 0 })
+        else -> SettingsListContent(
+            nav = nav,
+            onOpenToolbar = { page = 1 },
+            onOpenLock = { page = 2 },
+            onOpen = { page = it }
+        )
     }
 }
 
 @Composable
-private fun SettingsListContent(nav: NavActions, onOpenToolbar: () -> Unit, onOpenLock: () -> Unit) {
+private fun SettingsListContent(
+    nav: NavActions,
+    onOpenToolbar: () -> Unit,
+    onOpenLock: () -> Unit,
+    onOpen: (Int) -> Unit = {}
+) {
     val palette = LocalPalette.current
     val context = LocalContext.current
     val prefs = App.repo.prefs
@@ -151,7 +168,7 @@ private fun SettingsListContent(nav: NavActions, onOpenToolbar: () -> Unit, onOp
                 )
                 SettingsNavRow(
                     title = "修改文档密码",
-                    onClick = { toast("本地版暂无独立文档密码") }
+                    onClick = { onOpen(3) }
                 )
                 SettingsNavRow(
                     title = "登录设备管理", divider = false,
@@ -163,11 +180,17 @@ private fun SettingsListContent(nav: NavActions, onOpenToolbar: () -> Unit, onOp
             SettingsCard {
                 // 高清原图：本地映射为图片显示 大图/小图（与编辑器显示设置共用 imageSize 偏好）
                 SettingsSwitchRow("高清原图", imageSize == 1) { prefs.setImageSize(if (it) 1 else 0) }
+                // 今日速记：可选默认模板（官方 editor_dialog_daily_note_template），新建当天的速记时自动套用。
                 SettingsNavRow(
-                    title = "今日速记", value = "未开启",
-                    onClick = { toast("今日速记即将上线") }
+                    title = "今日速记",
+                    value = dailyNoteTemplateName().ifBlank { "未设置模板" },
+                    onClick = { onOpen(10) }
                 )
-                SettingsNavRow(title = "自定义编辑工具栏", divider = false, onClick = onOpenToolbar)
+                SettingsNavRow(title = "自定义编辑工具栏", onClick = onOpenToolbar)
+                SettingsNavRow(title = "外观设置", onClick = { onOpen(5) })
+                SettingsNavRow(title = "实验室", onClick = { onOpen(6) })
+                SettingsNavRow(title = "导入文档", onClick = { onOpen(8) })
+                SettingsNavRow(title = "帮助中心", divider = false, onClick = { onOpen(7) })
             }
             // 通用设置卡
             SettingsSectionLabel("通用设置")
@@ -176,6 +199,7 @@ private fun SettingsListContent(nav: NavActions, onOpenToolbar: () -> Unit, onOp
                 SettingsSwitchRow("点击震动", vibrate) { prefs.setVibrate(it) }
                 SettingsSwitchRow("待办提醒音效和动画", todoSound) { prefs.setTodoSound(it) }
                 SettingsSwitchRow("消息推送", pushEnabled) { prefs.setPush(it) }
+                SettingsNavRow(title = "消息通知", value = "待办提醒", onClick = { onOpen(4) })
                 SettingsSwitchRow("记住上次浏览位置", rememberPosition) { prefs.setRememberPosition(it) }
                 SettingsNavRow(
                     title = "外观选择",
