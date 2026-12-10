@@ -113,6 +113,7 @@ import com.xiaobu.app.ui.ArrowBackGlyph
 import com.xiaobu.app.ui.CloseGlyph
 import com.xiaobu.app.ui.home.ConfirmDialog
 import com.xiaobu.app.ui.home.InputDialog
+import com.xiaobu.app.ui.home.OfficialMoreMenuPopup
 import com.xiaobu.app.ui.home.PasswordDialog
 import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.theme.LocalPalette
@@ -416,47 +417,30 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                             tint = palette.icon
                         )
                     }
-                    DropdownMenu(
-                        expanded = showMoreMenu,
-                        onDismissRequest = { showMoreMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("导出", color = palette.text) },
-                            onClick = { showMoreMenu = false; showExportSheet = true }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("显示/功能设置", color = palette.text) },
-                            onClick = { showMoreMenu = false; showDisplaySheet = true }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("目录", color = palette.text) },
-                            onClick = { showMoreMenu = false; nav.backToEditor(docId) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("保存为模板", color = palette.text) },
-                            onClick = { showMoreMenu = false; showSaveTemplate = true }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("添加到桌面", color = palette.text) },
-                            onClick = { showMoreMenu = false; addToDesktop() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("文档统计", color = palette.text) },
-                            onClick = { showMoreMenu = false; showStats = true }
-                        )
-                        // 演示模式（官方导图“逐分支演示”）：一次只显示一个一级分支，底部切换上一支 / 下一支。
-                        DropdownMenuItem(
-                            text = { Text("演示模式", color = palette.text) },
-                            onClick = {
-                                showMoreMenu = false
-                                presentIndex = 0
-                                scale = 1f
-                                offset = Offset.Zero
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("删除", color = XiaobuColors.Danger) },
-                            onClick = { showMoreMenu = false; showDeleteConfirm = true }
+                    // 官方 ⋯ 菜单：顶行 撤销 / 回退 / 历史版本，分享 / 导出 / 上传，目录 / 设置 / 桌面，删除，统计。
+                    // 导图页没有撤销栈，所以撤销 / 回退常灰；“保存为模板”“演示模式”“文档统计”不在官方这张菜单里，已移出。
+                    if (showMoreMenu) {
+                        val d = doc
+                        OfficialMoreMenuPopup(
+                            undoEnabled = false,
+                            redoEnabled = false,
+                            statsLines = listOf(
+                                "文档统计：${d?.nodeCount ?: 0} 条主题，${d?.wordCount ?: 0} 字",
+                                "创建时间：${d?.let { formatDate(it.createdAt) } ?: ""}",
+                                "最后编辑：${d?.let { formatDate(it.updatedAt) } ?: ""}"
+                            ),
+                            onDismiss = { showMoreMenu = false },
+                            onUndo = {},
+                            onRedo = {},
+                            onHistory = { showMoreMenu = false; nav.openHistory(docId) },
+                            // 本地版“分享与协作”= 导出文件后用系统分享发送，和导出共用“导出为”面板。
+                            onShare = { showMoreMenu = false; showExportSheet = true },
+                            onExport = { showMoreMenu = false; showExportSheet = true },
+                            onUpload = { showMoreMenu = false; toast("请回到大纲页面，选中主题后再添加文件") },
+                            onToc = { showMoreMenu = false; nav.backToEditor(docId) },
+                            onSettings = { showMoreMenu = false; showDisplaySheet = true },
+                            onDesktop = { showMoreMenu = false; addToDesktop() },
+                            onDelete = { showMoreMenu = false; showDeleteConfirm = true }
                         )
                     }
                 }
