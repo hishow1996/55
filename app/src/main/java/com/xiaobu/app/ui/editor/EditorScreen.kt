@@ -30,6 +30,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -3259,11 +3260,11 @@ private fun NodeRow(
             // 右侧灰色槽栏（最右 20dp）：多选时点按切换选中；普通模式下长按进入多选（官方行为）。
             .then(
                 if (multiSelecting) Modifier.pointerInput(node.id) {
-                    androidx.compose.foundation.gestures.detectTapGestures { off ->
+                    detectTapGestures { off ->
                         if (off.x >= size.width - 20.dp.toPx()) onRowSelectToggle(node)
                     }
                 } else if (!readOnly) Modifier.pointerInput(node.id) {
-                    androidx.compose.foundation.gestures.detectTapGestures(onLongPress = { off ->
+                    detectTapGestures(onLongPress = { off ->
                         if (off.x >= size.width - 20.dp.toPx()) onBulletLongPress(node)
                     })
                 } else Modifier
