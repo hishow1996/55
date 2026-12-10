@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -176,6 +177,8 @@ import com.xiaobu.app.data.Node
 import com.xiaobu.app.ui.ArrowBackGlyph
 import com.xiaobu.app.ui.home.softCapsuleShadow
 import com.xiaobu.app.ui.home.DotsGlyph
+import com.xiaobu.app.ui.home.MenuIcons
+import com.xiaobu.app.ui.home.lineIcon
 import com.xiaobu.app.ui.AddCircleGlyph
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -2123,10 +2126,13 @@ fun EditorScreen(nav: NavActions, docId: String) {
     // ⋯ 菜单：右侧浮动白卡（对照 G10/083203），非系统 DropdownMenu。
     if (showMenu) {
         val density = LocalDensity.current
+        // 官方实测（同机截图）：卡片宽 224dp、圆角 8dp、纯白底；离屏幕右缘 8dp；
+        // 顶边在状态栏下方 45.3dp（压在顶栏上，旧版 57dp / 宽 240dp / 圆角 16dp）。
         val topOffset = with(density) {
-            WindowInsets.statusBars.getTop(density) + 57.dp.roundToPx()
+            WindowInsets.statusBars.getTop(density) + 45.33.dp.roundToPx()
         }
-        val offsetX = with(density) { 12.dp.roundToPx() }
+        val offsetX = with(density) { 8.dp.roundToPx() }
+        val menuShape = RoundedCornerShape(8.dp)
         Popup(
             alignment = Alignment.TopEnd,
             offset = IntOffset(-offsetX, topOffset),
@@ -2134,40 +2140,44 @@ fun EditorScreen(nav: NavActions, docId: String) {
         ) {
             Column(
                 Modifier
-                    .width(240.dp)
-                    .shadow(8.dp, RoundedCornerShape(16.dp))
-                    .background(palette.surface, RoundedCornerShape(16.dp))
-                    .padding(vertical = 6.dp)
+                    .width(224.dp)
+                    .shadow(
+                        16.dp, menuShape,
+                        ambientColor = Color(0x40000000), spotColor = Color(0x40000000)
+                    )
+                    .background(palette.surface, menuShape)
             ) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .height(74.dp)
+                        .padding(horizontal = 8.dp)
                 ) {
                     MenuTopAction(
-                        icon = Icons.Outlined.Undo, label = "撤销",
+                        icon = EditorMenuIcons.Undo, label = "撤销",
                         enabled = undoStack.isNotEmpty(),
                         onClick = { showMenu = false; undo() }
                     )
                     MenuTopAction(
-                        icon = Icons.Outlined.Redo, label = "回退",
+                        icon = EditorMenuIcons.Redo, label = "回退",
                         enabled = redoStack.isNotEmpty(),
                         onClick = { showMenu = false; redo() }
                     )
                     MenuTopAction(
-                        icon = Icons.Outlined.History, label = "历史版本",
+                        icon = MenuIcons.Restore, label = "历史版本",
                         enabled = true,
                         onClick = { showMenu = false; nav.openHistory(docId) }
                     )
                 }
-                Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 12.dp))
-                MenuCardRow(icon = Icons.Outlined.Share, label = "分享与协作") {
+                MenuCardDivider()
+                Spacer(Modifier.height(8.dp))
+                MenuCardRow(icon = MenuIcons.Share, label = "分享与协作") {
                     showMenu = false; showShareSheet = true
                 }
-                MenuCardRow(icon = Icons.Outlined.FileDownload, label = "导出") {
+                MenuCardRow(icon = EditorMenuIcons.Export, label = "导出") {
                     showMenu = false; showExportSheet = true
                 }
-                MenuCardRow(icon = Icons.Outlined.CloudUpload, label = "上传文件") {
+                MenuCardRow(icon = EditorMenuIcons.UploadCloud, label = "上传文件") {
                     // 官方“文件”面板（editor_dialog_upload_file）：给当前节点添加附件。
                     showMenu = false
                     val target = selectedNode
@@ -2176,51 +2186,41 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         ?: allNodes.firstOrNull()
                     if (target != null) attachNode = target else toast("文档还没有可添加文件的主题")
                 }
-                Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 12.dp))
-                MenuCardRow(icon = Icons.Outlined.List, label = "目录") {
+                Spacer(Modifier.height(8.dp))
+                MenuCardDivider()
+                Spacer(Modifier.height(8.dp))
+                MenuCardRow(icon = EditorMenuIcons.Toc, label = "目录") {
                     showMenu = false; scope.launch { drawerState.open() }
                 }
-                MenuCardRow(icon = Icons.Outlined.Dashboard, label = "保存为模板") {
+                MenuCardRow(icon = EditorMenuIcons.Template, label = "保存为模板") {
                     showMenu = false; showTemplateDialog = true
                 }
-                // 今日速记（editor_daily_note_menu / editor_dialog_daily_note_template）：打开或新建今天的速记。
-                MenuCardRow(icon = Icons.Outlined.AccessTime, label = "今日速记") {
-                    showMenu = false
-                    scope.launch {
-                        val today = getOrCreateTodayNote(repo)
-                        // 还没给速记设过模板、且今天还没写过：先让用户选模板（官方首次进入速记的引导）。
-                        if (DailyNotePrefs.templateId() == null && today.wordCount == 0 && today.nodeCount <= 1) {
-                            dailyNoteTarget = today
-                            showDailyNoteSheet = true
-                        } else {
-                            nav.openEditor(today.id)
-                        }
-                    }
-                }
-                // 快捷键列表（editor_shortcut_popup_window）。
-                MenuCardRow(icon = Icons.Outlined.KeyboardAlt, label = "快捷键列表") {
-                    showMenu = false; showShortcutHelp = true
-                }
-                MenuCardRow(icon = Icons.Outlined.Tune, label = "显示/功能设置", trailingChevron = true) {
+                // 官方这张菜单里没有“今日速记”“快捷键列表”两项（对照同机截图），已移除；
+                // 对应功能的代码（今日速记 / 快捷键帮助面板）仍保留，只是不再从这里进入。
+                MenuCardRow(icon = EditorMenuIcons.Settings, label = "显示/功能设置", trailingChevron = true) {
                     showMenu = false; showSettings = true
                 }
-                MenuCardRow(icon = Icons.Outlined.AddToHomeScreen, label = "添加到桌面") {
+                MenuCardRow(icon = MenuIcons.AddToHome, label = "添加到桌面") {
                     showMenu = false; addToDesktop()
                 }
-                Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 12.dp))
-                MenuCardRow(icon = Icons.Outlined.Delete, label = "删除", danger = true) {
+                Spacer(Modifier.height(8.dp))
+                MenuCardDivider()
+                Spacer(Modifier.height(8.dp))
+                MenuCardRow(icon = MenuIcons.Trash, label = "删除", danger = true) {
                     showMenu = false; showDeleteConfirm = true
                 }
-                Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 12.dp))
+                Spacer(Modifier.height(8.dp))
+                MenuCardDivider()
                 val d = doc
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                val statColor = if (palette.isDark) palette.hint else Color(0xFF777979)
+                Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 13.2.dp, bottom = 9.2.dp)) {
                     Text(
                         "文档统计：${allNodes.size} 条主题，${allNodes.sumOf { it.text.length + it.desc.length }} 字",
-                        color = palette.hint, fontSize = 12.sp
+                        color = statColor, fontSize = 11.sp, lineHeight = 16.2.sp
                     )
                     if (d != null) {
-                        Text("创建时间：${formatDate(d.createdAt)}", color = palette.hint, fontSize = 12.sp)
-                        Text("最后编辑：${formatDate(d.updatedAt)}", color = palette.hint, fontSize = 12.sp)
+                        Text("创建时间：${formatDate(d.createdAt)}", color = statColor, fontSize = 11.sp, lineHeight = 16.2.sp)
+                        Text("最后编辑：${formatDate(d.updatedAt)}", color = statColor, fontSize = 11.sp, lineHeight = 16.2.sp)
                     }
                 }
             }
@@ -3684,7 +3684,50 @@ private fun DocTreeLevel(
 
 // ---------- ⋯ 菜单浮动卡（对照 G10） ----------
 
-/** ⋯ 菜单顶行三列：图标 + 文字，纵向居中。 */
+/** ⋯ 菜单专用线性图标（24 视口、1.4 描边，轮廓对照官方截图描的）。分享 / 历史 / 桌面 / 删除复用 [MenuIcons]。 */
+private object EditorMenuIcons {
+    val Undo = lineIcon("Undo", "M9 14 L4.5 9.5 L9 5 M4.5 9.5 H14 Q19.5 9.5 19.5 14.8 Q19.5 20 14 20 H10")
+    val Redo = lineIcon("Redo", "M15 14 L19.5 9.5 L15 5 M19.5 9.5 H10 Q4.5 9.5 4.5 14.8 Q4.5 20 10 20 H14")
+    val Export = lineIcon(
+        "Export",
+        "M3 14 V19 Q3 21 5 21 H19 Q21 21 21 19 V14 M12 3.5 V15 M7.3 10.3 L12 15 L16.7 10.3"
+    )
+    val UploadCloud = lineIcon(
+        "UploadCloud",
+        "M7 17.2 C4.6 17.2 3 15.5 3 13.4 C3 11.5 4.3 10 6 9.6 C6.4 6.9 8.7 4.8 11.4 4.8 C13.7 4.8 15.6 6.2 16.4 8.1 C19 8.1 21 10.1 21 12.7 C21 15.2 19.1 17.2 16.7 17.2 M12 21 V12.5 M8.8 15.4 L12 12.2 L15.2 15.4"
+    )
+    val Toc = lineIcon(
+        "Toc",
+        "M5.5 3 H18.5 Q21 3 21 5.5 V18.5 Q21 21 18.5 21 H5.5 Q3 21 3 18.5 V5.5 Q3 3 5.5 3 Z M7.5 8.5 H16.5 M7.5 12 H16.5 M7.5 15.5 H16.5"
+    )
+    val Template = lineIcon(
+        "Template",
+        "M5 3 H19 Q21 3 21 5 V8 Q21 10 19 10 H5 Q3 10 3 8 V5 Q3 3 5 3 Z M5 13.5 H11.5 Q13 13.5 13 15 V19 Q13 20.5 11.5 20.5 H5 Q3 20.5 3 19 V15 Q3 13.5 5 13.5 Z M16.5 13.5 H19 Q21 13.5 21 15 V19 Q21 20.5 19 20.5 H16.5 Q15.5 20.5 15.5 19.5 V14.5 Q15.5 13.5 16.5 13.5 Z"
+    )
+    val Settings = lineIcon(
+        "Settings",
+        "M3 6.5 H21 M14 4.2 V8.8 M3 12 H21 M8 9.7 V14.3 M3 17.5 H21 M15 15.2 V19.8"
+    )
+    val Chevron = lineIcon("Chevron", "M9.5 6 L15.5 12 L9.5 18")
+}
+
+/** ⋯ 菜单分隔线：0.67dp，左右各缩 14dp（官方实测）。 */
+@Composable
+private fun MenuCardDivider() {
+    val palette = LocalPalette.current
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+            .height(0.67.dp)
+            .background(palette.divider)
+    )
+}
+
+/**
+ * ⋯ 菜单顶行的一列：24dp 图标 + 12sp 文字。官方实测：图标中心离卡顶 28.2dp、文字中心 50.2dp；
+ * 不可用时图标和文字都是浅灰 #B5B5B5（比旧版浅）。
+ */
 @Composable
 private fun RowScope.MenuTopAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -3693,28 +3736,32 @@ private fun RowScope.MenuTopAction(
     onClick: () -> Unit
 ) {
     val palette = LocalPalette.current
+    val disabled = if (palette.isDark) palette.hint else Color(0xFFB5B5B5)
     Column(
         Modifier
             .weight(1f)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = enabled) { onClick() }
-            .padding(vertical = 8.dp),
+            .fillMaxHeight()
+            .clickable(enabled = enabled) { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Spacer(Modifier.height(16.2.dp))
         Icon(
             icon, contentDescription = label,
-            tint = if (enabled) palette.icon else palette.hint,
-            modifier = Modifier.size(20.dp)
+            tint = if (enabled) palette.icon else disabled,
+            modifier = Modifier.size(24.dp)
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(1.1.dp))
         Text(
-            label, fontSize = 13.sp,
-            color = if (enabled) palette.icon else palette.hint
+            label, fontSize = 12.sp, lineHeight = 16.sp,
+            color = if (enabled) palette.text else disabled
         )
     }
 }
 
-/** ⋯ 菜单行：图标 + 文字 + 可选右侧 ›；danger 时文字与图标为红色。 */
+/**
+ * ⋯ 菜单行：行高 40dp、图标 22dp（中心离卡左 23.8dp）、文字 15sp（起点离卡左约 42.7dp）、
+ * 右侧 ›（中心离卡右 24.2dp）；danger 时图标与文字为红色。数值均量自官方同机截图。
+ */
 @Composable
 private fun MenuCardRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -3724,19 +3771,21 @@ private fun MenuCardRow(
     onClick: () -> Unit
 ) {
     val palette = LocalPalette.current
-    val color = if (danger) XiaobuColors.Danger else palette.icon
+    val iconColor = if (danger) XiaobuColors.Danger else palette.icon
+    val textColor = if (danger) XiaobuColors.Danger else palette.text
     Row(
         Modifier
             .fillMaxWidth()
+            .height(40.dp)
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(start = 12.8.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(label, fontSize = 15.sp, color = color, modifier = Modifier.weight(1f))
+        Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(7.4.dp))
+        Text(label, fontSize = 15.sp, color = textColor, modifier = Modifier.weight(1f))
         if (trailingChevron) {
-            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = palette.hint, modifier = Modifier.size(18.dp))
+            Icon(EditorMenuIcons.Chevron, contentDescription = null, tint = palette.hint, modifier = Modifier.size(24.dp))
         }
     }
 }
