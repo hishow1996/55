@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector android:height="300.0dip" android:width="400.0dip" android:viewportWidth="400.0" android:viewportHeight="300.0"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <group android:scaleX="-1.0" android:rotation="-0.0" android:translateX="400.0">
+        <path android:fillColor="#ff4d4cc8" android:pathData="M65 110H135A40 40 0 0 1 175 150V150A40 40 0 0 1 135 190H65A40 40 0 0 1 25 150V150A40 40 0 0 1 65 110Z" />
+        <path android:fillColor="#805856d5" android:pathData="M307.5 127H352.5A22.5 22.5 0 0 1 375 149.5V149.5A22.5 22.5 0 0 1 352.5 172H307.5A22.5 22.5 0 0 1 285 149.5V149.5A22.5 22.5 0 0 1 307.5 127Z" />
+        <path android:fillColor="#805856d5" android:pathData="M307.5 52H352.5A22.5 22.5 0 0 1 375 74.5V74.5A22.5 22.5 0 0 1 352.5 97H307.5A22.5 22.5 0 0 1 285 74.5V74.5A22.5 22.5 0 0 1 307.5 52Z" />
+        <path android:fillColor="#805856d5" android:pathData="M307.5 202H352.5A22.5 22.5 0 0 1 375 224.5V224.5A22.5 22.5 0 0 1 352.5 247H307.5A22.5 22.5 0 0 1 285 224.5V224.5A22.5 22.5 0 0 1 307.5 202Z" />
+        <path android:pathData="M275 75H259.8C244.119 75 236.278 75 230.288 78.0518C225.02 80.7363 220.736 85.0197 218.052 90.2883C215 96.2778 215 104.119 215 119.8V150M275 225H259.8C244.119 225 236.278 225 230.288 221.948C225.02 219.264 220.736 214.98 218.052 209.712C215 203.722 215 195.881 215 180.2V150M215 150H170M215 150H275" android:strokeColor="#ff4d4cc8" android:strokeWidth="14.0" />
+    </group>
+</vector>

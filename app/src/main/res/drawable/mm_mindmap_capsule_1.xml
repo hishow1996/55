@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector android:height="300.0dip" android:width="400.0dip" android:viewportWidth="400.0" android:viewportHeight="300.0"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <path android:fillColor="#ff333341" android:pathData="M180 115H220A35 35 0 0 1 255 150V150A35 35 0 0 1 220 185H180A35 35 0 0 1 145 150V150A35 35 0 0 1 180 115Z" />
+    <group android:scaleX="-1.0" android:rotation="-0.0" android:translateX="70.0" android:translateY="130.0">
+        <path android:fillColor="#ffb2b2b8" android:pathData="M20 0H50A20 20 0 0 1 70 20V20A20 20 0 0 1 50 40H20A20 20 0 0 1 0 20V20A20 20 0 0 1 20 0Z" />
+    </group>
+    <group android:scaleX="-1.0" android:rotation="-0.0" android:translateX="70.0" android:translateY="50.0">
+        <path android:fillColor="#ffb2b2b8" android:pathData="M20 0H50A20 20 0 0 1 70 20V20A20 20 0 0 1 50 40H20A20 20 0 0 1 0 20V20A20 20 0 0 1 20 0Z" />
+    </group>
+    <group android:scaleX="-1.0" android:rotation="-0.0" android:translateX="70.0" android:translateY="210.0">
+        <path android:fillColor="#ffb2b2b8" android:pathData="M20 0H50A20 20 0 0 1 70 20V20A20 20 0 0 1 50 40H20A20 20 0 0 1 0 20V20A20 20 0 0 1 20 0Z" />
+    </group>
+    <path android:fillColor="#ffb2b2b8" android:pathData="M350 130H380A20 20 0 0 1 400 150V150A20 20 0 0 1 380 170H350A20 20 0 0 1 330 150V150A20 20 0 0 1 350 130Z" />
+    <path android:fillColor="#ffb2b2b8" android:pathData="M350 50H380A20 20 0 0 1 400 70V70A20 20 0 0 1 380 90H350A20 20 0 0 1 330 70V70A20 20 0 0 1 350 50Z" />
+    <path android:fillColor="#ffb2b2b8" android:pathData="M350 210H380A20 20 0 0 1 400 230V230A20 20 0 0 1 380 250H350A20 20 0 0 1 330 230V230A20 20 0 0 1 350 210Z" />
+    <path android:pathData="M80 70H115V150M80 230H115V150M115 150H155M115 150H80" android:strokeColor="#ff333341" android:strokeWidth="14.0" />
+    <path android:pathData="M320 70H285V150M320 230H285V150M285 150H245M285 150H320" android:strokeColor="#ff333341" android:strokeWidth="14.0" />
+</vector>

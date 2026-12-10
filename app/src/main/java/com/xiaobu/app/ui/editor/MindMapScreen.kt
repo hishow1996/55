@@ -1,5 +1,7 @@
 package com.xiaobu.app.ui.editor
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
@@ -7,6 +9,7 @@ import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -89,6 +93,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -110,6 +116,10 @@ import com.xiaobu.app.R
 import com.xiaobu.app.data.Doc
 import com.xiaobu.app.data.Node
 import com.xiaobu.app.ui.ArrowBackGlyph
+import com.xiaobu.app.ui.ExpandCollapseGlyph
+import com.xiaobu.app.ui.LockClosedGlyph
+import com.xiaobu.app.ui.LockOpenGlyph
+import com.xiaobu.app.ui.home.softCapsuleShadow
 import com.xiaobu.app.ui.CloseGlyph
 import com.xiaobu.app.ui.home.ConfirmDialog
 import com.xiaobu.app.ui.home.InputDialog
@@ -165,10 +175,6 @@ fun MindMapScreen(nav: NavActions, docId: String) {
     var themeIndex by remember { mutableStateOf(0) }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
-        scale = (scale * zoomChange).coerceIn(0.3f, 3f)
-        offset += panChange
-    }
     val theme = MindMapThemes[themeIndex]
     // ---- 演示模式：presentIndex >= 0 时只画“第 presentIndex 个一级分支”及其子孙 ----
     var presentIndex by remember { mutableStateOf(-1) }
@@ -181,9 +187,17 @@ fun MindMapScreen(nav: NavActions, docId: String) {
             nodes.filter { it.id in keep }
         }
     }
-    val boxes = remember(shownNodes, horizontal, nodeFontSize, docTitle) {
-        layoutMindMap(docTitle, shownNodes, horizontal, nodeFontSize)
-    }
+    // 官方导图样式（结构 / 配色）与概要、连接线，按文档保存
+    var mindStyle by remember(docId) { mutableStateOf(MindStyle.load(context, docId)) }
+    var extras by remember(docId) { mutableStateOf(MindExtras.load(context, docId)) }
+    // 与编辑器共用的锁：锁上=阅读模式，打开=编辑模式
+    var readOnly by remember(docId) { DocReadOnly.state(docId) }
+    var showStylePanel by remember { mutableStateOf(false) }
+    var editingId by remember { mutableStateOf<String?>(null) }
+    var linkFrom by remember { mutableStateOf<String?>(null) }
+    var moreNodeId by remember { mutableStateOf<String?>(null) }
+    var pendingDelete by remember { mutableStateOf<Pair<String, Boolean>?>(null) } // id, 是否连同下级
+    var rootH by remember { mutableStateOf(0) }
     val textMeasurer = rememberTextMeasurer()
 
     // 视图：0=大纲 1=画布。官方导图页只有导图视图（图二），没有第三个页面；
@@ -291,7 +305,31 @@ fun MindMapScreen(nav: NavActions, docId: String) {
         }
     }
 
-    /** 在节点后新建同级节点（画布工具条 ⌐⊕）。 */
+    fun saveExtras(e: MindExtras) {
+        extras = e
+        MindExtras.save(context, docId, e)
+    }
+
+    fun setStyle(st: MindStyle) {
+        mindStyle = st
+        MindStyle.save(context, docId, st)
+    }
+
+    /** 新建一个空主题并进入行内编辑。pid=null 表示挂在中心主题下。 */
+    fun addChildNode(parentKey: String) {
+        scope.launch {
+            val pid = if (parentKey == MIND_ROOT_ID) null else parentKey
+            val order = (nodes.filter { it.parentId == pid }.maxOfOrNull { it.order } ?: -1) + 1
+            val parent = nodes.firstOrNull { it.id == pid }
+            if (parent != null && parent.collapsed) repo.updateNode(parent.copy(collapsed = false))
+            val created = repo.addNode(docId, pid, order, "")
+            repo.refreshDocStats(docId)
+            selectedNodeId = created.id
+            editingId = created.id
+        }
+    }
+
+    /** 在节点后新建同级主题（工具条「后插同级主题」）。 */
     fun addSiblingAfter(node: Node) {
         scope.launch {
             val siblings = childrenOf(nodes, node.parentId)
@@ -300,16 +338,87 @@ fun MindMapScreen(nav: NavActions, docId: String) {
             val created = repo.addNode(docId, node.parentId, idx + 1, "")
             repo.refreshDocStats(docId)
             selectedNodeId = created.id
+            editingId = created.id
         }
     }
 
-    /** 在节点上方插入一个父节点（画布工具条 •—⊕）：新节点占原位置，原节点变为其子节点。 */
-    fun insertParent(node: Node) {
+    /** 在节点前新建同级主题（工具条「前插同级主题」）。 */
+    fun addSiblingBefore(node: Node) {
         scope.launch {
-            val created = repo.addNode(docId, node.parentId, node.order, "")
-            repo.updateNode(node.copy(parentId = created.id, order = 0))
+            val siblings = childrenOf(nodes, node.parentId)
+            val idx = siblings.indexOfFirst { it.id == node.id }.coerceAtLeast(0)
+            siblings.drop(idx).forEach { repo.updateNode(it.copy(order = it.order + 1)) }
+            val created = repo.addNode(docId, node.parentId, idx, "")
             repo.refreshDocStats(docId)
             selectedNodeId = created.id
+            editingId = created.id
+        }
+    }
+
+    /** 行内编辑提交：中心主题改文档标题，概要改概要文字，其余改主题文字。 */
+    fun commitText(id: String, text: String) {
+        scope.launch {
+            when {
+                id == MIND_ROOT_ID -> doc?.let { d ->
+                    val nd = d.copy(title = text)
+                    repo.updateDoc(nd)
+                    doc = nd
+                    docTitle = text
+                }
+                id.startsWith("s:") -> saveExtras(
+                    extras.copy(summaries = extras.summaries.map {
+                        if ("s:" + it.id == id) it.copy(text = text) else it
+                    })
+                )
+                else -> nodes.firstOrNull { it.id == id }?.let {
+                    repo.updateNode(it.copy(text = text))
+                    repo.refreshDocStats(docId)
+                }
+            }
+        }
+    }
+
+    fun addSummary(nodeId: String) {
+        val exist = extras.summaries.firstOrNull { it.nodeId == nodeId }
+        if (exist != null) {
+            selectedNodeId = "s:" + exist.id
+            editingId = "s:" + exist.id
+            return
+        }
+        val sid = java.util.UUID.randomUUID().toString().take(8)
+        saveExtras(extras.copy(summaries = extras.summaries + MSummary(sid, nodeId, "")))
+        selectedNodeId = "s:$sid"
+        editingId = "s:$sid"
+    }
+
+    fun deleteExtra(key: String) {
+        if (key.startsWith("s:")) {
+            saveExtras(extras.copy(summaries = extras.summaries.filter { "s:" + it.id != key }))
+        } else if (key.startsWith("l:")) {
+            saveExtras(extras.copy(links = extras.links.filter { "l:" + it.id != key }))
+        }
+        selectedNodeId = null
+    }
+
+    fun outlineText(n: Node, depth: Int, sb: StringBuilder) {
+        sb.append("  ".repeat(depth)).append("- ").append(n.text).append("\n")
+        childrenOf(nodes, n.id).forEach { outlineText(it, depth + 1, sb) }
+    }
+
+    /** 删除主题：withChildren=false 时下级主题上移到被删主题的位置。 */
+    fun deleteNodeAction(id: String, withChildren: Boolean) {
+        scope.launch {
+            val node = nodes.firstOrNull { it.id == id } ?: return@launch
+            if (!withChildren) {
+                val kids = childrenOf(nodes, node.id)
+                val sibs = childrenOf(nodes, node.parentId)
+                val merged = sibs.takeWhile { it.id != node.id } + kids +
+                    sibs.dropWhile { it.id != node.id }.drop(1)
+                merged.forEachIndexed { i, n -> repo.updateNode(n.copy(parentId = node.parentId, order = i)) }
+            }
+            repo.deleteNode(node)
+            repo.refreshDocStats(docId)
+            if (selectedNodeId == id) selectedNodeId = null
         }
     }
 
@@ -342,10 +451,19 @@ fun MindMapScreen(nav: NavActions, docId: String) {
         }
     }
 
+    LaunchedEffect(readOnly) {
+        if (readOnly) {
+            selectedNodeId = null
+            editingId = null
+            linkFrom = null
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.bg)
+            .onSizeChanged { rootH = it.height }
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // ---- 顶栏：≡ 目录 / ← 返回 … 大纲-导图切换 / ⋯（对照 G11/G14） ----
@@ -544,200 +662,46 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                     }
                 }
             } else {
-                // ---- 画布视图（对照 G13/G14） ----
-                Box(
+                // ---- 画布视图：官方「结构 / 配色」样式引擎（图二、图十一、图十二） ----
+                val reservePx = if (showStylePanel) {
+                    (rootH * 0.62f - 60f * density.density).coerceAtLeast(0f)
+                } else 0f
+                MindCanvas(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .background(palette.bg)
-                ) {
-                    if (nodes.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = if (docTitle.isBlank()) "无标题" else docTitle,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.text
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = "点击下方 + 新增主题",
-                                    fontSize = 15.sp,
-                                    color = palette.hint
-                                )
-                            }
+                        .fillMaxWidth(),
+                    docTitle = docTitle,
+                    nodes = shownNodes,
+                    style = mindStyle,
+                    extras = extras,
+                    readOnly = readOnly,
+                    selected = selectedNodeId,
+                    linkPending = linkFrom != null,
+                    editingId = editingId,
+                    reservePx = reservePx,
+                    fitKey = listOf(
+                        mindStyle.struct, mindStyle.shape, mindStyle.line, showStylePanel,
+                        nodes.isNotEmpty(), docTitle.isNotBlank(), presentIndex
+                    ),
+                    onSelect = { selectedNodeId = it },
+                    onEdit = { editingId = it },
+                    onToggleCollapse = { n ->
+                        scope.launch { repo.updateNode(n.copy(collapsed = !n.collapsed)) }
+                    },
+                    onAddChild = { addChildNode(it) },
+                    onCommit = { id, text -> commitText(id, text) },
+                    onMore = { moreNodeId = it },
+                    onLinkTarget = { to ->
+                        val from = linkFrom
+                        linkFrom = null
+                        if (from != null && from != to) {
+                            val lid = java.util.UUID.randomUUID().toString().take(8)
+                            saveExtras(extras.copy(links = extras.links + MLink(lid, from, to)))
+                            selectedNodeId = "l:$lid"
                         }
-                    } else {
-                        Canvas(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer(
-                                    scaleX = scale, scaleY = scale,
-                                    translationX = offset.x, translationY = offset.y
-                                )
-                                .transformable(transformState)
-                                .pointerInput(boxes, scale, offset, selectedNodeId) {
-                                    detectTapGestures { tap ->
-                                        // 把屏幕坐标换算回布局坐标（dp），做命中检测。
-                                        val lx = (tap.x / density.density - offset.x / density.density) / scale
-                                        val ly = (tap.y / density.density - offset.y / density.density) / scale
-                                        // 先判断是否点中已选节点的 ⊕ 徽章（右侧小圆）：新增子级。
-                                        val selectedBox = selectedNodeId?.let { id ->
-                                            boxes.firstOrNull { it.id == id }
-                                        }
-                                        if (selectedBox != null) {
-                                            val badgeCx = selectedBox.x + selectedBox.w + 14f
-                                            val badgeCy = selectedBox.y + selectedBox.h / 2f
-                                            val dx = lx - badgeCx
-                                            val dy = ly - badgeCy
-                                            if (dx * dx + dy * dy <= 16f * 16f) {
-                                                addParentId = selectedBox.node?.id
-                                                showAddNode = true
-                                                return@detectTapGestures
-                                            }
-                                        }
-                                        val hit = boxes.firstOrNull {
-                                            !it.isRoot && lx in it.x..(it.x + it.w) && ly in it.y..(it.y + it.h)
-                                        }
-                                        val node: Node? = hit?.node
-                                        if (node != null) {
-                                            if (selectedNodeId == node.id && hit.hasChildren) {
-                                                // 已选中的节点再点一次：折叠/展开。
-                                                scope.launch {
-                                                    repo.updateNode(node.copy(collapsed = !node.collapsed))
-                                                }
-                                            } else {
-                                                selectedNodeId = node.id
-                                            }
-                                        } else {
-                                            selectedNodeId = null
-                                        }
-                                    }
-                                }
-                        ) {
-                            val boxById = boxes.associateBy { it.id }
-                            // 贝塞尔连线
-                            for (box in boxes) {
-                                val parent = box.parentId?.let { boxById[it] } ?: continue
-                                val path = Path()
-                                if (horizontal) {
-                                    val x1 = (parent.x + parent.w).dp.toPx()
-                                    val y1 = (parent.y + parent.h / 2f).dp.toPx()
-                                    val x2 = box.x.dp.toPx()
-                                    val y2 = (box.y + box.h / 2f).dp.toPx()
-                                    val mx = (x1 + x2) / 2f
-                                    path.moveTo(x1, y1)
-                                    path.cubicTo(mx, y1, mx, y2, x2, y2)
-                                } else {
-                                    val x1 = (parent.x + parent.w / 2f).dp.toPx()
-                                    val y1 = (parent.y + parent.h).dp.toPx()
-                                    val x2 = (box.x + box.w / 2f).dp.toPx()
-                                    val y2 = box.y.dp.toPx()
-                                    val my = (y1 + y2) / 2f
-                                    path.moveTo(x1, y1)
-                                    path.cubicTo(x1, my, x2, my, x2, y2)
-                                }
-                                drawPath(path, color = theme.line, style = Stroke(width = 2.dp.toPx()))
-                            }
-                            // 节点框 + 文字
-                            for (box in boxes) {
-                                val topLeft = Offset(box.x.dp.toPx(), box.y.dp.toPx())
-                                val sizePx = androidx.compose.ui.geometry.Size(
-                                    box.w.dp.toPx(), box.h.dp.toPx()
-                                )
-                                drawRoundRect(
-                                    color = if (box.isRoot) theme.rootBg else theme.nodeBg,
-                                    topLeft = topLeft, size = sizePx,
-                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx())
-                                )
-                                if (box.id == selectedNodeId) {
-                                    // 选中节点：紫色边框 + 右侧 ⊕ 徽章（对照 G11/083211）。
-                                    drawRoundRect(
-                                        color = XiaobuColors.Primary,
-                                        topLeft = topLeft, size = sizePx,
-                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
-                                        style = Stroke(width = 2.dp.toPx())
-                                    )
-                                    val badgeCenter = Offset(
-                                        topLeft.x + sizePx.width + 14.dp.toPx(),
-                                        topLeft.y + sizePx.height / 2f
-                                    )
-                                    drawCircle(color = Color.White, radius = 12.dp.toPx(), center = badgeCenter)
-                                    drawCircle(
-                                        color = XiaobuColors.Primary, radius = 12.dp.toPx(),
-                                        center = badgeCenter, style = Stroke(width = 1.5.dp.toPx())
-                                    )
-                                    drawLine(
-                                        color = XiaobuColors.Primary,
-                                        start = Offset(badgeCenter.x - 6.dp.toPx(), badgeCenter.y),
-                                        end = Offset(badgeCenter.x + 6.dp.toPx(), badgeCenter.y),
-                                        strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round
-                                    )
-                                    drawLine(
-                                        color = XiaobuColors.Primary,
-                                        start = Offset(badgeCenter.x, badgeCenter.y - 6.dp.toPx()),
-                                        end = Offset(badgeCenter.x, badgeCenter.y + 6.dp.toPx()),
-                                        strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round
-                                    )
-                                }
-                                if (box.hasChildren) {
-                                    // 折叠指示：右下角小圆点（收起时为空心）
-                                    val collapsed = box.node?.collapsed == true
-                                    drawCircle(
-                                        color = Color.White.copy(alpha = 0.85f),
-                                        radius = 4.dp.toPx(),
-                                        center = Offset(
-                                            topLeft.x + sizePx.width - 10.dp.toPx(),
-                                            topLeft.y + sizePx.height - 10.dp.toPx()
-                                        )
-                                    )
-                                    if (collapsed) {
-                                        drawCircle(
-                                            color = theme.nodeBg, radius = 2.dp.toPx(),
-                                            center = Offset(
-                                                topLeft.x + sizePx.width - 10.dp.toPx(),
-                                                topLeft.y + sizePx.height - 10.dp.toPx()
-                                            )
-                                        )
-                                    }
-                                }
-                                val label = box.title.ifBlank { "输入文字" }
-                                val style = TextStyle(
-                                    color = theme.text,
-                                    fontSize = (if (box.isRoot) nodeFontSize + 2f else nodeFontSize).sp,
-                                    fontWeight = if (box.isRoot) FontWeight.Bold else FontWeight.Normal
-                                )
-                                val measured = textMeasurer.measure(
-                                    text = label, style = style,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    constraints = androidx.compose.ui.unit.Constraints(
-                                        maxWidth = (box.w.dp.toPx() - 16.dp.toPx()).toInt().coerceAtLeast(10)
-                                    )
-                                )
-                                val textTopLeft = Offset(
-                                    topLeft.x + (sizePx.width - measured.size.width) / 2f,
-                                    topLeft.y + (sizePx.height - measured.size.height) / 2f
-                                )
-                                drawText(measured, topLeft = textTopLeft)
-                                if (box.isImage) {
-                                    drawText(
-                                        textMeasurer,
-                                        text = "图片",
-                                        topLeft = Offset(
-                                            topLeft.x + sizePx.width - 34.dp.toPx(),
-                                            topLeft.y + 4.dp.toPx()
-                                        ),
-                                        style = TextStyle(color = Color.White, fontSize = 10.sp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                    },
+                    onBlankTap = { if (showStylePanel) showStylePanel = false }
+                )
             }
         }
 
@@ -775,53 +739,187 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                     Icon(Icons.Outlined.ManageSearch, contentDescription = "搜索", tint = palette.icon, modifier = Modifier.size(20.dp))
                 }
             }
-        } else if (selectedNodeId != null) {
-            val selectedNode = nodes.firstOrNull { it.id == selectedNodeId }
-            Row(
-                modifier = capsuleModifier,
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                IconButton(onClick = { addParentId = selectedNodeId; showAddNode = true }, modifier = Modifier.size(36.dp)) {
-                    MindMapAddGlyph(kind = 0, tint = palette.icon)
+        } else if (showStylePanel) {
+            BackHandler { showStylePanel = false }
+            MindStylePanel(
+                modifier = Modifier.align(Alignment.BottomCenter),
+                style = mindStyle,
+                onStyle = { setStyle(it) }
+            )
+        } else if (editingId == null) {
+            val sel = selectedNodeId
+            val pillMod = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 12.dp)
+                .softCapsuleShadow(!palette.isDark, 24.dp)
+                .background(palette.surface, RoundedCornerShape(24.dp))
+            if (!readOnly && linkFrom != null) {
+                // 添加连接线：等待点选目标主题
+                Row(
+                    modifier = pillMod.padding(horizontal = 18.dp, vertical = 0.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("点击要连接的主题", color = palette.text, fontSize = 14.sp, modifier = Modifier.padding(start = 6.dp))
+                    IconButton(onClick = { linkFrom = null }, modifier = Modifier.size(48.dp)) {
+                        CloseGlyph(tint = palette.icon, glyphSize = 24.dp)
+                    }
                 }
-                IconButton(onClick = { selectedNode?.let { addSiblingAfter(it) } }, modifier = Modifier.size(36.dp)) {
-                    MindMapAddGlyph(kind = 1, tint = palette.icon)
+            } else if (!readOnly && sel != null && (sel.startsWith("l:") || sel.startsWith("s:"))) {
+                // 选中连接线 / 概要：只有删除
+                Row(
+                    modifier = pillMod.padding(horizontal = 18.dp, vertical = 0.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { deleteExtra(sel) }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Outlined.Delete, contentDescription = "删除", tint = palette.icon, modifier = Modifier.size(24.dp))
+                    }
                 }
-                IconButton(onClick = { selectedNode?.let { insertParent(it) } }, modifier = Modifier.size(36.dp)) {
-                    MindMapAddGlyph(kind = 2, tint = palette.icon)
+            } else if (!readOnly && sel != null) {
+                // 图十二：选中主题的 5 键工具条 [前插][后插][子主题] | [连接线][概要]
+                val isRoot = sel == MIND_ROOT_ID
+                val selNode = nodes.firstOrNull { it.id == sel }
+                Row(
+                    modifier = pillMod.padding(horizontal = 16.dp, vertical = 0.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { selNode?.let { addSiblingBefore(it) } },
+                        enabled = !isRoot, modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(painterResource(R.drawable.mm_tb_before), "前插同级主题", tint = palette.icon.copy(alpha = if (isRoot) 0.3f else 1f), modifier = Modifier.size(24.dp))
+                    }
+                    Spacer(Modifier.width(11.dp))
+                    IconButton(
+                        onClick = { selNode?.let { addSiblingAfter(it) } },
+                        enabled = !isRoot, modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(painterResource(R.drawable.mm_tb_after), "后插同级主题", tint = palette.icon.copy(alpha = if (isRoot) 0.3f else 1f), modifier = Modifier.size(24.dp))
+                    }
+                    Spacer(Modifier.width(11.dp))
+                    IconButton(onClick = { addChildNode(sel) }, modifier = Modifier.size(48.dp)) {
+                        Icon(painterResource(R.drawable.mm_tb_child), "添加子主题", tint = palette.icon, modifier = Modifier.size(24.dp))
+                    }
+                    Spacer(Modifier.width(9.dp))
+                    Box(Modifier.width(1.dp).height(24.dp).background(palette.divider))
+                    Spacer(Modifier.width(9.dp))
+                    IconButton(
+                        onClick = { linkFrom = sel; toast("请点击要连接的主题") },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(painterResource(R.drawable.mm_tb_connection), "添加连接线", tint = palette.icon, modifier = Modifier.size(24.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    IconButton(
+                        onClick = { addSummary(sel) },
+                        enabled = !isRoot, modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(painterResource(R.drawable.mm_tb_summary), "添加概要", tint = palette.icon.copy(alpha = if (isRoot) 0.3f else 1f), modifier = Modifier.size(24.dp))
+                    }
                 }
-                Box(
-                    Modifier
-                        .padding(horizontal = 4.dp)
-                        .width(1.dp)
-                        .height(24.dp)
-                        .background(palette.divider)
-                )
-                IconButton(onClick = { horizontal = !horizontal }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Outlined.SwapHoriz, contentDescription = "切换布局方向", tint = palette.icon, modifier = Modifier.size(20.dp))
-                }
-                IconButton(onClick = { themeIndex = (themeIndex + 1) % MindMapThemes.size }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Outlined.Palette, contentDescription = "主题", tint = palette.icon, modifier = Modifier.size(20.dp))
-                }
-            }
-        } else {
-            Row(
-                modifier = capsuleModifier,
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                IconButton(onClick = { themeIndex = (themeIndex + 1) % MindMapThemes.size }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Outlined.Palette, contentDescription = "主题", tint = palette.icon, modifier = Modifier.size(20.dp))
-                }
-                IconButton(onClick = { showExpandMenu = true }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Outlined.UnfoldMore, contentDescription = "展开/折叠", tint = palette.icon, modifier = Modifier.size(20.dp))
-                }
-                IconButton(onClick = lockAction, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Outlined.Lock, contentDescription = "加密", tint = palette.icon, modifier = Modifier.size(20.dp))
+            } else {
+                // 图二 / 图十一：3 键胶囊 [导图样式][展开/折叠][锁]
+                Row(
+                    modifier = pillMod.padding(horizontal = 18.dp, vertical = 0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    IconButton(onClick = { selectedNodeId = null; showStylePanel = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(painterResource(R.drawable.mm_tb_style), "思维导图样式", tint = palette.icon, modifier = Modifier.size(24.dp))
+                    }
+                    IconButton(onClick = { showExpandMenu = true }, modifier = Modifier.size(48.dp)) {
+                        ExpandCollapseGlyph(tint = palette.icon, glyphSize = 24.dp)
+                    }
+                    IconButton(
+                        onClick = {
+                            readOnly = !readOnly
+                            toast(if (readOnly) "进入阅读模式" else "可编辑")
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        if (readOnly) LockClosedGlyph(tint = palette.icon, glyphSize = 24.dp)
+                        else LockOpenGlyph(tint = palette.icon, glyphSize = 24.dp)
+                    }
                 }
             }
         }
+    }
+
+    // 长按主题：更多操作
+    val moreId = moreNodeId
+    if (moreId != null) {
+        val mNode = nodes.firstOrNull { it.id == moreId }
+        if (mNode == null) {
+            moreNodeId = null
+        } else {
+            AlertDialog(
+                onDismissRequest = { moreNodeId = null },
+                containerColor = palette.surface,
+                title = { Text("更多操作", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column {
+                        val items = listOf(
+                            "复制" to {
+                                moreNodeId = null
+                                val sb = StringBuilder()
+                                outlineText(mNode, 0, sb)
+                                val cm = context.getSystemService(ClipboardManager::class.java)
+                                cm?.setPrimaryClip(ClipData.newPlainText("xiaobu", sb.toString().trimEnd()))
+                                toast("已复制")
+                            },
+                            "创建副本" to {
+                                moreNodeId = null
+                                scope.launch {
+                                    childrenOf(nodes, mNode.parentId).filter { it.order > mNode.order }
+                                        .forEach { repo.updateNode(it.copy(order = it.order + 1)) }
+                                    val copy = repo.duplicateNode(docId, mNode, mNode.parentId, mNode.order + 1)
+                                    repo.refreshDocStats(docId)
+                                    selectedNodeId = copy.id
+                                }
+                                Unit
+                            },
+                            "仅删除当前主题，保留所有下级主题" to { moreNodeId = null; pendingDelete = mNode.id to false },
+                            "删除当前主题及所包含的所有下级主题" to { moreNodeId = null; pendingDelete = mNode.id to true }
+                        )
+                        items.forEach { (label, act) ->
+                            Text(
+                                label,
+                                color = if (label.contains("删除")) Color(0xFFE5484D) else palette.text,
+                                fontSize = 16.sp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { act() }
+                                    .padding(vertical = 12.dp)
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { moreNodeId = null }) { Text("关闭更多操作", color = palette.textSecond) }
+                }
+            )
+        }
+    }
+    val pd = pendingDelete
+    if (pd != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            containerColor = palette.surface,
+            title = { Text("确认删除", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    if (pd.second) "删除当前主题及所包含的所有下级主题" else "仅删除当前主题，保留所有下级主题",
+                    color = palette.textSecond, fontSize = 15.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { pendingDelete = null; deleteNodeAction(pd.first, pd.second) }) {
+                    Text("确认删除", color = Color(0xFFE5484D))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("取消", color = palette.textSecond) }
+            }
+        )
     }
 
     // ================= 弹层与弹窗 =================
@@ -990,72 +1088,6 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                         uncheckedTrackColor = Color(0xFFE5E5E5)
                     )
                 )
-            }
-            Spacer(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .padding(horizontal = 16.dp)
-                    .background(palette.divider)
-            )
-            // 导图结构与颜色主题（原样式弹层内容，挪入此处下半部分）
-            Text(
-                text = "结构",
-                fontSize = 14.sp,
-                color = palette.textSecond,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { horizontal = true },
-                    modifier = Modifier.weight(1f)
-                ) { Text("横向", color = if (horizontal) XiaobuColors.Primary else palette.text) }
-                Spacer(Modifier.width(12.dp))
-                OutlinedButton(
-                    onClick = { horizontal = false },
-                    modifier = Modifier.weight(1f)
-                ) { Text("纵向", color = if (!horizontal) XiaobuColors.Primary else palette.text) }
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "颜色主题",
-                fontSize = 14.sp,
-                color = palette.textSecond,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-            ) {
-                MindMapThemes.forEachIndexed { idx, t ->
-                    val selected = idx == themeIndex
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
-                            .height(44.dp)
-                            .background(t.nodeBg, RoundedCornerShape(8.dp))
-                            .border(
-                                2.dp,
-                                if (selected) XiaobuColors.Primary else Color.Transparent,
-                                RoundedCornerShape(8.dp)
-                            )
-                            .clickable { themeIndex = idx },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = t.name,
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                        )
-                    }
-                }
             }
             Spacer(Modifier.height(24.dp))
         }

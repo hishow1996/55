@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector android:height="300.0dip" android:width="400.0dip" android:viewportWidth="400.0" android:viewportHeight="300.0"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <path android:pathData="M70 70C94.8528 70 115 90.1472 115 115V150M70 230C94.8528 230 115 209.853 115 185V150M115 150H155M115 150H70" android:strokeColor="#ff333341" android:strokeWidth="14.0" />
+    <group android:scaleX="-1.0" android:rotation="-0.0" android:translateX="60.0" android:translateY="130.0">
+        <path android:fillColor="#ffb2b2b8" android:pathData="M3 0H57A3 3 0 0 1 60 3V37A3 3 0 0 1 57 40H3A3 3 0 0 1 0 37V3A3 3 0 0 1 3 0Z" />
+    </group>
+    <group android:scaleX="-1.0" android:rotation="-0.0" android:translateX="60.0" android:translateY="50.0">
+        <path android:fillColor="#ffb2b2b8" android:pathData="M3 0H57A3 3 0 0 1 60 3V37A3 3 0 0 1 57 40H3A3 3 0 0 1 0 37V3A3 3 0 0 1 3 0Z" />
+    </group>
+    <group android:scaleX="-1.0" android:rotation="-0.0" android:translateX="60.0" android:translateY="210.0">
+        <path android:fillColor="#ffb2b2b8" android:pathData="M3 0H57A3 3 0 0 1 60 3V37A3 3 0 0 1 57 40H3A3 3 0 0 1 0 37V3A3 3 0 0 1 3 0Z" />
+    </group>
+    <path android:pathData="M330 70C305.147 70 285 90.1472 285 115V150M330 230C305.147 230 285 209.853 285 185V150M285 150H245M285 150H330" android:strokeColor="#ff333341" android:strokeWidth="14.0" />
+    <path android:fillColor="#ffb2b2b8" android:pathData="M343 130H397A3 3 0 0 1 400 133V167A3 3 0 0 1 397 170H343A3 3 0 0 1 340 167V133A3 3 0 0 1 343 130Z" />
+    <path android:fillColor="#ffb2b2b8" android:pathData="M343 50H397A3 3 0 0 1 400 53V87A3 3 0 0 1 397 90H343A3 3 0 0 1 340 87V53A3 3 0 0 1 343 50Z" />
+    <path android:fillColor="#ffb2b2b8" android:pathData="M343 210H397A3 3 0 0 1 400 213V247A3 3 0 0 1 397 250H343A3 3 0 0 1 340 247V213A3 3 0 0 1 343 210Z" />
+    <path android:fillColor="#ff333341" android:pathData="M156 115H244A6 6 0 0 1 250 121V179A6 6 0 0 1 244 185H156A6 6 0 0 1 150 179V121A6 6 0 0 1 156 115Z" />
+</vector>

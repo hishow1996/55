@@ -316,7 +316,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var focusAtEndNodeId by remember { mutableStateOf<String?>(null) }
     // 行内描述编辑：正在编辑描述的节点 id（null = 未编辑），对照官方图一/图二。
     var descEditingNodeId by remember { mutableStateOf<String?>(null) }
-    var readOnly by remember { mutableStateOf(false) }
+    // 锁与导图页共用：锁上=阅读模式，打开=编辑模式
+    var readOnly by remember(docId) { DocReadOnly.state(docId) }
     var showMenu by remember { mutableStateOf(false) }
     var showExportMenu by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
