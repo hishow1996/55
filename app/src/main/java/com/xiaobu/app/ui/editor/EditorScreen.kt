@@ -403,6 +403,9 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var emojiPickerNode by remember { mutableStateOf<Node?>(null) }
     var linkNode by remember { mutableStateOf<Node?>(null) }
     var showMarkerPopup by remember { mutableStateOf(false) }
+    // 多选：H1/H2/H3/T 弹窗 + Aa 格式栏位置（弹窗贴在格式栏上方）。
+    var showHeadingPopup by remember { mutableStateOf(false) }
+    var fmtBarBounds by remember { mutableStateOf<Rect?>(null) }
     var showShortcutHelp by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
@@ -1070,21 +1073,39 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
     }
 
-    /** 进入节点多选（对照 G22–G24）：长按节点或 ⋯ 菜单“多选”进入。 */
+    /** 节点及其全部后代的 id（官方：选中一个主题会连同它的子树一起选中，槽栏上合成一个高格子）。 */
+    fun subtreeIds(nodeId: String): Set<String> {
+        val ids = linkedSetOf(nodeId)
+        fun collect(parentId: String?) {
+            childrenOf(allNodes, parentId).forEach { child ->
+                if (ids.add(child.id)) collect(child.id)
+            }
+        }
+        collect(nodeId)
+        return ids
+    }
+
+    /** 进入节点多选（对照官方 090005–091004）：长按行右侧灰色槽栏（或圆点 / ⋯ 菜单“多选”）进入。 */
     fun enterMultiSelect(nodeId: String?) {
         multiSelecting = true
-        multiSelected = if (nodeId != null) setOf(nodeId) else emptySet()
+        multiSelected = if (nodeId != null) subtreeIds(nodeId) else emptySet()
         showStylePanel = false
         fontExpanded = false
+        showMarkerPopup = false
+        showHeadingPopup = false
     }
 
     fun exitMultiSelect() {
         multiSelecting = false
         multiSelected = emptySet()
+        showStylePanel = false
+        showMarkerPopup = false
+        showHeadingPopup = false
     }
 
     fun toggleMultiSelect(nodeId: String) {
-        multiSelected = if (nodeId in multiSelected) multiSelected - nodeId else multiSelected + nodeId
+        val ids = subtreeIds(nodeId)
+        multiSelected = if (nodeId in multiSelected) multiSelected - ids else multiSelected + ids
     }
 
     /** 节点在大纲中的深度（根级 0）：沿 parentId 上溯，带环保护。 */
@@ -1428,16 +1449,37 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         },
                         actions = {
                             if (multiSelecting) {
-                                // 节点多选顶栏（对照 G22–G24）：全选 / 反选 / 退出。
-                                TextButton(onClick = {
-                                    multiSelected = visible.map { it.node.id }.toSet()
-                                }) { Text("全选", color = XiaobuColors.Primary, fontSize = 16.sp) }
-                                TextButton(onClick = {
-                                    val all = visible.map { it.node.id }.toSet()
-                                    multiSelected = all - multiSelected
-                                }) { Text("反选", color = XiaobuColors.Primary, fontSize = 16.sp) }
-                                TextButton(onClick = { exitMultiSelect() }) {
-                                    Text("退出", color = XiaobuColors.Primary, fontSize = 16.sp)
+                                // 节点多选顶栏（对照官方 090046）：15sp、字距 -0.65sp、项间约 14dp、右边距 20dp。
+                                Row(
+                                    Modifier.padding(end = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val topActions: List<Pair<String, () -> Unit>> = listOf(
+                                        "全选" to {
+                                            multiSelected = visible.flatMap { subtreeIds(it.node.id) }.toSet()
+                                        },
+                                        "反选" to {
+                                            val keep = visible.map { it.node.id }.filter { it !in multiSelected }
+                                            multiSelected = keep.flatMap { subtreeIds(it) }.toSet()
+                                        },
+                                        "退出" to { exitMultiSelect() }
+                                    )
+                                    for ((label, action) in topActions) {
+                                        Text(
+                                            label,
+                                            color = XiaobuColors.Primary,
+                                            fontSize = 15.sp,
+                                            letterSpacing = (-0.65).sp,
+                                            maxLines = 1,
+                                            modifier = Modifier
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null
+                                                ) { action() }
+                                                .padding(vertical = 10.dp)
+                                        )
+                                    }
                                 }
                             } else {
                                 BarButton(36.dp, "思维导图", {
@@ -1582,70 +1624,183 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 Column(Modifier.background(palette.surface)) {
                     when {
                         multiSelecting -> {
-                            // 节点多选底部操作条（对照 G22–G24）：浅灰底，图标全灰。
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .background(palette.capsuleBg)
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                TextButton(onClick = { showStylePanel = !showStylePanel; fontExpanded = showStylePanel }) {
-                                    Text("Aa", color = palette.icon, fontWeight = FontWeight.Normal, fontSize = 15.sp)
-                                }
-                                IconButton(onClick = {
-                                    scope.launch {
-                                        allNodes.filter { it.id in multiSelected }.forEach {
-                                            repo.updateNode(it.copy(isTodo = !it.isTodo, todoDone = false))
+                            // 节点多选底部栏（对照官方 090046–091004 实测，密度 3.0）：
+                            // 浅灰 #F5F5F5、高 44dp、顶边 0.67dp #EAEAEA；左侧 5 个 48dp 按钮（Aa / 待办 / 编号 / 复制 / 删除），
+                            // 竖分隔线（#CFCFCF，通高）后固定右侧 2 个 44dp 按钮（降级 / 升级）。
+                            val barBg = if (palette.isDark) palette.capsuleBg else Color(0xFFF5F5F5)
+                            val barLine = if (palette.isDark) palette.divider else Color(0xFFEAEAEA)
+                            val pillBg = if (palette.isDark) palette.divider else Color(0xFFCFCFCF)
+                            val barInk = if (palette.isDark) palette.icon else Color(0xFF1D1D1F)
+                            val selNodes = allNodes.filter { it.id in multiSelected }
+                            val firstSel = selNodes.firstOrNull()
+                            // 选区的“根”：父节点不在选区内的节点（按文档顺序）。删除/复制/升降级只对根操作，子树随根走。
+                            val selRoots = visible.map { it.node }.filter {
+                                it.id in multiSelected && (it.parentId == null || it.parentId !in multiSelected)
+                            }
+                            val topLine: Modifier.() -> Modifier = {
+                                drawBehind { drawRect(barLine, Offset.Zero, Size(size.width, 0.67.dp.toPx())) }
+                            }
+                            if (showStylePanel) {
+                                if (showColorRow) {
+                                    Row(
+                                        Modifier.fillMaxWidth().background(barBg).topLine().padding(start = 14.dp, top = 8.dp, bottom = 8.dp)
+                                    ) {
+                                        val colors = listOf(
+                                            0 to "默认", 0xFFEF042A.toInt() to "红",
+                                            0xFF3686FF.toInt() to "蓝", 0xFF4EB434.toInt() to "绿",
+                                            0xFF5856D5.toInt() to "紫", 0xFFE67E22.toInt() to "橙"
+                                        )
+                                        for ((c, name) in colors) {
+                                            Box(
+                                                Modifier
+                                                    .padding(end = 10.dp)
+                                                    .size(28.dp)
+                                                    .background(if (c == 0) pillBg else Color(c), RoundedCornerShape(14.dp))
+                                                    .clickable {
+                                                        scope.launch { selNodes.forEach { repo.updateNode(it.copy(textColor = c)) } }
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    if (firstSel?.textColor == c) "✓" else name,
+                                                    color = if (c == 0) palette.text else Color.White,
+                                                    fontSize = 11.sp
+                                                )
+                                            }
                                         }
                                     }
-                                }) {
-                                    Icon(Icons.Outlined.CheckBox, contentDescription = "待办", tint = palette.icon, modifier = Modifier.size(20.dp))
                                 }
-                                IconButton(onClick = { toast("本地版暂不支持编号") }) {
-                                    Icon(Icons.Outlined.FormatListNumbered, contentDescription = "编号", tint = palette.icon, modifier = Modifier.size(20.dp))
-                                }
-                                IconButton(onClick = {
-                                    scope.launch {
-                                        allNodes.filter { it.id in multiSelected }.forEach { duplicateNode(it) }
-                                        toast("已复制 ${multiSelected.size} 个节点")
+                                if (showHlBar) {
+                                    HighlightStyleBar(firstSel?.hlColor ?: 0) { idx ->
+                                        scope.launch {
+                                            selNodes.forEach {
+                                                it.copy(hlColor = idx, highlight = idx != HighlightStyles.size - 1)
+                                                    .let { n -> repo.updateNode(n) }
+                                            }
+                                        }
                                     }
-                                }) {
-                                    Icon(Icons.Outlined.ContentCopy, contentDescription = "复制", tint = palette.icon, modifier = Modifier.size(20.dp))
                                 }
-                                IconButton(onClick = {
-                                    scope.launch {
-                                        allNodes.filter { it.id in multiSelected }.forEach { deleteNode(it) }
-                                        exitMultiSelect()
-                                    }
-                                }) {
-                                    Icon(Icons.Outlined.Delete, contentDescription = "删除", tint = palette.icon, modifier = Modifier.size(20.dp))
-                                }
-                                Box(
+                                // Aa 二级栏：B / I / U / S / 荧光笔 / 文字色 / H1，每格 41dp。
+                                Row(
                                     Modifier
-                                        .padding(horizontal = 8.dp)
-                                        .width(1.dp)
-                                        .height(20.dp)
-                                        .background(palette.divider)
-                                )
-                                IconButton(onClick = {
-                                    scope.launch {
-                                        allNodes.filter { it.id in multiSelected }.forEach { outdentNode(it) }
+                                        .fillMaxWidth()
+                                        .height(44.dp)
+                                        .background(barBg)
+                                        .topLine()
+                                        .onGloballyPositioned { fmtBarBounds = it.boundsInWindow() }
+                                        .padding(start = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    MultiBarBtn(41.dp, false, pillBg, { onStyleKey("bold") }) {
+                                        Text("B", fontSize = 21.sp, fontWeight = FontWeight.Medium,
+                                            color = if (firstSel?.bold == true) XiaobuColors.Primary else barInk)
                                     }
-                                }) {
-                                    IndentGlyph(decrease = true, tint = palette.icon)
-                                }
-                                IconButton(onClick = {
-                                    scope.launch {
-                                        allNodes.filter { it.id in multiSelected }.forEach { indentNode(it) }
+                                    MultiBarBtn(41.dp, false, pillBg, { onStyleKey("italic") }) {
+                                        Text("I", fontSize = 21.sp, fontStyle = FontStyle.Italic,
+                                            color = if (firstSel?.italic == true) XiaobuColors.Primary else barInk)
                                     }
-                                }) {
-                                    IndentGlyph(decrease = false, tint = palette.icon)
+                                    MultiBarBtn(41.dp, false, pillBg, { onStyleKey("underline") }) {
+                                        Text("U", fontSize = 21.sp, textDecoration = TextDecoration.Underline,
+                                            color = if (firstSel?.underline == true) XiaobuColors.Primary else barInk)
+                                    }
+                                    MultiBarBtn(41.dp, false, pillBg, { onStyleKey("strike") }) {
+                                        Text("S", fontSize = 21.sp, textDecoration = TextDecoration.LineThrough,
+                                            color = if (firstSel?.strike == true) XiaobuColors.Primary else barInk)
+                                    }
+                                    MultiBarBtn(41.dp, showHlBar, pillBg, { onStyleKey("highlight") }, onLongClick = {
+                                        showHlBar = !showHlBar
+                                        showColorRow = false
+                                    }) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Icon(Icons.Outlined.Highlight, contentDescription = "荧光笔", tint = barInk, modifier = Modifier.size(20.dp))
+                                            Box(Modifier.width(20.dp).height(2.dp).background(Color(0xFFFFEB3B)))
+                                        }
+                                    }
+                                    MultiBarBtn(41.dp, showColorRow, pillBg, { onStyleKey("color"); showHlBar = false }) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("A", fontSize = 18.sp, color = barInk)
+                                            Box(Modifier.width(16.dp).height(2.dp).background(Color(0xFFEF042A)))
+                                        }
+                                    }
+                                    MultiBarBtn(41.dp, showHeadingPopup, pillBg, { showHeadingPopup = !showHeadingPopup }) {
+                                        Text("H₁", fontSize = 20.sp, fontWeight = FontWeight.Light, color = barInk)
+                                    }
                                 }
                             }
-                            if (showStylePanel) stylePanel()
+                            Row(
+                                Modifier.fillMaxWidth().height(44.dp).background(barBg).topLine(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(start = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    MultiBarBtn(48.dp, showStylePanel, pillBg, {
+                                        showStylePanel = !showStylePanel
+                                        fontExpanded = showStylePanel
+                                        showMarkerPopup = false
+                                        showHeadingPopup = false
+                                    }) {
+                                        Text("Aa", fontSize = 20.sp, fontWeight = FontWeight.Light, color = barInk)
+                                    }
+                                    // 待办：选区全是待办则取消，否则全部设为待办（官方：行首圆点后出现复选框）。
+                                    MultiBarBtn(48.dp, false, pillBg, {
+                                        val allTodo = selNodes.isNotEmpty() && selNodes.all { it.isTodo }
+                                        scope.launch {
+                                            selNodes.forEach {
+                                                repo.updateNode(it.copy(isTodo = !allTodo, todoDone = if (allTodo) false else it.todoDone))
+                                            }
+                                        }
+                                        showMarkerPopup = false
+                                        showHeadingPopup = false
+                                    }) {
+                                        Icon(Icons.Outlined.CheckBox, contentDescription = "待办", tint = barInk, modifier = Modifier.size(24.dp))
+                                    }
+                                    // 编号：弹出 数字 / 中文数字 / 罗马数字 / 英文字母（沿用键盘工具条同一个编号弹窗，多选时应用到全部选中节点）。
+                                    MultiBarBtn(48.dp, showMarkerPopup, pillBg, {
+                                        showMarkerPopup = !showMarkerPopup
+                                        showHeadingPopup = false
+                                    }) {
+                                        Icon(Icons.Outlined.FormatListNumbered, contentDescription = "编号", tint = barInk, modifier = Modifier.size(24.dp))
+                                    }
+                                    // 复制：把选中主题（含子树）按缩进大纲复制到剪贴板。
+                                    MultiBarBtn(48.dp, false, pillBg, {
+                                        val sb = StringBuilder()
+                                        fun emit(n: Node, depth: Int) {
+                                            sb.append("  ".repeat(depth)).append("- ").append(n.text).append('\n')
+                                            childrenOf(allNodes, n.id).forEach { emit(it, depth + 1) }
+                                        }
+                                        selRoots.forEach { emit(it, 0) }
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        cm.setPrimaryClip(android.content.ClipData.newPlainText("outline", sb.toString().trimEnd()))
+                                        toast("已复制 ${selNodes.size} 个主题")
+                                    }) {
+                                        Icon(Icons.Outlined.ContentCopy, contentDescription = "复制", tint = barInk, modifier = Modifier.size(24.dp))
+                                    }
+                                    MultiBarBtn(48.dp, false, pillBg, {
+                                        scope.launch {
+                                            selRoots.forEach { deleteNode(it) }
+                                            exitMultiSelect()
+                                        }
+                                    }) {
+                                        Icon(Icons.Outlined.Delete, contentDescription = "删除", tint = barInk, modifier = Modifier.size(24.dp))
+                                    }
+                                }
+                                Box(
+                                    Modifier.width(0.67.dp).fillMaxHeight()
+                                        .background(if (palette.isDark) palette.divider else Color(0xFFCFCFCF))
+                                )
+                                MultiBarBtn(44.dp, false, pillBg, { selRoots.forEach { outdentNode(it) } }) {
+                                    IndentGlyph(decrease = true, tint = barInk)
+                                }
+                                MultiBarBtn(44.dp, false, pillBg, { selRoots.forEach { indentNode(it) } }) {
+                                    IndentGlyph(decrease = false, tint = barInk)
+                                }
+                            }
                         }
                         imeVisible && focusedNodeId != null && !readOnly -> {
                             // 键盘打开且有节点获得焦点：样式面板 + 工具条（对照 G9）。
@@ -1984,6 +2139,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 descEditingNodeId = null
                 toggleMultiSelectRef.value(node.id)
             } }
+            // 多选合并相邻选中行（圆角灰底 + 槽栏上的高格子）需要知道上下行是否也被选中。
+            val rowPos = remember(visible) { visible.withIndex().associate { it.value.node.id to it.index } }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -2078,6 +2235,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             onDescDebounced = onDescDebouncedStable,
                             multiSelecting = multiSelecting,
                             multiSelected = flat.node.id in multiSelected,
+                            selTop = multiSelecting && flat.node.id in multiSelected &&
+                                (rowPos[flat.node.id] ?: 0).let { it > 0 && visible[it - 1].node.id in multiSelected },
+                            selBottom = multiSelecting && flat.node.id in multiSelected &&
+                                (rowPos[flat.node.id] ?: 0).let { it < visible.size - 1 && visible[it + 1].node.id in multiSelected },
                             onBulletLongPress = onBulletLongPressStable,
                             onRowSelectToggle = onRowSelectToggleStable,
                             focusAtEndNodeId = focusAtEndNodeId,
@@ -2786,6 +2947,18 @@ fun EditorScreen(nav: NavActions, docId: String) {
             }
         )
     }
+    if (showHeadingPopup && multiSelecting && showStylePanel) {
+        HeadingPopup(
+            anchor = fmtBarBounds,
+            current = allNodes.firstOrNull { it.id in multiSelected }?.sizeLevel ?: 0,
+            onDismiss = { showHeadingPopup = false },
+            onPick = { lvl ->
+                showHeadingPopup = false
+                val targets = allNodes.filter { it.id in multiSelected }
+                scope.launch { targets.forEach { repo.updateNode(it.copy(sizeLevel = lvl)) } }
+            }
+        )
+    }
     if (showShortcutHelp) ShortcutHelpPopup { showShortcutHelp = false }
     // “文件”面板始终读库里该节点的最新附件，避免添加/删除后面板显示旧值。
     attachNode?.let { an ->
@@ -2934,6 +3107,8 @@ private fun NodeRow(
     onDescDebounced: (Node, String) -> Unit,
     multiSelecting: Boolean = false,
     multiSelected: Boolean = false,
+    selTop: Boolean = false,
+    selBottom: Boolean = false,
     onBulletLongPress: (Node) -> Unit = {},
     onRowSelectToggle: (Node) -> Unit = {},
     // 敲字上报：编辑器用它记上次敲字时间，退出时只等防抖真正需要的时间。
@@ -3046,8 +3221,28 @@ private fun NodeRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(if (multiSelected) palette.capsuleBg else Color.Transparent)
-            .then(if (multiSelecting) Modifier else Modifier.rowEndStrip(palette.isDark))
+            // 多选：选中行的灰底（官方 #EBEDEC、圆角 4dp、相邻选中行合并成一块、右侧留出槽栏 + 12dp）。
+            .then(
+                if (multiSelected) Modifier.drawBehind {
+                    val r = 4.dp.toPx()
+                    val tl = if (selTop) 0f else r
+                    val bl = if (selBottom) 0f else r
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        addRoundRect(
+                            androidx.compose.ui.geometry.RoundRect(
+                                0f, 0f, size.width - 32.dp.toPx(), size.height,
+                                androidx.compose.ui.geometry.CornerRadius(tl), androidx.compose.ui.geometry.CornerRadius(tl),
+                                androidx.compose.ui.geometry.CornerRadius(bl), androidx.compose.ui.geometry.CornerRadius(bl)
+                            )
+                        )
+                    }
+                    drawPath(path, if (palette.isDark) palette.capsuleBg else Color(0xFFEBEDEC))
+                } else Modifier
+            )
+            .then(
+                if (multiSelecting) Modifier.multiEndCell(multiSelected, selTop, selBottom, palette.isDark)
+                else Modifier.rowEndStrip(palette.isDark)
+            )
             .drawBehind {
                 val lineW = 1.dp.toPx()
                 val bulletY = 16.dp.toPx()
@@ -3060,6 +3255,18 @@ private fun NodeRow(
                     drawLine(guideColor, Offset(selfX, bulletY), Offset(selfX, size.height), strokeWidth = lineW)
                 }
             }
+            // 右侧灰色槽栏（最右 20dp）：多选时点按切换选中；普通模式下长按进入多选（官方行为）。
+            .then(
+                if (multiSelecting) Modifier.pointerInput(node.id) {
+                    androidx.compose.foundation.gestures.detectTapGestures { off ->
+                        if (off.x >= size.width - 20.dp.toPx()) onRowSelectToggle(node)
+                    }
+                } else if (!readOnly) Modifier.pointerInput(node.id) {
+                    androidx.compose.foundation.gestures.detectTapGestures(onLongPress = { off ->
+                        if (off.x >= size.width - 20.dp.toPx()) onBulletLongPress(node)
+                    })
+                } else Modifier
+            )
             .padding(start = (flat.depth * 30).dp, top = 4.5.dp, bottom = 4.5.dp, end = 20.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
@@ -3123,11 +3330,22 @@ private fun NodeRow(
                         color = if (palette.isDark) palette.text else Color(0xFF636A70),
                         modifier = Modifier.padding(end = 4.dp)
                     )
-                } else NodeBullet(
-                    filled = flat.hasChildren,
-                    collapsed = node.collapsed,
-                    color = if (palette.isDark) palette.text else Color(0xFF636A70)
-                )
+                } else {
+                    // 多选时选中的、有文字且没有展开子树的节点：圆点外有一圈 18dp 浅灰圆盘（官方 091001）。
+                    if (multiSelected && node.text.isNotBlank() && !(flat.hasChildren && !node.collapsed) && !(flat.hasChildren && node.collapsed)) {
+                        Box(
+                            Modifier
+                                .size(18.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(if (palette.isDark) palette.divider else Color(0xFFDADCDF))
+                        )
+                    }
+                    NodeBullet(
+                        filled = flat.hasChildren,
+                        collapsed = node.collapsed,
+                        color = if (palette.isDark) palette.text else Color(0xFF636A70)
+                    )
+                }
             }
             if (node.isTodo) {
                 Spacer(Modifier.width(10.dp))
@@ -3533,24 +3751,7 @@ private fun NodeRow(
             // 行尾：多选模式为复选框；有子节点的行右缘显示折叠三角（对照官方图7–图10），
             // ▾ 已展开 / ▸ 已折叠，点按只切换该节点；无子节点的行不显示。
             if (multiSelecting) {
-                Box(
-                    Modifier
-                        .padding(top = 2.dp, start = 8.dp)
-                        .size(24.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (multiSelected) XiaobuColors.Primary else Color.Transparent)
-                        .border(
-                            1.5.dp,
-                            if (multiSelected) XiaobuColors.Primary else XiaobuColors.Primary.copy(alpha = 0.5f),
-                            RoundedCornerShape(4.dp)
-                        )
-                        .clickable { onRowSelectToggle(node) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (multiSelected) {
-                        CheckGlyph(tint = Color.White, glyphSize = 16.dp)
-                    }
-                }
+                // 选择框已改画在行尾灰色竖栏上（multiEndCell），这里不再放小复选框。
             } else if (flat.hasChildren) {
                 Box(
                     Modifier
@@ -3961,5 +4162,127 @@ private class BackspaceInterceptConnection(
             return true
         }
         return super.sendKeyEvent(event)
+    }
+}
+
+
+/** 行尾竖栏（多选态）：未选中=浅靛蓝描边空格，选中=#7979DD 实心 + 白色对勾；相邻选中行合成一个高格子（官方 090046/090055）。 */
+private fun Modifier.multiEndCell(selected: Boolean, selTop: Boolean, selBottom: Boolean, dark: Boolean): Modifier = drawBehind {
+    val w = 20.dp.toPx()
+    val gap = 0.5.dp.toPx()
+    val left = size.width - w
+    val top = if (selected && selTop) 0f else gap
+    val bottom = size.height - (if (selected && selBottom) 0f else gap)
+    if (selected) {
+        drawRect(Color(0xFF7979DD), Offset(left, top), Size(w, bottom - top))
+        if (!selTop) {
+            val cx = size.width - w / 2f
+            val cy = 16.dp.toPx()
+            val check = androidx.compose.ui.graphics.Path().apply {
+                moveTo(cx - 4.85.dp.toPx(), cy + 0.4.dp.toPx())
+                lineTo(cx - 1.3.dp.toPx(), cy + 3.65.dp.toPx())
+                lineTo(cx + 4.85.dp.toPx(), cy - 3.65.dp.toPx())
+            }
+            drawPath(
+                check, Color.White,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    1.4.dp.toPx(),
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    join = androidx.compose.ui.graphics.StrokeJoin.Round
+                )
+            )
+        }
+    } else {
+        val bw = 1.dp.toPx()
+        drawRect(
+            if (dark) Color.White.copy(alpha = 0.04f) else Color(0xFFF7F9FF),
+            Offset(left, top), Size(w, bottom - top)
+        )
+        drawRect(
+            if (dark) Color(0xFF5856D5).copy(alpha = 0.5f) else Color(0xFFB9C0F4),
+            Offset(left + bw / 2f, top + bw / 2f), Size(w - bw, bottom - top - bw),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(bw)
+        )
+    }
+}
+
+/** 多选底栏 / Aa 栏上的一个按钮：固定宽度、通高点击区，激活时底下一个 38×28dp 灰色胶囊。 */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun MultiBarBtn(
+    width: Dp,
+    active: Boolean,
+    pill: Color,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    Box(
+        Modifier
+            .width(width)
+            .fillMaxHeight()
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (active) Box(Modifier.size(38.dp, 28.dp).clip(RoundedCornerShape(14.dp)).background(pill))
+        content()
+    }
+}
+
+/** H1 / H2 / H3 / T 弹窗（官方 091004）：白底 0.67dp #CCC 描边圆角卡片，贴在 Aa 格式栏上方、右缘留 10dp。 */
+@Composable
+private fun HeadingPopup(anchor: Rect?, current: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    val palette = LocalPalette.current
+    val density = LocalDensity.current
+    val gapAbove = with(density) { 6.3.dp.roundToPx() }
+    val gapRight = with(density) { 10.dp.roundToPx() }
+    val provider = remember(anchor, gapAbove, gapRight) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize
+            ): IntOffset {
+                val a = anchor ?: return IntOffset.Zero
+                return IntOffset(
+                    windowSize.width - popupContentSize.width - gapRight,
+                    (a.top - gapAbove - popupContentSize.height).roundToInt().coerceAtLeast(0)
+                )
+            }
+        }
+    }
+    val ink = if (palette.isDark) palette.text else Color(0xFF1D1D1F)
+    val pill = if (palette.isDark) palette.divider else Color(0xFFD8D8DA)
+    Popup(popupPositionProvider = provider, onDismissRequest = onDismiss) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (palette.isDark) palette.surface else Color.White)
+                .border(0.67.dp, if (palette.isDark) palette.divider else Color(0xFFCCCCCC), RoundedCornerShape(8.dp))
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            for ((label, lvl) in listOf("H₁" to 1, "H₂" to 2, "H₃" to 3, "T" to 0)) {
+                Box(
+                    Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (current == lvl) pill else Color.Transparent)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onPick(lvl) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(label, fontSize = 18.sp, fontWeight = FontWeight.Light, color = ink)
+                }
+            }
+        }
     }
 }
