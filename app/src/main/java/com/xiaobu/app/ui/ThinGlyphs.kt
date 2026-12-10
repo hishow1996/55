@@ -262,41 +262,39 @@ fun ExpandCollapseGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: D
 }
 
 /**
- * 底部胶囊第 2 个图标：锁（对照官方图 164652/164655 实测重画）。
- * 官方锁体是横向宽矩形（约 14×12dp）+ 中央竖线钥匙孔，不是 Material 的方形锁；
- * 锁环短而宽：环高只占总高约 36%（之前画得太高、看着头重），腿距约 7.7dp。
- * 闭锁：锁环是完整 U 形，两腿都接锁体（阅读模式）。
- * 2dp 描边，官方锁的线比 1.5dp 细线图标略粗。
+ * 底部胶囊第 2 个图标：锁（阅读模式 / 闭锁）。
+ * 对照官方同机截图逐像素重画（旧版 2dp 描边、锁体偏高偏粗）：
+ * 1.5dp 描边；锁体外框 15.7x11.9dp、圆角小；锁环外宽 9dp、露出锁体 6.9dp 高；
+ * 钥匙孔是居中的短竖线（约 3.9dp 长，含圆头）。以 24dp 画布为基准按比例缩放。
  */
 @Composable
 fun LockClosedGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 24.dp) {
     Canvas(modifier.size(glyphSize)) {
-        val s = 2.dp.toPx()
-        val w = size.width
-        val h = size.height
-        // 锁体：宽矩形圆角，y 0.39-0.88（高约 12dp）
+        val u = size.width / 24f
+        val stroke = Stroke(width = 1.5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // 锁体：描边中线矩形 x 4.95-19.15、y 10.25-20.65（外框 4.2-19.9 x 9.5-21.4）
         drawRoundRect(
             color = tint,
-            topLeft = Offset(w * 0.21f, h * 0.39f),
-            size = Size(w * 0.58f, h * 0.49f),
-            cornerRadius = CornerRadius(w * 0.06f, w * 0.06f),
-            style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            topLeft = Offset(4.95f * u, 10.25f * u),
+            size = Size(14.2f * u, 10.4f * u),
+            cornerRadius = CornerRadius(1.2f * u, 1.2f * u),
+            style = stroke
         )
-        // 钥匙孔：中央竖线，居于锁体中央
-        drawLine(tint, Offset(w * 0.50f, h * 0.58f), Offset(w * 0.50f, h * 0.70f), s, StrokeCap.Round)
-        // 锁环：完整 U 形。腿从锁体顶（0.39）上到 0.28，顶部半圆到 0.12。
+        // 钥匙孔：居中短竖线
+        drawLine(tint, Offset(12f * u, 14.25f * u), Offset(12f * u, 16.65f * u), 1.5f * u, StrokeCap.Round)
+        // 锁环：完整 U 形，两腿接锁体顶；外宽 9dp -> 描边中线宽 7.5dp
         val shackle = Path().apply {
-            moveTo(w * 0.34f, h * 0.39f)
-            lineTo(w * 0.34f, h * 0.28f)
+            moveTo(8.28f * u, 10.25f * u)
+            lineTo(8.28f * u, 7.17f * u)
             arcTo(
-                rect = Rect(Offset(w * 0.34f, h * 0.12f), Size(w * 0.32f, w * 0.32f)),
+                rect = Rect(Offset(8.28f * u, 3.42f * u), Size(7.5f * u, 7.5f * u)),
                 startAngleDegrees = 180f,
                 sweepAngleDegrees = 180f,
                 forceMoveTo = false
             )
-            lineTo(w * 0.66f, h * 0.39f)
+            lineTo(15.78f * u, 10.25f * u)
         }
-        drawPath(shackle, tint, style = Stroke(width = s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(shackle, tint, style = stroke)
     }
 }
 
