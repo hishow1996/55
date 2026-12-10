@@ -57,8 +57,6 @@ import com.xiaobu.app.ui.ArrowBackGlyph
 import com.xiaobu.app.ui.theme.LocalPalette
 
 private val Purple = Color(0xFF5856D5)
-const val MIND_VIP_HINT = "你当前账号为免费版，暂无法使用此结构，请在开通高级版后再使用"
-const val MIND_VIP_SCHEME_HINT = "你当前账号为免费版，暂无法使用此配色，请在开通高级版后再使用"
 
 /** 画布背景色可选项：0=跟随配色。 */
 private val CanvasBgChoices = listOf(
@@ -98,7 +96,6 @@ fun MindStylePanel(
     fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
 
     fun applyScheme(sc: MScheme) {
-        if (sc.vip) { toast(MIND_VIP_SCHEME_HINT); return }
         MindStyle.pushHistory(ctx, sc.name)
         historyList = MindStyle.history(ctx)
         onStyle(style.copy(scheme = sc.name))
@@ -240,7 +237,7 @@ fun MindStylePanel(
                                     cardBorder = cardBorder,
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    if (item.vip) toast(MIND_VIP_HINT) else onStyle(style.with(item))
+                                    onStyle(style.with(item))
                                 }
                             }
                         }
@@ -352,12 +349,6 @@ private fun StructCell(
                 .fillMaxSize()
                 .padding(horizontal = 26.dp, vertical = 8.dp)
         )
-        if (item.vip) {
-            Icon(
-                painterResource(R.drawable.mm_vip_lock), null, tint = Color.Unspecified,
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp)
-            )
-        }
     }
 }
 
@@ -416,12 +407,6 @@ private fun SchemeCard(sc: MScheme, selected: Boolean, modifier: Modifier, onCli
                     bar(47f * d, lineW, 0.3f)
                 }
             }
-        }
-        if (sc.vip) {
-            Icon(
-                painterResource(R.drawable.mm_vip_lock), null, tint = Color.Unspecified,
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp)
-            )
         }
     }
 }
