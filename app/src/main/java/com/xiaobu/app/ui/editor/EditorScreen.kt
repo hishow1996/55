@@ -1050,7 +1050,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
             "desc" -> {
                 val n = requireSelected() ?: return
                 // 行内描述编辑：直接在节点标题下方输入，不弹对话框。
-                if (!multiSelecting) descEditingNodeId = n.id
+                // 官方 editNote：笔记已聚焦时再点，回到节点正文。
+                if (!multiSelecting) descEditingNodeId = if (descEditingNodeId == n.id) null else n.id
             }
             "image" -> {
                 // 官方：不用先打字/先选节点，直接传图；上传后光标回圆点后面打字。
@@ -1641,7 +1642,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 val stylePanel: @Composable () -> Unit = {
                     val nd = selectedNode
                     // 官方字体样式栏：粗体 / 斜体 / 下划线 / 删除线 / 荧光笔 / 文字颜色 / 标题（按自定义页隐藏项过滤）。
-                    val fbOrder = listOf("b", "i", "u", "strike", "highlight", "textcolor", "heading").filter { it !in subHidden }
+                    // 官方 note 状态表：光标在笔记里时荧光笔 / 文字颜色 / 标题 = hide。
+                    val inNote = descEditingNodeId != null && descEditingNodeId == nd?.id
+                    val fbOrder = listOf("b", "i", "u", "strike", "highlight", "textcolor", "heading")
+                        .filter { it !in subHidden && !(inNote && it in setOf("highlight", "textcolor", "heading")) }
                     fun anchorOf(k: String) = fbOrder.indexOf(k).coerceAtLeast(0)
                     fun apply(change: (Node) -> Node) {
                         val targets = if (multiSelecting) allNodes.filter { it.id in multiSelected }
@@ -1666,7 +1670,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             }
                         }
                         FontBarRow(
-                            hidden = subHidden,
+                            hidden = if (inNote) subHidden + setOf("highlight", "textcolor", "heading") else subHidden,
                             bold = nd?.bold == true, italic = nd?.italic == true,
                             underline = nd?.underline == true, strike = nd?.strike == true,
                             highlight = nd?.highlight == true, hlColor = nd?.hlColor ?: 0,
@@ -1908,22 +1912,37 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             } ?: emptyList()
                             val canIndent = selectedNode != null && siblingsOfSelected.indexOf(selectedNode) > 0
                             val canOutdent = selectedNode?.parentId != null
+                            // 官方 lz[...] 状态表（editor-ee7f6439.js）：
+                            //  · 光标在笔记里：插图 / 待办 / 删除 / 复制 / 升降级 = disable；链接、图标 = hide
+                            //  · 聚焦到当前钻取根节点：删除 / 复制 / 升降级 = disable
+                            //  · 日期提醒（setTaskTime）仅当节点是待办时才显示
+                            val tbEditingNote = descEditingNodeId != null && descEditingNodeId == selectedNode?.id
+                            val tbIsDrillRoot = selectedNode != null && selectedNode?.id == focusRootId
+                            fun tbHidden(key: String): Boolean = when (key) {
+                                "link", "icon" -> tbEditingNote
+                                "remind" -> selectedNode?.isTodo != true
+                                else -> false
+                            }
+                            fun tbDisabled(key: String): Boolean = when (key) {
+                                "image", "todo" -> tbEditingNote || inTable
+                                "cloze", "marker" -> inTable
+                                "delete", "copy" -> tbEditingNote || tbIsDrillRoot
+                                "indent" -> !canIndent || tbEditingNote || tbIsDrillRoot
+                                "outdent" -> !canOutdent || tbEditingNote || tbIsDrillRoot
+                                "undo" -> undoStack.isEmpty()
+                                "redo" -> redoStack.isEmpty()
+                                else -> false
+                            }
                             @Composable
                             fun TbItem(key: String, itemWidth: Dp?, modifier: Modifier = Modifier) {
-                                val disabled = when (key) {
-                                    "image", "todo", "cloze", "marker" -> inTable
-                                    "indent" -> !canIndent
-                                    "outdent" -> !canOutdent
-                                    else -> false
-                                }
+                                if (tbHidden(key)) return
+                                val disabled = tbDisabled(key)
+                                // 官方只有 font（字体栏展开）和 editNote（光标在笔记里）带 selected；
+                                // 其余按钮只有 show / disable / hide 三态。
                                 val active = when (key) {
                                     "font" -> showStylePanel
-                                    "todo" -> selectedNode?.isTodo == true
-                                    "table" -> inTable
-                                    "cloze" -> selectedNode?.clozeHidden == true
-                                    "icon" -> selectedNode?.icon?.isNotBlank() == true
-                                    "marker" -> selectedNode?.marker != null
-                                    "desc" -> selectedNode?.desc?.isNotBlank() == true
+                                    "desc" -> tbEditingNote
+                                    "marker" -> showMarkerPopup
                                     else -> false
                                 }
                                 val res = when (key) {
@@ -1946,12 +1965,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     "indent" -> R.drawable.tb_indent
                                     else -> R.drawable.tb_outdent
                                 }
-                                val ink = when {
-                                    key == "undo" && undoStack.isEmpty() -> tbInk.copy(alpha = 0.3f)
-                                    key == "redo" && redoStack.isEmpty() -> tbInk.copy(alpha = 0.3f)
-                                    disabled -> tbInk.copy(alpha = 0.3f)
-                                    else -> tbInk
-                                }
+                                val ink = if (disabled) tbInk.copy(alpha = 0.3f) else tbInk
                                 val interaction = remember { MutableInteractionSource() }
                                 val pressed by interaction.collectIsPressedAsState()
                                 val base = if (itemWidth != null) modifier.width(itemWidth) else modifier
@@ -1988,7 +2002,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     val padR = 8f
                                     val minW = 41f
                                     val maxW = 48f
-                                    val n = toolbarKeys.size.coerceAtLeast(1)
+                                    val shownKeys = toolbarKeys.filter { !tbHidden(it) }
+                                    val n = shownKeys.size.coerceAtLeast(1)
                                     val avail = maxWidth.value - padL - padR
                                     // 官方 onMeasure：放得下就在 41～48 间撑满；放不下则让最后一项露出约半个。
                                     val itemW = when {
@@ -2007,7 +2022,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                             .padding(start = padL.dp, end = padR.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        for (key in toolbarKeys) TbItem(key, itemW.dp)
+                                        for (key in shownKeys) TbItem(key, itemW.dp)
                                     }
                                 }
                                 Row(Modifier.width(87.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
