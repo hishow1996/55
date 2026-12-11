@@ -863,7 +863,8 @@ fun HomeScreen(nav: NavActions) {
         ) {
             NewSheetContent(
                 onDismiss = { showNewSheet = false },
-                onOutline = { showNewSheet = false; createNew("无标题", isFolder = false) },
+                // 标题留空：编辑页显示灰色“无标题”占位、光标在标题上（列表里空标题仍显示“无标题”）。
+                onOutline = { showNewSheet = false; createNew("", isFolder = false) },
                 onMindMap = { showNewSheet = false; createNew("无标题", isFolder = false, isMindMap = true) },
                 onFolder = { showNewSheet = false; showCreateFolder = true },
                 onPaste = { showNewSheet = false; pasteTextAsDoc() },
