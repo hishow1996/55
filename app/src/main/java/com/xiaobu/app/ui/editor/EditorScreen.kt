@@ -1493,7 +1493,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null
-                                        ) { if (searchMatches.isNotEmpty()) replaceCurrentMatch() }
+                                        ) { if (searchMatches.isNotEmpty()) replaceCurrentMatch() else toast("没有可替换的内容") }
                                         .padding(vertical = 8.dp)
                                 )
                                 Text(
@@ -1502,7 +1502,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null
-                                        ) { if (searchMatches.isNotEmpty()) replaceAllMatches() }
+                                        ) { if (searchMatches.isNotEmpty()) replaceAllMatches() else toast("没有可替换的内容") }
                                         .padding(vertical = 8.dp)
                                 )
                             }
