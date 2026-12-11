@@ -27,6 +27,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -188,6 +189,7 @@ import com.xiaobu.app.ui.home.lineIcon
 import com.xiaobu.app.ui.AddCircleGlyph
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.layout
@@ -1944,124 +1946,131 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             // focusedNodeId 条件是兜底：退出键盘清焦点后即使 imeVisible
                             // 尚未回落，工具条也会立即收起、换回底部胶囊。
                             if (showStylePanel) stylePanel()
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val inTable = selectedNode?.tableJson?.isNotBlank() == true
-                                val emptyNode = selectedNode != null && selectedNode.text.isBlank() &&
-                                    selectedNode.imagePath == null && selectedNode.tableJson.isNullOrBlank()
-                                // 降级 / 升级是否可用（供滚动条内的 indent / outdent 项用）。
-                                val siblingsOfSelected = selectedNode?.let { n ->
-                                    allNodes.filter { it.parentId == n.parentId }
-                                } ?: emptyList()
-                                val canIndent = selectedNode != null && siblingsOfSelected.indexOf(selectedNode) > 0
-                                val canOutdent = selectedNode?.parentId != null
-                                Row(
-                                    Modifier
-                                        .weight(1f)
-                                        .horizontalScroll(rememberScrollState())
-                                        .padding(start = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    for ((index, key) in toolbarKeys.withIndex()) {
-                                        // 撤销/重做间距按官方加宽（官方中心距约 41dp，我方原 34dp）。
-                                        if (key == "redo" && index > 0 && toolbarKeys[index - 1] == "undo") {
-                                            Spacer(Modifier.width(5.dp))
-                                        }
-                                        val disabled = when (key) {
-                                            "image" -> inTable
-                                            "todo" -> inTable
-                                            "cloze" -> inTable
-                                            "marker" -> inTable
-                                            "indent" -> !canIndent
-                                            "outdent" -> !canOutdent
-                                            else -> false
-                                        }
-                                        val tint = if (disabled) palette.hint else palette.icon
-                                        Box(
-                                            Modifier
-                                                .size(32.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable(enabled = !disabled) { onToolbarKey(key) },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            when (key) {
-                                                "font" -> Text(
-                                                    "Aa", fontWeight = FontWeight.Normal, fontSize = 15.sp,
-                                                    color = palette.icon,
-                                                    modifier = Modifier
-                                                        .background(
-                                                            if (showStylePanel) palette.capsuleBg else Color.Transparent,
-                                                            RoundedCornerShape(8.dp)
-                                                        )
-                                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                                )
-                                                "desc" -> DescGlyphIcon(tint)
-                                                "image" -> Icon(Icons.Outlined.Image, contentDescription = "图片", tint = tint, modifier = Modifier.size(20.dp))
-                                                "todo" -> Icon(
-                                                    Icons.Outlined.CheckBox, contentDescription = "待办",
-                                                    tint = if (selectedNode?.isTodo == true) XiaobuColors.Primary else tint,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                                "remind" -> Icon(Icons.Outlined.AccessTime, contentDescription = "日期提醒", tint = tint, modifier = Modifier.size(20.dp))
-                                                "table" -> Icon(
-                                                    Icons.Outlined.GridOn, contentDescription = "表格",
-                                                    tint = if (inTable) XiaobuColors.Primary else tint,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                                "cloze" -> Text("[…]", fontWeight = FontWeight.Normal, fontSize = 14.sp, color = tint)
-                                                "quote" -> Icon(Icons.Outlined.AlternateEmail, contentDescription = "引用文档", tint = tint, modifier = Modifier.size(20.dp))
-                                                "tag" -> Text("#", fontWeight = FontWeight.Normal, fontSize = 16.sp, color = tint)
-                                                "link" -> Icon(Icons.Outlined.Link, contentDescription = "链接", tint = tint, modifier = Modifier.size(20.dp))
-                                                "icon" -> Icon(Icons.Outlined.InsertEmoticon, contentDescription = "添加图标", tint = if (selectedNode?.icon?.isNotBlank() == true) XiaobuColors.Primary else tint, modifier = Modifier.size(20.dp))
-                                                "marker" -> Icon(
-                                                    Icons.Outlined.FormatListNumbered, contentDescription = "列表标记",
-                                                    tint = if (selectedNode?.marker != null) XiaobuColors.Primary else tint,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                                "delete" -> Icon(Icons.Outlined.Delete, contentDescription = "删除", tint = tint, modifier = Modifier.size(20.dp))
-                                                "copy" -> Icon(Icons.Outlined.ContentCopy, contentDescription = "复制", tint = tint, modifier = Modifier.size(20.dp))
-                                                "indent" -> IndentGlyph(decrease = false, tint = tint)
-                                                "outdent" -> IndentGlyph(decrease = true, tint = tint)
-                                                "undo" -> Icon(Icons.Outlined.Undo, contentDescription = "撤销", tint = if (undoStack.isEmpty()) palette.hint else tint, modifier = Modifier.size(20.dp))
-                                                "redo" -> Icon(Icons.Outlined.Redo, contentDescription = "重做", tint = if (redoStack.isEmpty()) palette.hint else tint, modifier = Modifier.size(20.dp))
-                                            }
-                                        }
+                            // 键盘上方工具栏（对照官方 editor_tool_bar_fragment 与 HorizontalAutoScaleScrollableView）：
+                            // 顶部 0.5dp 细线；条高 44dp，底色浅 #F5F5F5 / 深 #26282A；
+                            // 左侧可横向滚动（左内边距 6dp、右 8dp），每项宽度按官方算法在 41～48dp 间自适应，
+                            // 让最后一项露出约半个，提示还能滑动；右侧固定区 87dp：竖线 + 升级 / 降级各占一半；
+                            // 每项图标 20dp（官方矢量图），点按/激活时底下是 38×28dp 圆角块（浅 #CFCFD0 / 深 #47494B）。
+                            val tbBg = if (palette.isDark) Color(0xFF26282A) else Color(0xFFF5F5F5)
+                            val tbLine = if (palette.isDark) Color(0xFF3A3C3E) else Color(0xFFCFCFD0)
+                            val tbPress = if (palette.isDark) Color(0xFF47494B) else Color(0xFFCFCFD0)
+                            val tbInk = if (palette.isDark) Color(0xFFF4F4F5) else Color(0xFF1D1D1F)
+                            Box(Modifier.fillMaxWidth().height(0.5.dp).background(tbLine))
+                            val inTable = selectedNode?.tableJson?.isNotBlank() == true
+                            // 降级 / 升级是否可用（供滚动条内的 indent / outdent 项用）。
+                            val siblingsOfSelected = selectedNode?.let { n ->
+                                allNodes.filter { it.parentId == n.parentId }
+                            } ?: emptyList()
+                            val canIndent = selectedNode != null && siblingsOfSelected.indexOf(selectedNode) > 0
+                            val canOutdent = selectedNode?.parentId != null
+                            @Composable
+                            fun TbItem(key: String, itemWidth: Dp?, modifier: Modifier = Modifier) {
+                                val disabled = when (key) {
+                                    "image", "todo", "cloze", "marker" -> inTable
+                                    "indent" -> !canIndent
+                                    "outdent" -> !canOutdent
+                                    else -> false
+                                }
+                                val active = when (key) {
+                                    "font" -> showStylePanel
+                                    "todo" -> selectedNode?.isTodo == true
+                                    "table" -> inTable
+                                    "cloze" -> selectedNode?.clozeHidden == true
+                                    "icon" -> selectedNode?.icon?.isNotBlank() == true
+                                    "marker" -> selectedNode?.marker != null
+                                    "desc" -> selectedNode?.desc?.isNotBlank() == true
+                                    else -> false
+                                }
+                                val res = when (key) {
+                                    "font" -> R.drawable.tb_font
+                                    "desc" -> R.drawable.tb_desc
+                                    "image" -> R.drawable.tb_image
+                                    "todo" -> R.drawable.tb_todo
+                                    "remind" -> R.drawable.tb_remind
+                                    "table" -> R.drawable.tb_table
+                                    "cloze" -> R.drawable.tb_cloze
+                                    "quote" -> R.drawable.tb_quote
+                                    "tag" -> R.drawable.tb_tag
+                                    "link" -> R.drawable.tb_link
+                                    "icon" -> R.drawable.tb_icon
+                                    "marker" -> R.drawable.tb_marker
+                                    "delete" -> R.drawable.tb_delete
+                                    "copy" -> R.drawable.tb_copy
+                                    "undo" -> R.drawable.tb_undo
+                                    "redo" -> R.drawable.tb_redo
+                                    "indent" -> R.drawable.tb_indent
+                                    else -> R.drawable.tb_outdent
+                                }
+                                val ink = when {
+                                    key == "undo" && undoStack.isEmpty() -> tbInk.copy(alpha = 0.3f)
+                                    key == "redo" && redoStack.isEmpty() -> tbInk.copy(alpha = 0.3f)
+                                    disabled -> tbInk.copy(alpha = 0.3f)
+                                    else -> tbInk
+                                }
+                                val interaction = remember { MutableInteractionSource() }
+                                val pressed by interaction.collectIsPressedAsState()
+                                val base = if (itemWidth != null) modifier.width(itemWidth) else modifier
+                                Box(base.fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                    Box(
+                                        Modifier
+                                            .size(width = 38.dp, height = 28.dp)
+                                            .clip(RoundedCornerShape(15.dp))
+                                            .background(if ((pressed && !disabled) || active) tbPress else Color.Transparent)
+                                            .clickable(
+                                                interactionSource = interaction,
+                                                indication = null,
+                                                enabled = !disabled
+                                            ) { onToolbarKey(key) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            painterResource(res), contentDescription = toolbarLabels[key],
+                                            tint = ink,
+                                            modifier = Modifier.size(if (key == "cloze") 18.dp else 20.dp)
+                                        )
                                     }
                                 }
-                                // 固定右侧：竖分隔线 + 升级 / 降级（对照官方图二：撤销/重做在滚动条内，升降级固定在右）。
-                                Box(
-                                    Modifier
-                                        .padding(horizontal = 4.dp)
-                                        .width(1.dp)
-                                        .height(20.dp)
-                                        .background(palette.divider)
-                                )
-                                Box(
-                                    Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = canOutdent) { onToolbarKey("outdent") },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    IndentGlyph(decrease = true, tint = if (canOutdent) palette.icon else palette.hint)
-                                }
-                                // 升级/降级间距按官方加宽（官方中心距约 43dp，我方原 32dp）。
-                                Spacer(Modifier.width(11.dp))
-                                Box(
-                                    Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = canIndent) { onToolbarKey("indent") },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    IndentGlyph(decrease = false, tint = if (canIndent) palette.icon else palette.hint)
-                                }
-                                Spacer(Modifier.width(4.dp))
                             }
-                            Divider(color = palette.divider)
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .background(tbBg),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                                    val padL = 6f
+                                    val padR = 8f
+                                    val minW = 41f
+                                    val maxW = 48f
+                                    val n = toolbarKeys.size.coerceAtLeast(1)
+                                    val avail = maxWidth.value - padL - padR
+                                    // 官方 onMeasure：放得下就在 41～48 间撑满；放不下则让最后一项露出约半个。
+                                    val itemW = when {
+                                        avail >= n * minW -> if (avail >= n * maxW) maxW else avail / n
+                                        else -> {
+                                            val x = avail + padR
+                                            val k = kotlin.math.floor(avail / minW).toInt() + 1
+                                            if (k == n) x / (kotlin.math.floor(x / minW) - 0.6f)
+                                            else x / (kotlin.math.floor(x / minW) + 0.4f)
+                                        }
+                                    }
+                                    Row(
+                                        Modifier
+                                            .fillMaxHeight()
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(start = padL.dp, end = padR.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        for (key in toolbarKeys) TbItem(key, itemW.dp)
+                                    }
+                                }
+                                Row(Modifier.width(87.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.width(0.5.dp).fillMaxHeight().background(tbLine))
+                                    TbItem("outdent", null, Modifier.weight(1f))
+                                    TbItem("indent", null, Modifier.weight(1f))
+                                }
+                            }
                         }
                         else -> {
                             // 键盘关闭：白色胶囊（对照官方图 061715 实测：宽约 252dp、高约 48dp、
