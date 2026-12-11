@@ -3983,7 +3983,7 @@ private fun DrawerLabel(text: String, color: Color) {
 }
 
 @Composable
-private fun TreeDrawer(
+internal fun TreeDrawer(
     currentDocId: String,
     onOpenDoc: (String) -> Unit,
     onClose: () -> Unit,
