@@ -1,6 +1,23 @@
 package com.xiaobu.app.ui.editor
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +55,7 @@ import com.xiaobu.app.ui.theme.XiaobuColors
 import java.io.File
 
 /** 图片导出预览的状态：files=null 表示还在生成。 */
-class ExportPreviewState(val title: String, val files: List<File>?)
+class ExportPreviewState(val title: String, val files: List<File>?, val mode: String)
 
 /**
  * 官方「导出图片」预览页（editor_export_fragment_layout）：
@@ -47,10 +64,12 @@ class ExportPreviewState(val title: String, val files: List<File>?)
 @Composable
 internal fun ExportPreviewDialog(
     state: ExportPreviewState,
+    onSwitch: (String) -> Unit,
     onShare: () -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var menu by remember { mutableStateOf(false) }
     val palette = LocalPalette.current
     val files = state.files
     val bg = if (palette.isDark) palette.bg else Color.White
@@ -67,6 +86,60 @@ internal fun ExportPreviewDialog(
                     color = if (palette.isDark) palette.textSecond else Color(0xFF696A6B),
                     modifier = Modifier.align(Alignment.Center)
                 )
+                if (state.mode != "mindimage") {
+                    Box(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) {
+                        IconButton(onClick = { menu = true }) {
+                            Icon(Icons.Outlined.MoreHoriz, contentDescription = "切换导出样式", tint = palette.icon)
+                        }
+                        if (menu) {
+                            Popup(
+                                alignment = Alignment.TopEnd,
+                                offset = IntOffset(0, with(LocalDensity.current) { 44.dp.roundToPx() }),
+                                onDismissRequest = { menu = false }
+                            ) {
+                                Column(
+                                    Modifier
+                                        .width(224.dp)
+                                        .shadow(8.dp, RoundedCornerShape(12.dp))
+                                        .background(palette.surface, RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                ) {
+                                    Text("切换导出样式", fontSize = 12.sp, color = Color(0xFF797B7C))
+                                    Spacer(Modifier.height(10.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf(
+                                            Triple("longimage", "长图", R.drawable.ex_long_image),
+                                            Triple("multiimage", "多图", R.drawable.ex_multi)
+                                        ).forEach { (key, label, icon) ->
+                                            val sel = state.mode == key
+                                            Row(
+                                                Modifier
+                                                    .weight(1f)
+                                                    .height(40.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(if (sel) Color(0x1A5856D5) else Color.Transparent)
+                                                    .clickable {
+                                                        menu = false
+                                                        if (!sel) onSwitch(key)
+                                                    },
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.Center
+                                            ) {
+                                                Icon(
+                                                    painterResource(icon), null,
+                                                    tint = if (sel) XiaobuColors.Primary else if (palette.isDark) palette.text else Color.Unspecified,
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(label, fontSize = 16.sp, color = if (sel) XiaobuColors.Primary else ink)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
             Box(Modifier.weight(1f).fillMaxWidth().background(if (palette.isDark) palette.bg else Color(0xFFF2F2F2))) {
                 if (files == null) {
@@ -74,6 +147,36 @@ internal fun ExportPreviewDialog(
                         color = XiaobuColors.Primary, strokeWidth = 2.dp,
                         modifier = Modifier.align(Alignment.Center).size(32.dp)
                     )
+                } else if (state.mode == "multiimage") {
+                    // 多图：缩略图网格 + 序号（editor_item_export_segmented）
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        itemsIndexed(files) { i, f ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                AsyncImage(
+                                    model = f,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(220.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.White)
+                                        .border(0.5.dp, Color(0xFFE2E2E2), RoundedCornerShape(8.dp))
+                                        .padding(1.dp)
+                                )
+                                Text(
+                                    (i + 1).toString(), fontSize = 12.sp, color = Color(0xFF75757D),
+                                    modifier = Modifier.padding(top = 3.dp)
+                                )
+                            }
+                        }
+                    }
                 } else {
                     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(files) { f ->

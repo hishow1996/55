@@ -887,6 +887,36 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
     }
 
+    // ---------- 图片类导出：先进预览页（官方 editor_export_fragment_layout） ----------
+    fun openImagePreview(kind: String) {
+        val d = doc ?: return
+        val mode = if (kind == "mindmap") "mindimage" else kind
+        val pTitle = if (mode == "mindimage") "思维导图图片" else "大纲图片"
+        exportPreview = ExportPreviewState(pTitle, null, mode)
+        scope.launch {
+            try {
+                val files = withContext(Dispatchers.IO) {
+                    val src = if (exportHideCloze) applyHideCloze(allNodes) else allNodes
+                    when (mode) {
+                        "longimage" -> listOf(ExportUtil.exportLongImage(context, d, src))
+                        "multiimage" -> com.xiaobu.app.util.ExportMore.exportMultiImageFiles(context, d, src)
+                        else -> listOf(
+                            MindExport.exportImage(
+                                context, d.title, src,
+                                MindStyle.load(context, docId), MindExtras.load(context, docId),
+                                prefs.hideWatermark.value
+                            )
+                        )
+                    }
+                }
+                exportPreview = ExportPreviewState(pTitle, files, mode)
+            } catch (e: Exception) {
+                exportPreview = null
+                toast("导出失败，请稍后重试！")
+            }
+        }
+    }
+
     // ---------- 导出 ----------
     fun doExport(kind: String) {
         val d = doc ?: return
@@ -896,30 +926,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
             return
         }
         if (kind == "longimage" || kind == "multiimage" || kind == "mindimage" || kind == "mindmap") {
-            // 官方：图片类导出先进预览页（分享 / 保存到相册）。
-            val pTitle = if (kind == "mindimage" || kind == "mindmap") "思维导图图片" else "大纲图片"
-            exportPreview = ExportPreviewState(pTitle, null)
-            scope.launch {
-                try {
-                    val files = withContext(Dispatchers.IO) {
-                        val src = if (exportHideCloze) applyHideCloze(allNodes) else allNodes
-                        when (kind) {
-                            "longimage" -> listOf(ExportUtil.exportLongImage(context, d, src))
-                            "multiimage" -> com.xiaobu.app.util.ExportMore.exportMultiImageFiles(context, d, src)
-                            else -> listOf(
-                                ExportUtil.exportMindMapImage(
-                                    context, src, MindMapThemes[0], true,
-                                    bodyFontSizeSp(fontSizePref), d.title
-                                )
-                            )
-                        }
-                    }
-                    exportPreview = ExportPreviewState(pTitle, files)
-                } catch (e: Exception) {
-                    exportPreview = null
-                    toast("导出失败，请稍后重试！")
-                }
-            }
+            openImagePreview(kind)
             return
         }
         scope.launch {
@@ -2477,6 +2484,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
     exportPreview?.let { st ->
         ExportPreviewDialog(
             state = st,
+            onSwitch = { openImagePreview(it) },
             onShare = { st.files?.let { shareFiles(context, it, "image/png", "分享图片") } },
             onSave = {
                 val fs = st.files

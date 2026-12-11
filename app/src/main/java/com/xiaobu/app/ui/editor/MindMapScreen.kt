@@ -445,8 +445,8 @@ fun MindMapScreen(nav: NavActions, docId: String) {
         scope.launch {
             try {
                 val file = withContext(Dispatchers.IO) {
-                    ExportUtil.exportMindMapImage(
-                        context, nodes, theme, horizontal, nodeFontSize, docTitle
+                    MindExport.exportImage(
+                        context, docTitle, nodes, mindStyle, extras, hideWatermark
                     )
                 }
                 shareFile(context, file, "image/png", "分享思维导图")

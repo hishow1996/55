@@ -162,12 +162,7 @@ fun MindCanvas(
     val br = 5f * d       // 徽章 / 折叠标记半径
     val bg = 4f * d       // 与主题框的间隙
 
-    fun anchor(b: MBox): Offset = when (b.out) {
-        0 -> Offset(b.right + bg + br, b.cy)
-        1 -> Offset(b.x - bg - br, b.cy)
-        2 -> Offset(b.cx, b.bottom + bg + br)
-        else -> Offset(b.cx, b.y - bg - br)
-    }
+    fun anchor(b: MBox): Offset = mindAnchor(b, d)
 
     fun hitAt(sp: Offset): String? {
         val L = layoutRef.value
@@ -278,120 +273,7 @@ fun MindCanvas(
                 translate(offset.x, offset.y)
                 scale(scale, scale, Offset.Zero)
             }) {
-                val lineStroke = Stroke(width = lineW, cap = StrokeCap.Round)
-                for (p in layout.lines) drawPath(p, sc.line, style = lineStroke)
-                for (p in layout.sumPaths) drawPath(p, sc.line, style = lineStroke)
-
-                // ---- 主题框 ----
-                for (b in layout.boxes) {
-                    val tl = Offset(b.x, b.y)
-                    val sz = Size(b.w, b.h)
-                    val cr = CornerRadius(b.radius)
-                    val bgc: Color
-                    val fg: Color
-                    var bw = 0f
-                    var bc = Color.Transparent
-                    when (b.level) {
-                        0 -> {
-                            bgc = sc.rootBg; fg = sc.rootFg
-                            if (sc.rootBorderW > 0) { bw = sc.rootBorderW * 0.45f * d; bc = sc.rootBorder }
-                        }
-                        1 -> {
-                            bgc = sc.mainBg; fg = sc.mainFg
-                            if (sc.mainBorderW > 0) { bw = sc.mainBorderW * 0.45f * d; bc = sc.mainBorder }
-                        }
-                        else -> { bgc = sc.subBg; fg = sc.subFg }
-                    }
-                    if (bgc.alpha > 0f) drawRoundRect(bgc, tl, sz, cr)
-                    if (bw > 0f && bc.alpha > 0f) {
-                        val h = bw / 2f
-                        drawRoundRect(
-                            bc, Offset(tl.x + h, tl.y + h), Size(sz.width - bw, sz.height - bw),
-                            cr, style = Stroke(width = bw)
-                        )
-                    }
-                    if (b.id != editingId) {
-                        val empty = b.text.isEmpty()
-                        val tc = if (empty) {
-                            if (b.level == 0) sc.rootPh else fg.copy(alpha = 0.35f)
-                        } else fg
-                        drawText(b.textLayout, color = tc, topLeft = Offset(b.x + b.padX, b.y + b.padY))
-                    }
-                }
-
-                // ---- 概要框 ----
-                for (s in layout.sums) {
-                    if (sc.mainBg.alpha > 0f) {
-                        drawRoundRect(sc.mainBg, Offset(s.x, s.y), Size(s.w, s.h), CornerRadius(s.radius))
-                    }
-                    if (("s:" + s.summary.id) != editingId) {
-                        val tc = if (s.summary.text.isEmpty()) sc.mainFg.copy(alpha = 0.35f) else sc.mainFg
-                        drawText(s.textLayout, color = tc, topLeft = Offset(s.x + (s.w - s.textLayout.size.width) / 2f, s.y + (s.h - s.textLayout.size.height) / 2f))
-                    }
-                }
-
-                // ---- 连接线（虚线 + 箭头）----
-                for (l in layout.links) {
-                    drawPath(
-                        l.path, sc.line,
-                        style = Stroke(
-                            width = lineW * 1.2f,
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f * d, 3f * d))
-                        )
-                    )
-                    val tip = l.end
-                    val back = 5f * d
-                    val half = 3f * d
-                    val ap = Path()
-                    ap.moveTo(tip.x, tip.y)
-                    ap.lineTo(tip.x - l.dirX * back - l.dirY * half, tip.y - l.dirY * back + l.dirX * half)
-                    ap.lineTo(tip.x - l.dirX * back + l.dirY * half, tip.y - l.dirY * back - l.dirX * half)
-                    ap.close()
-                    drawPath(ap, sc.line)
-                    if (selected == "l:" + l.link.id) {
-                        drawCircle(sc.line, 4f * d, l.mid)
-                        drawCircle(ringColor(sc.mainSel, canvasBg), 6f * d, l.mid, style = Stroke(width = 1.2f * d))
-                    }
-                }
-
-                // ---- 选中环 + 添加徽章 / 折叠标记 ----
-                for (b in layout.boxes) {
-                    if (!readOnly && selected == b.id) {
-                        val rc = ringColor(if (b.level == 0) sc.rootSel else sc.mainSel, canvasBg)
-                        val o = 2f * d
-                        drawRoundRect(
-                            rc, Offset(b.x - o, b.y - o), Size(b.w + 2f * o, b.h + 2f * o),
-                            CornerRadius(b.radius + o), style = Stroke(width = 1.5f * d)
-                        )
-                        if (b.hidden == 0) {
-                            val c = anchor(b)
-                            drawCircle(Color(0xFFB4B4B4), br, c)
-                            val a = 2.4f * d
-                            drawLine(Color.White, Offset(c.x - a, c.y), Offset(c.x + a, c.y), 1.2f * d, StrokeCap.Round)
-                            drawLine(Color.White, Offset(c.x, c.y - a), Offset(c.x, c.y + a), 1.2f * d, StrokeCap.Round)
-                        }
-                    }
-                    if (b.hidden > 0) {
-                        val c = anchor(b)
-                        drawCircle(sc.collapseBg, br, c)
-                        drawCircle(sc.collapseStroke, br, c, style = Stroke(width = 0.8f * d))
-                        val cl = b.countLayout
-                        if (cl != null) {
-                            val tc = if (lum(sc.collapseBg) > 0.6f) Color(0xFF3A3A3A) else Color.White
-                            drawText(cl, color = tc, topLeft = Offset(c.x - cl.size.width / 2f, c.y - cl.size.height / 2f))
-                        }
-                    }
-                }
-                for (s in layout.sums) {
-                    if (!readOnly && selected == "s:" + s.summary.id) {
-                        val o = 2f * d
-                        drawRoundRect(
-                            ringColor(sc.mainSel, canvasBg), Offset(s.x - o, s.y - o),
-                            Size(s.w + 2f * o, s.h + 2f * o), CornerRadius(s.radius + o),
-                            style = Stroke(width = 1.5f * d)
-                        )
-                    }
-                }
+                drawMindContent(layout, sc, canvasBg, d, selected, editingId, readOnly)
             }
         }
 
@@ -450,6 +332,148 @@ fun MindCanvas(
                     }
                 }
             }
+        }
+    }
+}
+
+/** 主题外侧「添加徽章 / 折叠标记」圆心。out：0右 1左 2下 3上。 */
+internal fun mindAnchor(b: MBox, d: Float): Offset {
+    val gap = 4f * d + 5f * d
+    return when (b.out) {
+        0 -> Offset(b.right + gap, b.cy)
+        1 -> Offset(b.x - gap, b.cy)
+        2 -> Offset(b.cx, b.bottom + gap)
+        else -> Offset(b.cx, b.y - gap)
+    }
+}
+
+/**
+ * 把一份导图布局画出来（布局空间坐标，调用方先做平移缩放）。
+ * 屏幕画布与导出图片共用，保证导出和看到的一模一样。selected / editingId 导出时传 null。
+ */
+internal fun DrawScope.drawMindContent(
+    layout: MLayout,
+    sc: MScheme,
+    canvasBg: Color,
+    d: Float,
+    selected: String?,
+    editingId: String?,
+    readOnly: Boolean
+) {
+    val br = 5f * d
+    val lineW = 1f * d
+    val lineStroke = Stroke(width = lineW, cap = StrokeCap.Round)
+    for (p in layout.lines) drawPath(p, sc.line, style = lineStroke)
+    for (p in layout.sumPaths) drawPath(p, sc.line, style = lineStroke)
+
+    // ---- 主题框 ----
+    for (b in layout.boxes) {
+        val tl = Offset(b.x, b.y)
+        val sz = Size(b.w, b.h)
+        val cr = CornerRadius(b.radius)
+        val bgc: Color
+        val fg: Color
+        var bw = 0f
+        var bc = Color.Transparent
+        when (b.level) {
+            0 -> {
+                bgc = sc.rootBg; fg = sc.rootFg
+                if (sc.rootBorderW > 0) { bw = sc.rootBorderW * 0.45f * d; bc = sc.rootBorder }
+            }
+            1 -> {
+                bgc = sc.mainBg; fg = sc.mainFg
+                if (sc.mainBorderW > 0) { bw = sc.mainBorderW * 0.45f * d; bc = sc.mainBorder }
+            }
+            else -> { bgc = sc.subBg; fg = sc.subFg }
+        }
+        if (bgc.alpha > 0f) drawRoundRect(bgc, tl, sz, cr)
+        if (bw > 0f && bc.alpha > 0f) {
+            val h = bw / 2f
+            drawRoundRect(
+                bc, Offset(tl.x + h, tl.y + h), Size(sz.width - bw, sz.height - bw),
+                cr, style = Stroke(width = bw)
+            )
+        }
+        if (b.id != editingId) {
+            val empty = b.text.isEmpty()
+            val tc = if (empty) {
+                if (b.level == 0) sc.rootPh else fg.copy(alpha = 0.35f)
+            } else fg
+            drawText(b.textLayout, color = tc, topLeft = Offset(b.x + b.padX, b.y + b.padY))
+        }
+    }
+
+    // ---- 概要框 ----
+    for (s in layout.sums) {
+        if (sc.mainBg.alpha > 0f) {
+            drawRoundRect(sc.mainBg, Offset(s.x, s.y), Size(s.w, s.h), CornerRadius(s.radius))
+        }
+        if (("s:" + s.summary.id) != editingId) {
+            val tc = if (s.summary.text.isEmpty()) sc.mainFg.copy(alpha = 0.35f) else sc.mainFg
+            drawText(s.textLayout, color = tc, topLeft = Offset(s.x + (s.w - s.textLayout.size.width) / 2f, s.y + (s.h - s.textLayout.size.height) / 2f))
+        }
+    }
+
+    // ---- 连接线（虚线 + 箭头）----
+    for (l in layout.links) {
+        drawPath(
+            l.path, sc.line,
+            style = Stroke(
+                width = lineW * 1.2f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f * d, 3f * d))
+            )
+        )
+        val tip = l.end
+        val back = 5f * d
+        val half = 3f * d
+        val ap = Path()
+        ap.moveTo(tip.x, tip.y)
+        ap.lineTo(tip.x - l.dirX * back - l.dirY * half, tip.y - l.dirY * back + l.dirX * half)
+        ap.lineTo(tip.x - l.dirX * back + l.dirY * half, tip.y - l.dirY * back - l.dirX * half)
+        ap.close()
+        drawPath(ap, sc.line)
+        if (selected == "l:" + l.link.id) {
+            drawCircle(sc.line, 4f * d, l.mid)
+            drawCircle(ringColor(sc.mainSel, canvasBg), 6f * d, l.mid, style = Stroke(width = 1.2f * d))
+        }
+    }
+
+    // ---- 选中环 + 添加徽章 / 折叠标记 ----
+    for (b in layout.boxes) {
+        if (!readOnly && selected == b.id) {
+            val rc = ringColor(if (b.level == 0) sc.rootSel else sc.mainSel, canvasBg)
+            val o = 2f * d
+            drawRoundRect(
+                rc, Offset(b.x - o, b.y - o), Size(b.w + 2f * o, b.h + 2f * o),
+                CornerRadius(b.radius + o), style = Stroke(width = 1.5f * d)
+            )
+            if (b.hidden == 0) {
+                val c = mindAnchor(b, d)
+                drawCircle(Color(0xFFB4B4B4), br, c)
+                val a = 2.4f * d
+                drawLine(Color.White, Offset(c.x - a, c.y), Offset(c.x + a, c.y), 1.2f * d, StrokeCap.Round)
+                drawLine(Color.White, Offset(c.x, c.y - a), Offset(c.x, c.y + a), 1.2f * d, StrokeCap.Round)
+            }
+        }
+        if (b.hidden > 0) {
+            val c = mindAnchor(b, d)
+            drawCircle(sc.collapseBg, br, c)
+            drawCircle(sc.collapseStroke, br, c, style = Stroke(width = 0.8f * d))
+            val cl = b.countLayout
+            if (cl != null) {
+                val tc = if (lum(sc.collapseBg) > 0.6f) Color(0xFF3A3A3A) else Color.White
+                drawText(cl, color = tc, topLeft = Offset(c.x - cl.size.width / 2f, c.y - cl.size.height / 2f))
+            }
+        }
+    }
+    for (s in layout.sums) {
+        if (!readOnly && selected == "s:" + s.summary.id) {
+            val o = 2f * d
+            drawRoundRect(
+                ringColor(sc.mainSel, canvasBg), Offset(s.x - o, s.y - o),
+                Size(s.w + 2f * o, s.h + 2f * o), CornerRadius(s.radius + o),
+                style = Stroke(width = 1.5f * d)
+            )
         }
     }
 }
