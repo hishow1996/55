@@ -11,6 +11,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -463,8 +464,19 @@ fun HomeScreen(nav: NavActions) {
                     HeaderTab("捷径", selected = topTab == 1) { topTab = 1 }
                     Spacer(Modifier.weight(1f))
                     if (selecting) {
-                        TextButton(onClick = { exitSelecting() }, modifier = Modifier.padding(top = 5.dp)) {
-                            Text(text = "完成", color = XiaobuColors.Primary, fontSize = 18.sp)
+                        // 官方“完成”：16sp（旧版 18sp），文字右缘离屏 24dp，中心与顶栏标签对齐（比旧版低 1.7dp）。
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 6.67.dp)
+                                .height(40.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { exitSelecting() }
+                                .padding(start = 10.dp, end = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(text = "完成", color = XiaobuColors.Primary, fontSize = 16.sp)
                         }
                     } else {
                         Box(
@@ -795,8 +807,13 @@ fun HomeScreen(nav: NavActions) {
 
         // ---- 多选模式底部操作栏 ----
         if (selecting && bottomTab == 0) {
+            // 官方：没选时三张卡（移动 / 删除 / 更换封面）；选中后只有移动 / 删除——
+            // 只有选中的全是文件夹时才保留“更换封面”（文档没有封面可换）。
+            val pickedDocs = (docs + shortcutDocs + recentDocs).filter { it.id in selectedIds }
+            val onlyFolders = pickedDocs.isNotEmpty() && pickedDocs.all { it.isFolder }
             MultiSelectBar(
                 count = selectedIds.size,
+                showCoverAction = selectedIds.isEmpty() || onlyFolders,
                 onClose = { exitSelecting() },
                 onMove = {
                     if (selectedIds.isEmpty()) {
@@ -1376,6 +1393,7 @@ private fun DocGridCard(
 @Composable
 private fun MultiSelectBar(
     count: Int,
+    showCoverAction: Boolean,
     onClose: () -> Unit,
     onMove: () -> Unit,
     onDelete: () -> Unit,
@@ -1386,38 +1404,25 @@ private fun MultiSelectBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(palette.bg)
-            .padding(bottom = 16.dp)
+            .clip(MenuSheetStyle.Shape)
+            .background(if (palette.isDark) palette.bg else MenuSheetStyle.LightBg)
+            .padding(bottom = 25.6.dp)
     ) {
+        MenuSheetHeader(title = "已选择 $count 项", onDismiss = onClose)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = "已选择 $count 项",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.text,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier
-                    .size(28.dp)
-                    .background(palette.capsuleBg, CircleShape)
-            ) {
-                CloseGlyph(tint = palette.hint, glyphSize = 18.dp)
+            MenuActionCard(MenuIcons.Move, "移动", onMove, Modifier.weight(1f))
+            MenuActionCard(MenuIcons.Trash, "删除", onDelete, Modifier.weight(1f), lightTint = XiaobuColors.Danger)
+            if (showCoverAction) {
+                MenuActionCard(
+                    MenuIcons.Cover, "更换封面", onChangeCover, Modifier.weight(1f),
+                    lightTint = MenuSheetStyle.LightCoverIcon
+                )
             }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            MultiSelectAction(icon = Icons.Outlined.SwapHoriz, label = "移动", onClick = onMove)
-            MultiSelectAction(icon = Icons.Outlined.Delete, label = "删除", onClick = onDelete, danger = true)
-            MultiSelectAction(icon = Icons.Outlined.Image, label = "更换封面", onClick = onChangeCover)
         }
     }
 }
