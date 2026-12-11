@@ -1,6 +1,7 @@
 package com.xiaobu.app.ui.home
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +49,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.contentDescription
@@ -218,9 +220,23 @@ fun DocRow(
     // 尺寸对照官方图二 180333：行高 67dp，标题中心距行顶 24dp，日期 49dp，··· 25dp。
     val dateColor = if (palette.isDark) palette.hint else Color(0xFFB2B2B2)
     val dotsColor = if (palette.isDark) palette.hint else Color(0xFF7A7A7A)
+    // 官方多选选中行：整行淡紫底 #EAEAF6，行的上下边各一条 1dp 紫线 #5C5AB6（通栏）。
+    val selBg = if (palette.isDark) XiaobuColors.Primary.copy(alpha = 0.2f) else Color(0xFFEAEAF6)
+    val selLine = if (palette.isDark) XiaobuColors.Primary else Color(0xFF5C5AB6)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (selecting && selected) {
+                    Modifier
+                        .background(selBg)
+                        .drawBehind {
+                            val line = 1.dp.toPx()
+                            drawRect(selLine, Offset(0f, 0f), Size(size.width, line))
+                            drawRect(selLine, Offset(0f, size.height - line), Size(size.width, line))
+                        }
+                } else Modifier
+            )
             .combinedClickableForDoc(onClick, onLongClick)
             .heightIn(min = 67.dp)
             .padding(start = 20.dp, end = 8.dp),
@@ -265,30 +281,28 @@ fun DocRow(
             }
         }
         Spacer(Modifier.width(8.dp))
+        if (selecting) {
+            // 官方多选圆圈：整行垂直居中（旧版跟 ··· 一样偏上），直径 17.3dp，圆心离屏右缘 29dp。
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterVertically)
+                    .padding(end = 1.dp)
+                    .size(40.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onSelectClick() },
+                contentAlignment = Alignment.Center
+            ) {
+                SelectCircle(selected)
+            }
+        }
         Column(
             modifier = Modifier.padding(top = 5.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (selecting) {
-                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(if (selected) XiaobuColors.Primary else Color.Transparent)
-                            .border(
-                                1.5.dp,
-                                if (selected) XiaobuColors.Primary else palette.hint,
-                                CircleShape
-                            )
-                            .clickable { onSelectClick() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (selected) {
-                            CheckGlyph(tint = Color.White, glyphSize = 16.dp)
-                        }
-                    }
-                }
+                // 圆圈已画在上面（整行垂直居中），这里不再占位。
             } else {
                 Box(
                     modifier = Modifier
@@ -555,6 +569,26 @@ fun SectionHeader(text: String) {
         color = palette.hint,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
     )
+}
+
+/**
+ * 多选圆圈（官方同机截图量得）：外径 17.3dp。
+ * 未选：1.2dp 浅灰环 #B1B3B2；选中：1.2dp 紫环 + 约 1.3dp 白缝 + 直径 11.7dp 紫色实心圆。
+ */
+@Composable
+private fun SelectCircle(selected: Boolean) {
+    val palette = LocalPalette.current
+    val idle = if (palette.isDark) palette.hint else Color(0xFFB1B3B2)
+    Canvas(Modifier.size(17.3.dp)) {
+        val stroke = 1.2.dp.toPx()
+        val ringR = size.minDimension / 2 - stroke / 2
+        if (selected) {
+            drawCircle(XiaobuColors.Primary, radius = ringR, style = Stroke(stroke))
+            drawCircle(XiaobuColors.Primary, radius = 5.85.dp.toPx())
+        } else {
+            drawCircle(idle, radius = ringR, style = Stroke(stroke))
+        }
+    }
 }
 
 /** 列表行之间的分隔线。 */
