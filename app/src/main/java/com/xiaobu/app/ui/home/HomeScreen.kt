@@ -1407,6 +1407,11 @@ private fun MultiSelectBar(
             .fillMaxWidth()
             .clip(MenuSheetStyle.Shape)
             .background(if (palette.isDark) palette.bg else MenuSheetStyle.LightBg)
+            // 多选操作栏同样不让点击穿透到后面的文档行。
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { }
             .padding(bottom = 25.6.dp)
     ) {
         MenuSheetHeader(title = "已选择 $count 项", onDismiss = onClose)
@@ -1549,6 +1554,11 @@ private fun BottomCapsuleNav(
             .softCapsuleShadow(!palette.isDark, 28.dp)
             .clip(RoundedCornerShape(28.dp))
             .background(capsule)
+            // 官方：点胶囊范围内的空白处不会穿透到后面的文档（旧版只有三个按钮吃点击，其余区域穿透）。
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { }
     ) {
         IconButton(
             onClick = onHomeClick,
