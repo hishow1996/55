@@ -1345,132 +1345,169 @@ fun EditorScreen(nav: NavActions, docId: String) {
         Scaffold(
             topBar = {
                 if (showSearch) {
-                    // 文内查找（对照官方图 165937/165944 实测）：浅灰圆角条置顶，X 在条外右侧。
-                    // 搜索条：左 18dp、宽约 292dp、高 46dp、顶距状态栏约 16dp、底色 #EFF0F2；
-                    // 条右缘约 310dp，叉中心约 333dp。替换条与按钮右缘同约 310dp。
+                    // 文内查找（对照官方 145605 / 145610 实测，密度 3.0）：
+                    // 搜索条替代顶栏（高 56dp），灰条左 18dp、右缘 310dp、高 36dp、圆角 6dp，叉中心 x=334dp；
+                    // 文字 14sp；标签区固定 72dp 宽，竖分隔线在条内 72dp 处（高 16dp），输入框起点在分隔线后 12dp；
+                    // 替换条在其下 10dp：“替换为 | 输入 | ⌄ ⌃”，⌄⌃ 各占 36dp，输入与箭头间也有竖分隔线；
+                    // 按钮行右对齐（右缘 310dp）、14sp 紫色、两按钮间距 24dp；底部一条细分隔线。
+                    val fieldBg = palette.capsuleBg
+                    val sepColor = palette.hint.copy(alpha = 0.45f)
+                    val inputHint = palette.hint.copy(alpha = 0.7f)
                     Column(Modifier.background(palette.surface)) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(start = 18.dp, end = 2.dp, top = 16.dp, bottom = 4.dp),
+                                .height(56.dp)
+                                .padding(start = 18.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 Modifier
                                     .weight(1f)
-                                    .height(46.dp)
-                                    .background(palette.capsuleBg, RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 10.dp),
+                                    .height(36.dp)
+                                    .background(fieldBg, RoundedCornerShape(6.dp)),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // “查找 ⌄”：点按直接切换替换行（官方图12），箭头随之翻转。
+                                // “查找 ⌄”：点按切换替换行（官方），展开时箭头翻转为 ⌃。
                                 Row(
-                                    Modifier.clickable { searchReplaceMode = !searchReplaceMode },
+                                    Modifier
+                                        .width(72.dp)
+                                        .fillMaxHeight()
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) { searchReplaceMode = !searchReplaceMode }
+                                        .padding(start = 13.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("查找", fontSize = 16.sp, color = palette.hint)
+                                    Text("查找", fontSize = 14.sp, color = palette.hint, maxLines = 1)
                                     Icon(
                                         if (searchReplaceMode) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
                                         contentDescription = null,
-                                        tint = palette.hint, modifier = Modifier.size(18.dp)
+                                        tint = palette.hint, modifier = Modifier.padding(start = 3.dp).size(18.dp)
                                     )
                                 }
-                                Box(
-                                    Modifier
-                                        .padding(horizontal = 8.dp)
-                                        .width(1.dp)
-                                        .height(18.dp)
-                                        .background(palette.divider)
-                                )
+                                Box(Modifier.width(1.dp).height(16.dp).background(sepColor))
                                 BasicTextField(
                                     cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.text),
                                     value = searchQuery,
                                     onValueChange = { onSearchQueryChange(it) },
                                     singleLine = true,
-                                    textStyle = TextStyle(color = palette.text, fontSize = 16.sp),
+                                    textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
                                     // 键盘右下角显示绿色“继续”，按“继续”跳到下一处匹配（循环）。
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                                     keyboardActions = KeyboardActions(onNext = { goToNextMatch() }),
                                     modifier = Modifier
                                         .weight(1f)
+                                        .padding(start = 12.dp, end = 8.dp)
                                         .focusRequester(searchFocusRequester),
                                     decorationBox = { inner ->
-                                        if (searchQuery.isEmpty()) Text("输入关键词", color = palette.hint, fontSize = 16.sp)
-                                        inner()
+                                        Box(contentAlignment = Alignment.CenterStart) {
+                                            if (searchQuery.isEmpty()) Text("输入关键词", color = inputHint, fontSize = 14.sp, maxLines = 1)
+                                            inner()
+                                        }
                                     }
                                 )
                             }
-                            IconButton(onClick = {
-                                showSearch = false
-                                searchQuery = ""
-                                searchMatches = emptyList()
-                                searchMatchIndex = 0
-                                searchReplaceMode = false
-                            }) {
+                            Box(
+                                Modifier
+                                    .size(width = 48.dp, height = 36.dp)
+                                    .semantics { contentDescription = "关闭查找" }
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        showSearch = false
+                                        searchQuery = ""
+                                        searchMatches = emptyList()
+                                        searchMatchIndex = 0
+                                        searchReplaceMode = false
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
                                 CloseGlyph(tint = palette.icon, glyphSize = 20.dp)
                             }
                         }
                         if (searchReplaceMode) {
-                            // 第二行（官方图 165944）：“替换为 | 输入框 | ⌄ ^”，下方右对齐紫色替换按钮。
-                            // 替换条与搜索条同宽同左、右缘约 310dp；按钮右缘也约 310dp。
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 18.dp, end = 50.dp, bottom = 4.dp),
+                                    .padding(start = 18.dp, end = 50.dp)
+                                    .height(36.dp)
+                                    .background(fieldBg, RoundedCornerShape(6.dp)),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    Modifier
+                                Text(
+                                    "替换为", fontSize = 14.sp, color = palette.hint, maxLines = 1,
+                                    modifier = Modifier.width(72.dp).padding(start = 15.dp)
+                                )
+                                Box(Modifier.width(1.dp).height(16.dp).background(sepColor))
+                                BasicTextField(
+                                    cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.text),
+                                    value = replaceText,
+                                    onValueChange = { replaceText = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
+                                    modifier = Modifier
                                         .weight(1f)
-                                        .height(46.dp)
-                                        .background(palette.capsuleBg, RoundedCornerShape(10.dp))
-                                        .padding(horizontal = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .padding(start = 12.dp, end = 8.dp)
+                                )
+                                Box(Modifier.width(1.dp).height(16.dp).background(sepColor))
+                                Spacer(Modifier.width(8.dp))
+                                Box(
+                                    Modifier
+                                        .size(36.dp)
+                                        .semantics { contentDescription = "下一个" }
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) { goToNextMatch() },
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text("替换为", fontSize = 16.sp, color = palette.hint)
-                                    Box(
-                                        Modifier
-                                            .padding(horizontal = 8.dp)
-                                            .width(1.dp)
-                                            .height(18.dp)
-                                            .background(palette.divider)
-                                    )
-                                    BasicTextField(
-                                        cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.text),
-                                        value = replaceText,
-                                        onValueChange = { replaceText = it },
-                                        singleLine = true,
-                                        textStyle = TextStyle(color = palette.text, fontSize = 16.sp),
-                                        modifier = Modifier.weight(1f),
-                                        decorationBox = { inner ->
-                                            if (replaceText.isEmpty()) Text("输入替换内容", color = palette.hint, fontSize = 16.sp)
-                                            inner()
-                                        }
-                                    )
-                                    IconButton(onClick = { goToNextMatch() }) {
-                                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "下一个", tint = palette.hint, modifier = Modifier.size(20.dp))
-                                    }
-                                    IconButton(onClick = { goToPrevMatch() }) {
-                                        Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "上一个", tint = palette.hint, modifier = Modifier.size(20.dp))
-                                    }
+                                    Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = palette.hint, modifier = Modifier.size(22.dp))
+                                }
+                                Box(
+                                    Modifier
+                                        .size(36.dp)
+                                        .semantics { contentDescription = "上一个" }
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) { goToPrevMatch() },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = null, tint = palette.hint, modifier = Modifier.size(22.dp))
                                 }
                             }
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(end = 50.dp, bottom = 8.dp),
-                                horizontalArrangement = Arrangement.End
+                                    .padding(end = 50.dp, top = 10.dp, bottom = 4.dp)
+                                    .height(40.dp),
+                                horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.End),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                TextButton(
-                                    onClick = { replaceCurrentMatch() },
-                                    enabled = searchMatches.isNotEmpty()
-                                ) { Text("替换", color = XiaobuColors.Primary) }
-                                TextButton(
-                                    onClick = { replaceAllMatches() },
-                                    enabled = searchMatches.isNotEmpty()
-                                ) { Text("全部替换", color = XiaobuColors.Primary) }
+                                Text(
+                                    "替换", color = XiaobuColors.Primary, fontSize = 14.sp, maxLines = 1,
+                                    modifier = Modifier
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) { if (searchMatches.isNotEmpty()) replaceCurrentMatch() }
+                                        .padding(vertical = 8.dp)
+                                )
+                                Text(
+                                    "全部替换", color = XiaobuColors.Primary, fontSize = 14.sp, maxLines = 1,
+                                    modifier = Modifier
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) { if (searchMatches.isNotEmpty()) replaceAllMatches() }
+                                        .padding(vertical = 8.dp)
+                                )
                             }
                         }
+                        Box(Modifier.fillMaxWidth().height(0.7.dp).background(palette.divider))
                     }
                 } else {
                     EditorTopBar(
