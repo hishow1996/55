@@ -143,6 +143,7 @@ import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
@@ -351,6 +352,11 @@ fun EditorScreen(nav: NavActions, docId: String) {
     // 改为监听窗口可见区域变化（adjustResize 下键盘弹起/收起都会触发布局）。
     val view = LocalView.current
     var imeVisible by remember { mutableStateOf(false) }
+    // 新建文档页（官方）：光标直接在标题上、弹键盘；编辑标题时键盘上方不显示底部功能栏。
+    val titleFocus = remember { FocusRequester() }
+    var titleFocused by remember { mutableStateOf(false) }
+    var focusTitleOnOpen by remember { mutableStateOf(false) }
+    val keyboardController = LocalSoftwareKeyboardController.current
     DisposableEffect(view) {
         val rect = android.graphics.Rect()
         val listener = ViewTreeObserver.OnGlobalLayoutListener {
@@ -486,10 +492,22 @@ fun EditorScreen(nav: NavActions, docId: String) {
     // ---------- 文档加载 / 空文档补一个空节点 / 记住位置 ----------
     LaunchedEffect(docId) {
         doc = repo.getDoc(docId)
-        delay(400)
-        if (repo.nodesOfNow(docId).isEmpty()) {
-            repo.addNode(docId, null, 0, "")
+        // 官方：新建文档（标题为空、一个主题都没有）进来时，光标直接落在标题上并弹出键盘，
+        // 正文是灰色的“点击新增主题”；点它才建第一个主题（这时才出现黑圆点）。
+        // 旧版这里会自动补一个空节点，所以新建后先看到圆点、没有键盘。
+        if (doc?.title.isNullOrBlank() && repo.nodesOfNow(docId).isEmpty()) {
+            focusTitleOnOpen = true
         }
+    }
+    // 标题输入框进入组合后再聚焦（最多重试 ~1 秒），然后弹键盘。
+    LaunchedEffect(focusTitleOnOpen, titleLoaded) {
+        if (!focusTitleOnOpen || !titleLoaded) return@LaunchedEffect
+        for (i in 0 until 10) {
+            if (runCatching { titleFocus.requestFocus() }.isSuccess) break
+            delay(100)
+        }
+        keyboardController?.show()
+        focusTitleOnOpen = false
     }
     // 官方：进文档默认不显示输入光标（图 172619），点页面才出现光标；
     // 退出键盘后光标消失、回到无光标界面。所以进文档不自动聚焦/选中上次节点，
@@ -1804,6 +1822,9 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 }
                             }
                         }
+                        titleFocused && !readOnly -> {
+                            // 官方：编辑标题时键盘上方不显示底部功能栏（也没有工具条）。
+                        }
                         imeVisible && focusedNodeId != null && !readOnly -> {
                             // 键盘打开且有节点获得焦点：样式面板 + 工具条（对照 G9）。
                             // focusedNodeId 条件是兜底：退出键盘清焦点后即使 imeVisible
@@ -2170,7 +2191,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             fontSize = titleFontSizeSp(fontSizePref).sp,
                             fontWeight = FontWeight.Medium
                         ),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(titleFocus)
+                            .onFocusChanged { titleFocused = it.isFocused },
                         decorationBox = { inner ->
                             if (titleText.isEmpty()) {
                                 Text(
@@ -2192,8 +2216,12 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             color = palette.hint, fontSize = 16.sp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { addRootNode() }
-                                .padding(start = 8.dp, end = 20.dp, top = 24.dp, bottom = 24.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { addRootNode() }
+                                // 官方：文字中心与第一行圆点同高（离标题块底 15.7dp），旧版偏下约 18dp。
+                                .padding(start = 8.dp, end = 20.dp, top = 5.5.dp, bottom = 24.dp)
                         )
                     }
                 } else {
