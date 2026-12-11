@@ -318,6 +318,9 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var focusRootId by remember { mutableStateOf<String?>(null) }
     var selectedNodeId by remember { mutableStateOf<String?>(null) }
     var focusedNodeId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(focusedNodeId, selectedNodeId) {
+        (focusedNodeId ?: selectedNodeId)?.let { DocFocus.last[docId] = it }
+    }
     // 退格删节点后焦点接力：上次删节点的时间（800ms 内键盘闪一下不算用户收键盘），
     // 以及光标要落到文字末尾的节点 id（删完接力到上一个节点 / 描述退回标题时用）。
     var lastDeleteAt by remember { mutableStateOf(0L) }

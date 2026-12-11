@@ -464,6 +464,26 @@ fun MindMapScreen(nav: NavActions, docId: String) {
         }
     }
 
+    // 进入编辑模式（开锁 / 带着开着的锁从编辑器切过来）：直接选中一个主题，出现 5 键工具条（官方图十二）。
+    // 优先编辑器里最后点选的主题，没有就选第一个一级主题；空文档保持 3 键胶囊。
+    LaunchedEffect(readOnly, nodes.isNotEmpty()) {
+        if (!readOnly && selectedNodeId == null && editingId == null && nodes.isNotEmpty()) {
+            val pref = DocFocus.last[docId]
+            val start: Node? = nodes.firstOrNull { it.id == pref } ?: childrenOf(nodes, null).firstOrNull()
+            if (start != null) {
+                // 目标藏在折叠的上级里时，选中最外层那个折叠的上级（导图上看得见的那个）
+                var res: Node = start
+                var p: Node? = nodes.firstOrNull { it.id == start.parentId }
+                while (p != null) {
+                    if (p.collapsed) res = p
+                    val q: Node = p
+                    p = nodes.firstOrNull { it.id == q.parentId }
+                }
+                selectedNodeId = res.id
+            }
+        }
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         scrimColor = Color.Transparent,
@@ -848,10 +868,10 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     IconButton(onClick = { selectedNodeId = null; showStylePanel = true }, modifier = Modifier.size(48.dp)) {
-                        Icon(painterResource(R.drawable.mm_tb_style), "思维导图样式", tint = palette.icon, modifier = Modifier.size(24.dp))
+                        Icon(painterResource(R.drawable.mm_tb_style), "思维导图样式", tint = palette.icon, modifier = Modifier.size(36.dp))
                     }
                     IconButton(onClick = { showExpandMenu = true }, modifier = Modifier.size(48.dp)) {
-                        ExpandCollapseGlyph(tint = palette.icon, glyphSize = 24.dp)
+                        ExpandCollapseGlyph(tint = palette.icon, glyphSize = 19.dp)
                     }
                     IconButton(
                         onClick = {
@@ -860,8 +880,8 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                         },
                         modifier = Modifier.size(48.dp)
                     ) {
-                        if (readOnly) LockClosedGlyph(tint = palette.icon, glyphSize = 24.dp)
-                        else LockOpenGlyph(tint = palette.icon, glyphSize = 24.dp)
+                        if (readOnly) LockClosedGlyph(tint = palette.icon, glyphSize = 23.dp)
+                        else LockOpenGlyph(tint = palette.icon, glyphSize = 23.dp)
                     }
                 }
             }
@@ -951,40 +971,43 @@ fun MindMapScreen(nav: NavActions, docId: String) {
 
     // 展开 / 折叠菜单（对照 G31）：居中悬浮白卡。
     if (showExpandMenu) {
+        // 官方：胶囊正上方一张 80dp 宽的浅灰小卡，标题 12sp 灰字，四项 14sp 居中，项间短分隔线
+        val menuBg = if (palette.isDark) palette.surface else OfficialColors.PopupBg
+        val menuLine = if (palette.isDark) Color(0xFF3E3D3C) else Color(0xFFD9DADC)
+        val menuInk = if (palette.isDark) palette.text else OfficialColors.Text
         Popup(
-            alignment = Alignment.Center,
+            alignment = Alignment.BottomCenter,
+            offset = IntOffset(0, with(density) { -63.dp.roundToPx() }),
             onDismissRequest = { showExpandMenu = false }
         ) {
             Column(
                 Modifier
-                    .width(220.dp)
-                    .shadow(8.dp, RoundedCornerShape(16.dp))
-                    .background(palette.surface, RoundedCornerShape(16.dp))
-                    .padding(vertical = 8.dp)
+                    .width(80.dp)
+                    .background(menuBg, RoundedCornerShape(6.dp)),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    "展开 / 折叠", color = palette.text, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
-                )
-                Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 20.dp))
+                Box(Modifier.fillMaxWidth().height(47.dp), contentAlignment = Alignment.Center) {
+                    Text("展开 / 折叠", color = OfficialColors.Hint3, fontSize = 12.sp, maxLines = 1)
+                }
                 val levels = listOf(
                     "全部主题" to { showExpandMenu = false; expandAll() },
                     "1 级主题" to { showExpandMenu = false; collapseLevel(1) },
                     "2 级主题" to { showExpandMenu = false; collapseLevel(2) },
                     "3 级主题" to { showExpandMenu = false; collapseLevel(3) }
                 )
-                levels.forEachIndexed { idx, (label, action) ->
-                    Text(
-                        label, color = palette.text, fontSize = 18.sp,
-                        modifier = Modifier
+                levels.forEach { (label, action) ->
+                    Box(Modifier.width(24.dp).height(0.5.dp).background(menuLine))
+                    Box(
+                        Modifier
                             .fillMaxWidth()
-                            .clickable { action() }
-                            .padding(horizontal = 20.dp, vertical = 12.dp)
-                    )
-                    if (idx < levels.size - 1) {
-                        Divider(color = palette.divider, modifier = Modifier.padding(horizontal = 20.dp))
+                            .height(40.dp)
+                            .clickable { action() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(label, color = menuInk, fontSize = 14.sp, maxLines = 1)
                     }
                 }
+                Spacer(Modifier.height(2.dp))
             }
         }
     }

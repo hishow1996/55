@@ -393,3 +393,8 @@ object DocReadOnly {
     fun state(docId: String): MutableState<Boolean> =
         states.getOrPut(docId) { mutableStateOf(false) }
 }
+
+/** 编辑器里最后点选 / 聚焦的主题：切到导图进入编辑模式时，导图自动选中它（官方图十二）。 */
+object DocFocus {
+    val last = HashMap<String, String>()
+}
