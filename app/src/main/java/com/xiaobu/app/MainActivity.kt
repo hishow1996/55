@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                     action == "create" -> {
-                                        val doc = App.repo.createDoc("无标题")
+                                        val doc = App.repo.createDoc("")
                                         nav.openEditor(doc.id)
                                     }
                                     action == "search" -> nav.openSearch()
