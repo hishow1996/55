@@ -217,7 +217,9 @@ import com.xiaobu.app.util.formatEditTime
 import com.xiaobu.app.util.getOrCreateTodayNote
 import com.xiaobu.app.util.applyDailyNoteTemplate
 import com.xiaobu.app.util.privateImageFile
+import com.xiaobu.app.util.saveImagesToAlbum
 import com.xiaobu.app.util.shareFile
+import com.xiaobu.app.util.shareFiles
 import com.xiaobu.app.util.shareText
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.KeyboardAlt
@@ -422,6 +424,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var showExportSheet by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
     var exportHideCloze by remember { mutableStateOf(false) }
+    var exportPreview by remember { mutableStateOf<ExportPreviewState?>(null) }
     var showDailyNoteSheet by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
     var showSizeBar by remember { mutableStateOf(false) }
@@ -890,6 +893,33 @@ fun EditorScreen(nav: NavActions, docId: String) {
         if (kind == "text") {
             // 分享为文本：直接走系统分享面板，不生成文件。
             shareText(context, ExportUtil.buildMarkdown(d, allNodes), "分享文本")
+            return
+        }
+        if (kind == "longimage" || kind == "multiimage" || kind == "mindimage" || kind == "mindmap") {
+            // 官方：图片类导出先进预览页（分享 / 保存到相册）。
+            val pTitle = if (kind == "mindimage" || kind == "mindmap") "思维导图图片" else "大纲图片"
+            exportPreview = ExportPreviewState(pTitle, null)
+            scope.launch {
+                try {
+                    val files = withContext(Dispatchers.IO) {
+                        val src = if (exportHideCloze) applyHideCloze(allNodes) else allNodes
+                        when (kind) {
+                            "longimage" -> listOf(ExportUtil.exportLongImage(context, d, src))
+                            "multiimage" -> com.xiaobu.app.util.ExportMore.exportMultiImageFiles(context, d, src)
+                            else -> listOf(
+                                ExportUtil.exportMindMapImage(
+                                    context, src, MindMapThemes[0], true,
+                                    bodyFontSizeSp(fontSizePref), d.title
+                                )
+                            )
+                        }
+                    }
+                    exportPreview = ExportPreviewState(pTitle, files)
+                } catch (e: Exception) {
+                    exportPreview = null
+                    toast("导出失败，请稍后重试！")
+                }
+            }
             return
         }
         scope.launch {
@@ -2436,11 +2466,28 @@ fun EditorScreen(nav: NavActions, docId: String) {
             onHideWatermarkChange = { prefs.setHideWatermark(it) },
             hideCloze = exportHideCloze,
             onHideClozeChange = { exportHideCloze = it },
+            hasCloze = allNodes.any { it.clozeHidden },
             onDismiss = { showExportSheet = false },
             onPick = { kind ->
                 showExportSheet = false
                 doExport(kind)
             }
+        )
+    }
+    exportPreview?.let { st ->
+        ExportPreviewDialog(
+            state = st,
+            onShare = { st.files?.let { shareFiles(context, it, "image/png", "分享图片") } },
+            onSave = {
+                val fs = st.files
+                if (fs != null) {
+                    scope.launch {
+                        val n = withContext(Dispatchers.IO) { saveImagesToAlbum(context, fs) }
+                        toast(if (n > 0) "已保存到相册" else "保存失败")
+                    }
+                }
+            },
+            onDismiss = { exportPreview = null }
         )
     }
     if (showShareSheet) {

@@ -68,3 +68,54 @@ fun shareText(context: Context, text: String, title: String) {
     }
     context.startActivity(Intent.createChooser(intent, title))
 }
+
+/** 分享多个文件（一个时等同 shareFile）。 */
+fun shareFiles(context: Context, files: List<File>, mime: String, title: String) {
+    if (files.size == 1) {
+        shareFile(context, files[0], mime, title)
+        return
+    }
+    val uris = ArrayList<Uri>(
+        files.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }
+    )
+    val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        type = mime
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, title))
+}
+
+/** 把 PNG 图片存进系统相册（Pictures/小布），返回成功张数。Android 10+ 走 MediaStore，无需存储权限。 */
+fun saveImagesToAlbum(context: Context, files: List<File>): Int {
+    var ok = 0
+    for (file in files) {
+        try {
+            val resolver = context.contentResolver
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "xiaobu_${System.currentTimeMillis()}_${ok}.png")
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/小布")
+                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+                }
+            }
+            val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: continue
+            var written = false
+            resolver.openOutputStream(uri)?.use { out ->
+                file.inputStream().use { it.copyTo(out) }
+                written = true
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                val done = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                }
+                resolver.update(uri, done, null, null)
+            }
+            if (written) ok++
+        } catch (e: Exception) {
+            // 单张失败不影响其他张
+        }
+    }
+    return ok
+}

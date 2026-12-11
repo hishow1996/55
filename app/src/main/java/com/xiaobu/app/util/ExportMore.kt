@@ -337,7 +337,8 @@ object ExportMore {
 
     // ---------- 多图（长图按约 1.6 屏高切分，打成 zip）----------
 
-    fun exportMultiImages(context: Context, doc: Doc, nodes: List<Node>): File {
+    /** 多图：返回按页切好的 PNG 文件列表（预览页逐张显示）。 */
+    fun exportMultiImageFiles(context: Context, doc: Doc, nodes: List<Node>): List<File> {
         val scale = 2f
         val width = (540 * scale).toInt()
         val margin = (28 * scale).toInt()
@@ -402,6 +403,11 @@ object ExportMore {
             bmp.recycle()
             files += f
         }
+        return files
+    }
+
+    fun exportMultiImages(context: Context, doc: Doc, nodes: List<Node>): File {
+        val files = exportMultiImageFiles(context, doc, nodes)
         if (files.size == 1) return files[0]
         val zipFile = File(exportDir(context), safeName(doc.title) + "_多图.zip")
         ZipOutputStream(FileOutputStream(zipFile)).use { zip ->

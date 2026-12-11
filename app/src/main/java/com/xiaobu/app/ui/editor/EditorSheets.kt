@@ -190,13 +190,14 @@ internal fun OfficialCloseButton(onDismiss: () -> Unit) {
 
 /** 底部弹层：官方 #F7F7F7 底、顶部 12dp 圆角。 */
 @Composable
-internal fun OfficialSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun OfficialSheet(onDismiss: () -> Unit, dragHandle: Boolean = true, content: @Composable () -> Unit) {
     val palette = LocalPalette.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = if (palette.isDark) palette.surface else OfficialColors.SheetBg,
-        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+        dragHandle = if (dragHandle) ({ androidx.compose.material3.BottomSheetDefaults.DragHandle() }) else null
     ) {
         content()
     }

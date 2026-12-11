@@ -50,6 +50,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import com.xiaobu.app.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,72 +92,86 @@ val ExtraExportKinds: List<ExportKind> = listOf(
     ExportKind("svg", "导图 SVG", Icons.Outlined.Draw)
 )
 
-/** 导出面板（对照官方 editor_export_select_menu）。返回选中的格式 key；隐藏挖空由调用方读取 hideCloze 状态。 */
+/** 官方导出面板里的一行：key、文字、右侧图标。 */
+private class ExportRowItem(val key: String, val label: String, val icon: Int)
+
+private val ExportRowItems = listOf(
+    ExportRowItem("docx", "Word", R.drawable.ex_word),
+    ExportRowItem("pdf", "PDF", R.drawable.ex_pdf),
+    ExportRowItem("md", "Markdown", R.drawable.ex_md),
+    ExportRowItem("longimage", "长图片", R.drawable.ex_long_image),
+    ExportRowItem("multiimage", "多图片", R.drawable.ex_multi),
+    ExportRowItem("mindimage", "思维导图图片", R.drawable.ex_mindmap)
+)
+
+/**
+ * 官方导出面板（editor_export_select_menu，新版为列表样式）：
+ * 标题 +「隐藏水印」卡（不再有会员钻石，开关直接可用）+「隐藏全部挖空内容」卡（仅文档里有挖空时出现）
+ * + 一张白卡，Word / PDF / Markdown / 长图片 / 多图片 / 思维导图图片 每行文字在左、图标在右。
+ */
 @Composable
 internal fun ExportSheet(
     hideWatermark: Boolean,
     onHideWatermarkChange: (Boolean) -> Unit,
     hideCloze: Boolean,
     onHideClozeChange: (Boolean) -> Unit,
+    hasCloze: Boolean,
     onDismiss: () -> Unit,
     onPick: (String) -> Unit
 ) {
     val palette = LocalPalette.current
-    val ink = if (palette.isDark) palette.text else OfficialColors.Text3
-    var showMore by remember { mutableStateOf(false) }
-    OfficialSheet(onDismiss) {
+    val ink = if (palette.isDark) palette.text else OfficialColors.Text
+    val lineColor = if (palette.isDark) Color(0xFF3E3D3C) else Color(0xFFF0EFEE)
+    OfficialSheet(onDismiss, dragHandle = false) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 30.dp)
+                .padding(18.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("导出为", fontSize = 16.sp, color = ink, maxLines = 1, modifier = Modifier.weight(1f))
                 OfficialCloseButton(onDismiss)
             }
+            Spacer(Modifier.height(18.dp))
             ExportSwitchCard(
                 title = "隐藏水印",
                 desc = "导出 PDF、图片时不显示幕布 Logo 和用户名",
                 checked = hideWatermark, onCheckedChange = onHideWatermarkChange
             )
-            ExportSwitchCard(
-                title = "隐藏全部挖空内容",
-                desc = "仅支持 PDF 和图片导出时隐藏",
-                checked = hideCloze, onCheckedChange = onHideClozeChange
-            )
-            // 格式卡：白底 12dp 圆角、每项竖排“图标 + 文字”。导图 PDF 与思维导图图片前加分组小标题。
+            if (hasCloze) {
+                Spacer(Modifier.height(18.dp))
+                ExportSwitchCard(
+                    title = "隐藏全部挖空内容",
+                    desc = "仅支持 PDF 和图片导出时隐藏",
+                    checked = hideCloze, onCheckedChange = onHideClozeChange
+                )
+            }
+            Spacer(Modifier.height(18.dp))
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 18.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(palette.surface)
-                    .padding(vertical = 14.dp)
             ) {
-                ExportGrid(OfficialExportKinds.take(5)) { onPick(it) }
-                Text(
-                    "思维导图", fontSize = 12.sp, color = OfficialColors.Hint,
-                    modifier = Modifier.padding(start = 18.dp, top = 12.dp, bottom = 4.dp)
-                )
-                ExportGrid(OfficialExportKinds.drop(5)) { onPick(it) }
-                Row(
-                    Modifier
-                        .padding(start = 18.dp, top = 12.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { showMore = !showMore }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        if (showMore) "收起更多格式" else "更多格式", fontSize = 12.sp,
-                        color = XiaobuColors.Primary
-                    )
+                ExportRowItems.forEachIndexed { i, item ->
+                    if (i > 0) Box(Modifier.fillMaxWidth().height(0.5.dp).background(lineColor))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .clickable { onPick(item.key) }
+                            .padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(item.label, fontSize = 16.sp, color = ink, modifier = Modifier.weight(1f))
+                        Icon(
+                            painterResource(item.icon), contentDescription = item.label,
+                            tint = if (palette.isDark) palette.text else Color.Unspecified,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
-                if (showMore) ExportGrid(ExtraExportKinds) { onPick(it) }
             }
         }
     }
@@ -168,7 +184,6 @@ private fun ExportSwitchCard(title: String, desc: String, checked: Boolean, onCh
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 9.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(palette.surface)
             .padding(horizontal = 18.dp, vertical = 12.dp),
