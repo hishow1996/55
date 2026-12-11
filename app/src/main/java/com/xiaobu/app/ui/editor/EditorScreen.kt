@@ -55,6 +55,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -119,12 +120,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -1283,13 +1287,18 @@ fun EditorScreen(nav: NavActions, docId: String) {
     // ---------- 主界面 ----------
     ModalNavigationDrawer(
         drawerState = drawerState,
+        // 官方左侧面板无遮罩（右侧编辑区不变暗），面板自带阴影。
+        scrimColor = Color.Transparent,
         drawerContent = {
             TreeDrawer(
                 currentDocId = docId,
                 onOpenDoc = { id ->
                     scope.launch { drawerState.close() }
                     if (id != docId) nav.openEditor(id)
-                }
+                },
+                onClose = { scope.launch { drawerState.close() } },
+                onHome = { scope.launch { drawerState.close() }; nav.home() },
+                onTrash = { scope.launch { drawerState.close() }; nav.openTrash() }
             )
         }
     ) {
@@ -3848,23 +3857,191 @@ private fun BarButton(width: Dp, label: String, onClick: () -> Unit, content: @C
     }
 }
 
-// ---------- 树视图侧边栏 ----------
+// ---------- 树视图侧边栏（对照官方 091725 逐像素复刻，屏宽 1080px、密度 3.0） ----------
+//
+// 面板：宽 284dp、白底、右侧圆角 6dp、带投影；距内容区顶 12.7dp、底 14dp，无遮罩。
+// 右上返回箭头（#92929C 细线，中心距顶 29dp、距面板右缘 27.7dp）；
+// “文档”首行、文件夹行（▶ + 文件夹）、文档行（描边文档图标）、“回收站”末行，
+// 文字 14sp、字距 -0.65sp、色 #595A5C；文件夹行高 30dp、文档行高 28.67dp；
+// 当前文档整行 #F5F5F5 底（通栏，文字不变色）。
+
+private val DrawerText = Color(0xFF595A5C)
+private val DrawerGray = Color(0xFF92929C)
 
 @Composable
-private fun TreeDrawer(currentDocId: String, onOpenDoc: (String) -> Unit) {
-    val repo = App.repo
-    val palette = LocalPalette.current
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(palette.surface)
-            .padding(vertical = 16.dp)
-    ) {
-        Text(
-            "全部文档", color = palette.text, fontSize = 17.sp,
-            fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+private fun DrawerPx(w: Float, h: Float, draw: DrawScope.() -> Unit) {
+    Canvas(Modifier.size((w / 3f).dp, (h / 3f).dp)) {
+        val k = size.width / w
+        scale(k, Offset.Zero) { draw() }
+    }
+}
+
+/** 返回箭头 ←：45×41px，描边 3.2px 圆头。 */
+@Composable
+private fun DrawerBackArrow(tint: Color) {
+    DrawerPx(45f, 41f) {
+        val p = androidx.compose.ui.graphics.Path().apply {
+            moveTo(24f, 1.8f); lineTo(1.8f, 20.5f); lineTo(24f, 39.2f)
+            moveTo(1.8f, 20.5f); lineTo(43.2f, 20.5f)
+        }
+        drawPath(
+            p, tint,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                3.2f,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round
+            )
         )
-        DocTreeLevel(parentId = null, depth = 0, currentDocId = currentDocId, onOpenDoc = onOpenDoc)
+    }
+}
+
+/** “文档”首页图标：深灰小房子，底部一条白槽。46×40px。 */
+@Composable
+private fun DrawerHomeGlyph(tint: Color, slot: Color) {
+    DrawerPx(46f, 40f) {
+        val p = androidx.compose.ui.graphics.Path().apply {
+            moveTo(23f, 0f); lineTo(46f, 13.5f); lineTo(46f, 18.8f); lineTo(39.5f, 18.8f)
+            lineTo(39.5f, 35f); quadraticBezierTo(39.5f, 40f, 34.5f, 40f); lineTo(11.5f, 40f)
+            quadraticBezierTo(6.5f, 40f, 6.5f, 35f); lineTo(6.5f, 18.8f); lineTo(0f, 18.8f)
+            lineTo(0f, 13.5f); close()
+        }
+        drawPath(p, tint)
+        drawRoundRect(slot, Offset(17f, 30f), Size(12f, 3.2f), androidx.compose.ui.geometry.CornerRadius(1.6f))
+    }
+}
+
+/** 折叠三角 ▶（展开时旋转 90°）：15×23px。 */
+@Composable
+private fun DrawerTriangle(expanded: Boolean) {
+    Box(Modifier.rotate(if (expanded) 90f else 0f)) {
+        DrawerPx(15f, 23f) {
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0.5f, 0.8f); lineTo(14.5f, 11.5f); lineTo(0.5f, 22.2f); close()
+            }
+            drawPath(p, Color(0xFF969799))
+        }
+    }
+}
+
+/** 文件夹：灰紫色实心，左上有一小块深色背板。42×37px。 */
+@Composable
+private fun DrawerFolderGlyph() {
+    DrawerPx(42f, 37f) {
+        drawRoundRect(Color(0xFF5E5E66), Offset(0f, 0f), Size(20f, 9f), androidx.compose.ui.geometry.CornerRadius(4f))
+        val tab = androidx.compose.ui.graphics.Path().apply {
+            moveTo(18f, 0.8f); lineTo(24f, 0.8f); quadraticBezierTo(26f, 0.8f, 27.5f, 2.2f)
+            lineTo(29f, 4f); lineTo(18f, 4f); close()
+        }
+        drawPath(tab, DrawerGray)
+        drawRoundRect(DrawerGray, Offset(0f, 4f), Size(42f, 33f), androidx.compose.ui.geometry.CornerRadius(5f))
+    }
+}
+
+/** 文档：灰色描边圆角矩形 + 四行“圆点 + 线”。36×42px。 */
+@Composable
+private fun DrawerDocGlyph() {
+    val gray = Color(0xFFAFB0B0)
+    DrawerPx(36f, 42f) {
+        drawRoundRect(
+            gray, Offset(1.5f, 1.5f), Size(33f, 39f), androidx.compose.ui.geometry.CornerRadius(4.5f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(3f)
+        )
+        val rows = listOf(10.5f, 16.5f, 22.5f, 28.5f)
+        for (y in rows) drawCircle(gray, 1.5f, Offset(8f, y))
+        val cap = androidx.compose.ui.graphics.StrokeCap.Round
+        drawLine(gray, Offset(13f, rows[0]), Offset(29f, rows[0]), 2.2f, cap)
+        drawLine(gray, Offset(13f, rows[1]), Offset(19f, rows[1]), 2.2f, cap)
+        drawLine(gray, Offset(22f, rows[1]), Offset(29f, rows[1]), 2.2f, cap)
+        drawLine(gray, Offset(13f, rows[2]), Offset(25f, rows[2]), 2.2f, cap)
+        drawLine(gray, Offset(13f, rows[3]), Offset(29f, rows[3]), 2.2f, cap)
+    }
+}
+
+/** 回收站：深灰垃圾桶，顶上一条盖、桶身两道白槽。42×44px。 */
+@Composable
+private fun DrawerTrashGlyph(tint: Color, slot: Color) {
+    DrawerPx(42f, 44f) {
+        drawRoundRect(tint, Offset(9f, 0f), Size(24f, 3.4f), androidx.compose.ui.geometry.CornerRadius(1.7f))
+        drawRoundRect(tint, Offset(0f, 6.5f), Size(42f, 5.5f), androidx.compose.ui.geometry.CornerRadius(2.2f))
+        val body = androidx.compose.ui.graphics.Path().apply {
+            moveTo(4.5f, 11f); lineTo(37.5f, 11f); lineTo(37.5f, 39f)
+            quadraticBezierTo(37.5f, 44f, 32.5f, 44f); lineTo(9.5f, 44f)
+            quadraticBezierTo(4.5f, 44f, 4.5f, 39f); close()
+        }
+        drawPath(body, tint)
+        drawRoundRect(slot, Offset(12.5f, 18f), Size(3f, 18f), androidx.compose.ui.geometry.CornerRadius(1.5f))
+        drawRoundRect(slot, Offset(26.5f, 18f), Size(3f, 18f), androidx.compose.ui.geometry.CornerRadius(1.5f))
+    }
+}
+
+@Composable
+private fun DrawerLabel(text: String, color: Color) {
+    Text(
+        text, color = color, fontSize = 14.sp, letterSpacing = (-0.65).sp,
+        maxLines = 1, overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+private fun TreeDrawer(
+    currentDocId: String,
+    onOpenDoc: (String) -> Unit,
+    onClose: () -> Unit,
+    onHome: () -> Unit,
+    onTrash: () -> Unit
+) {
+    val palette = LocalPalette.current
+    val textColor = if (palette.isDark) palette.text else DrawerText
+    val panelBg = if (palette.isDark) palette.surface else Color.White
+    val shape = RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp)
+    Box(
+        Modifier
+            .fillMaxHeight()
+            .padding(top = 12.7.dp, bottom = 14.dp)
+            .width(284.dp)
+            .shadow(12.dp, shape, clip = false)
+            .clip(shape)
+            .background(panelBg)
+    ) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(44.8.dp))
+            // “文档”首行：图标 18.3dp、文字 44.7dp
+            Row(
+                Modifier.fillMaxWidth().height(30.dp).clickable { onHome() }.padding(start = 18.3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DrawerHomeGlyph(if (palette.isDark) palette.icon else Color(0xFF48494B), panelBg)
+                Spacer(Modifier.width(11.dp))
+                DrawerLabel("文档", textColor)
+            }
+            Spacer(Modifier.height(1.7.dp))
+            DocTreeLevel(parentId = null, depth = 0, currentDocId = currentDocId, onOpenDoc = onOpenDoc)
+            Spacer(Modifier.height(1.2.dp))
+            // “回收站”末行
+            Row(
+                Modifier.fillMaxWidth().height(30.dp).clickable { onTrash() }.padding(start = 18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DrawerTrashGlyph(if (palette.isDark) palette.icon else Color(0xFF595A5C), panelBg)
+                Spacer(Modifier.width(11.3.dp))
+                DrawerLabel("回收站", textColor)
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+        // 右上返回箭头：中心距面板顶 29dp、距右缘 27.7dp，48dp 点击区。
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 5.dp, end = 3.7.dp)
+                .size(48.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onClose() },
+            contentAlignment = Alignment.Center
+        ) {
+            DrawerBackArrow(if (palette.isDark) palette.hint else DrawerGray)
+        }
     }
 }
 
@@ -3877,38 +4054,49 @@ private fun DocTreeLevel(
 ) {
     val repo = App.repo
     val palette = LocalPalette.current
+    val textColor = if (palette.isDark) palette.text else DrawerText
     val docs by repo.docsIn(parentId).collectAsState(initial = emptyList())
     var expanded by remember { mutableStateOf(setOf<String>()) }
+    val indent = (depth * 20).dp
     for (d in docs) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable {
-                    if (d.isFolder) {
-                        expanded = if (expanded.contains(d.id)) expanded - d.id else expanded + d.id
-                    } else {
-                        onOpenDoc(d.id)
-                    }
-                }
-                .background(if (d.id == currentDocId) palette.capsuleBg else Color.Transparent)
-                .padding(start = (16 + depth * 16).dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                if (d.isFolder) "📁" else "📄",
-                fontSize = 14.sp
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                d.title.ifBlank { "无标题" },
-                color = if (d.id == currentDocId) XiaobuColors.Primary else palette.text,
-                fontSize = 15.sp,
-                fontWeight = if (d.id == currentDocId) FontWeight.Bold else FontWeight.Normal,
-                maxLines = 1
-            )
-        }
-        if (d.isFolder && expanded.contains(d.id)) {
-            DocTreeLevel(parentId = d.id, depth = depth + 1, currentDocId = currentDocId, onOpenDoc = onOpenDoc)
+        if (d.isFolder) {
+            // 文件夹行（30dp）：▶ 在 23dp、文件夹图标在 41dp、文字在 67.7dp。
+            val open = expanded.contains(d.id)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(30.dp)
+                    .clickable { expanded = if (open) expanded - d.id else expanded + d.id }
+                    .padding(start = 23.dp + indent),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.width(5.dp), contentAlignment = Alignment.Center) { DrawerTriangle(open) }
+                Spacer(Modifier.width(13.2.dp))
+                DrawerFolderGlyph()
+                Spacer(Modifier.width(12.7.dp))
+                DrawerLabel(d.title.ifBlank { "无标题" }, textColor)
+            }
+            if (open) {
+                DocTreeLevel(parentId = d.id, depth = depth + 1, currentDocId = currentDocId, onOpenDoc = onOpenDoc)
+            }
+        } else {
+            // 文档行（28.67dp）：图标在 42dp、文字在 66dp；当前文档整行 #F5F5F5 通栏底，文字不变色。
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(28.67.dp)
+                    .background(
+                        if (d.id == currentDocId) (if (palette.isDark) palette.capsuleBg else Color(0xFFF5F5F5))
+                        else Color.Transparent
+                    )
+                    .clickable { onOpenDoc(d.id) }
+                    .padding(start = 42.dp + indent),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DrawerDocGlyph()
+                Spacer(Modifier.width(12.dp))
+                DrawerLabel(d.title.ifBlank { "无标题" }, textColor)
+            }
         }
     }
 }
