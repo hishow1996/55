@@ -58,6 +58,9 @@ import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Divider
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -149,6 +152,8 @@ fun MindMapScreen(nav: NavActions, docId: String) {
     val palette = LocalPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // 官方：导图页点 ≡ 也是在左侧滑出“文档树”面板（与编辑器同一个面板）。
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
     val density = LocalDensity.current
     val prefs = repo.prefs
     val nodes by repo.nodesOf(docId).collectAsState(initial = emptyList())
@@ -459,6 +464,22 @@ fun MindMapScreen(nav: NavActions, docId: String) {
         }
     }
 
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        scrimColor = Color.Transparent,
+        drawerContent = {
+            TreeDrawer(
+                currentDocId = docId,
+                onOpenDoc = { id ->
+                    scope.launch { drawerState.close() }
+                    if (id != docId) nav.openEditor(id)
+                },
+                onClose = { scope.launch { drawerState.close() } },
+                onHome = { scope.launch { drawerState.close() }; nav.home() },
+                onTrash = { scope.launch { drawerState.close() }; nav.openTrash() }
+            )
+        }
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -504,7 +525,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                 } else {
                     // 汉堡（目录）：官方只有编辑器与导图两个页面，没有第三个页面；
                     // 旧版点开导图页内部的大纲视图，现改成回编辑器（在编辑器里点汉堡开目录抽屉）。
-                    IconButton(onClick = { nav.backToEditor(docId) }) {
+                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
                         Icon(
                             imageVector = Icons.Outlined.Menu,
                             contentDescription = "目录",
@@ -555,7 +576,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                             onShare = { showMoreMenu = false; showExportSheet = true },
                             onExport = { showMoreMenu = false; showExportSheet = true },
                             onUpload = { showMoreMenu = false; toast("请回到大纲页面，选中主题后再添加文件") },
-                            onToc = { showMoreMenu = false; nav.backToEditor(docId) },
+                            onToc = { showMoreMenu = false; scope.launch { drawerState.open() } },
                             onSettings = { showMoreMenu = false; showDisplaySheet = true },
                             onDesktop = { showMoreMenu = false; addToDesktop() },
                             onDelete = { showMoreMenu = false; showDeleteConfirm = true }
@@ -842,6 +863,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                 }
             }
         }
+    }
     }
 
     // 长按主题：更多操作
