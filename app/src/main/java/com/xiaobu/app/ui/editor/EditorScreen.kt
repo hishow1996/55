@@ -1383,6 +1383,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         .background(palette.divider)
                                 )
                                 BasicTextField(
+                                    cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.text),
                                     value = searchQuery,
                                     onValueChange = { onSearchQueryChange(it) },
                                     singleLine = true,
@@ -1435,6 +1436,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                             .background(palette.divider)
                                     )
                                     BasicTextField(
+                                        cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.text),
                                         value = replaceText,
                                         onValueChange = { replaceText = it },
                                         singleLine = true,
@@ -2231,6 +2233,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         contentAlignment = Alignment.CenterStart
                     ) {
                     BasicTextField(
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.text),
                         value = titleText,
                         onValueChange = { if (!readOnly) { titleText = it; lastEditAt = System.currentTimeMillis() } },
                         singleLine = true,
@@ -3495,6 +3498,7 @@ private fun NodeRow(
                         onEmptyBackspace = { if (!readOnly) onBackspaceEmpty(node) }
                     ) {
                         BasicTextField(
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.text),
                             value = textValue,
                             onValueChange = { if (!readOnly) { textValue = it; onEdit() } },
                             readOnly = readOnly,
@@ -3585,6 +3589,7 @@ private fun NodeRow(
                         }
                     ) {
                         BasicTextField(
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.text),
                             value = descText,
                             onValueChange = { if (!readOnly) { descText = it; onEdit() } },
                             readOnly = readOnly,
