@@ -456,13 +456,48 @@ fun HomeScreen(nav: NavActions) {
                         .fillMaxWidth()
                         .background(pageBg)
                         .height(48.dp)
-                        .padding(start = 18.dp, end = 10.dp),
+                        .padding(start = if (folderStack.isEmpty()) 18.dp else 9.8.dp, end = 10.dp),
                     verticalAlignment = Alignment.Top
                 ) {
-                    HeaderTab("全部", selected = topTab == 0) { topTab = 0 }
-                    Spacer(Modifier.width(18.dp))
-                    HeaderTab("捷径", selected = topTab == 1) { topTab = 1 }
-                    Spacer(Modifier.weight(1f))
+                    if (folderStack.isEmpty()) {
+                        HeaderTab("全部", selected = topTab == 0) { topTab = 0 }
+                        Spacer(Modifier.width(18.dp))
+                        HeaderTab("捷径", selected = topTab == 1) { topTab = 1 }
+                        Spacer(Modifier.weight(1f))
+                    } else {
+                        // 官方（图 202110）：打开文件夹后顶栏变成“← 文件夹名”，没有“全部 / 捷径”标签，
+                        // 也没有面包屑；返回箭头退一级，文件夹名 20sp 粗体、与标签同一基线。
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 9.dp)
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .semantics { contentDescription = "返回" }
+                                .clickable { folderStack = folderStack.dropLast(1) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ArrowBackGlyph(tint = headerInk, glyphSize = 16.dp)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .height(46.dp)
+                                .weight(1f)
+                                .padding(bottom = 5.dp),
+                            contentAlignment = Alignment.BottomStart
+                        ) {
+                            Box(Modifier.height(26.dp), contentAlignment = Alignment.CenterStart) {
+                                Text(
+                                    text = folderStack.last().title.ifBlank { "无标题" },
+                                    fontSize = 20.sp,
+                                    lineHeight = 26.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = headerInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                     if (selecting) {
                         // 官方“完成”：16sp（旧版 18sp），文字右缘离屏 24dp，中心与顶栏标签对齐（比旧版低 1.7dp）。
                         Box(
@@ -543,39 +578,7 @@ fun HomeScreen(nav: NavActions) {
                     // 数据还没读出来：留空白（顶栏与底部胶囊照常显示），不闪空状态。
                     Spacer(Modifier.weight(1f))
                 } else if (topTab == 0) {
-                    // ---- 文件夹面包屑 ----
-                    if (folderStack.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "全部",
-                                fontSize = 13.sp,
-                                color = XiaobuColors.Primary,
-                                modifier = Modifier.clickable { folderStack = emptyList() }
-                            )
-                            folderStack.forEachIndexed { index, folder ->
-                                Icon(
-                                    imageVector = Icons.Outlined.ChevronRight,
-                                    contentDescription = null,
-                                    tint = palette.hint,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = folder.title.ifBlank { "无标题" },
-                                    fontSize = 13.sp,
-                                    color = if (index == folderStack.lastIndex) palette.text else XiaobuColors.Primary,
-                                    modifier = Modifier.clickable {
-                                        folderStack = folderStack.take(index + 1)
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    // （官方无面包屑：文件夹内顶栏已是“← 文件夹名”，返回箭头 / 系统返回键退一级。）
                     // ---- 文档列表（列表 / 宫格两种视图） ----
                     if (viewMode == 0) {
                         LazyColumn(
@@ -584,10 +587,15 @@ fun HomeScreen(nav: NavActions) {
                         ) {
                             if (displayDocs.isEmpty()) {
                                 item {
-                                    EmptyState(
-                                        text = "暂无文档，点击 + 新建",
-                                        icon = Icons.Outlined.Description
-                                    )
+                                    if (folderStack.isEmpty()) {
+                                        EmptyState(
+                                            text = "暂无文档，点击 + 新建",
+                                            icon = Icons.Outlined.Description
+                                        )
+                                    } else {
+                                        // 空文件夹：开盖纸盒插画 + “没有文档”（对照官方 202110）。
+                                        FolderEmptyState()
+                                    }
                                 }
                             }
                             items(displayDocs, key = { it.id }) { doc ->
@@ -624,10 +632,14 @@ fun HomeScreen(nav: NavActions) {
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.TopCenter
                         ) {
-                            EmptyState(
-                                text = "暂无文档，点击 + 新建",
-                                icon = Icons.Outlined.Description
-                            )
+                            if (folderStack.isEmpty()) {
+                                EmptyState(
+                                    text = "暂无文档，点击 + 新建",
+                                    icon = Icons.Outlined.Description
+                                )
+                            } else {
+                                FolderEmptyState()
+                            }
                         }
                     } else {
                         LazyVerticalGrid(
@@ -2226,6 +2238,32 @@ private fun EmptyBoxGlyph(modifier: Modifier = Modifier) {
             poly(pp(0.50f, 0.62f), pp(0.92f, 0.42f), pp(1.0f, 0.60f), pp(0.62f, 0.80f)),
             Color(0xFFF6F6F8)
         )
+    }
+}
+
+/**
+ * 空文件夹空状态（对照官方 202110，屏宽 1080px、密度 3.0）：
+ * 开盖纸盒插画 91×70.7dp，离列表顶 308dp；插画底到“没有文档”文字中心 30dp；文字 14sp、字距 -0.65sp、灰色。
+ */
+@Composable
+private fun FolderEmptyState(modifier: Modifier = Modifier) {
+    val palette = LocalPalette.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 308.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        EmptyBoxGlyph(Modifier.size(91.dp, 70.7.dp))
+        Spacer(Modifier.height(20.dp))
+        Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text = "没有文档",
+                fontSize = 14.sp,
+                letterSpacing = (-0.65).sp,
+                color = palette.hint
+            )
+        }
     }
 }
 
