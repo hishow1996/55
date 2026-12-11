@@ -1639,123 +1639,68 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 // 样式面板（Aa 二级菜单，对照 G33）：只显示 7 个字形 + 颜色行。
                 // 按自定义页的二级菜单隐藏项过滤。
                 val stylePanel: @Composable () -> Unit = {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                    ) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                        ) {
-                            if ("b" !in subHidden) StyleGlyph(text = "B", weight = FontWeight.Bold, active = selectedNode?.bold == true) { onStyleKey("bold") }
-                            if ("i" !in subHidden) StyleGlyph(text = "I", style = FontStyle.Italic, active = selectedNode?.italic == true) { onStyleKey("italic") }
-                            if ("u" !in subHidden) StyleGlyph(text = "U", underline = true, active = selectedNode?.underline == true) { onStyleKey("underline") }
-                            if ("strike" !in subHidden) StyleGlyph(text = "S", strike = true, active = selectedNode?.strike == true) { onStyleKey("strike") }
-                            if ("highlight" !in subHidden) {
-                                // 荧光笔：笔形图标 + 黄色下划线。
-                                Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (selectedNode?.highlight == true) palette.capsuleBg else Color.Transparent)
-                                        // 官方：点一下套默认黄色；长按弹出 7 色 + 无的荧光笔样式条。
-                                        .combinedClickable(
-                                            onClick = { onStyleKey("highlight") },
-                                            onLongClick = {
-                                                showHlBar = !showHlBar
-                                                showSizeBar = false
-                                                showColorRow = false
-                                            }
-                                        )
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Icon(
-                                            Icons.Outlined.Highlight, contentDescription = "荧光笔",
-                                            tint = palette.icon, modifier = Modifier.size(20.dp)
-                                        )
-                                        Box(Modifier.width(20.dp).height(2.dp).background(Color(0xFFFFEB3B)))
-                                    }
-                                }
-                            }
-                            if ("textcolor" !in subHidden) {
-                                // 文字颜色：A + 红色下划线。
-                                Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (showColorRow) palette.capsuleBg else Color.Transparent)
-                                        .clickable { onStyleKey("color") }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("A", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.text)
-                                        Box(Modifier.width(16.dp).height(2.dp).background(Color(0xFFEF042A)))
-                                    }
-                                }
-                            }
-                            if ("heading" !in subHidden) StyleGlyph(text = "H₁", weight = FontWeight.Bold, active = selectedNode?.isTitle == true) { onStyleKey("title") }
-                            // 字号（官方 fl_fontsize_style）：点开“正文 / H1 / H2 / H3”样式条。
-                            StyleGlyph(text = "A₁", weight = FontWeight.Bold, active = showSizeBar) {
-                                showSizeBar = !showSizeBar
-                                showHlBar = false
-                                showColorRow = false
+                    val nd = selectedNode
+                    // 官方字体样式栏：粗体 / 斜体 / 下划线 / 删除线 / 荧光笔 / 文字颜色 / 标题（按自定义页隐藏项过滤）。
+                    val fbOrder = listOf("b", "i", "u", "strike", "highlight", "textcolor", "heading").filter { it !in subHidden }
+                    fun anchorOf(k: String) = fbOrder.indexOf(k).coerceAtLeast(0)
+                    fun apply(change: (Node) -> Node) {
+                        val targets = if (multiSelecting) allNodes.filter { it.id in multiSelected }
+                        else listOfNotNull(requireSelected())
+                        scope.launch { targets.forEach { repo.updateNode(change(it)) } }
+                    }
+                    Column(Modifier.fillMaxWidth()) {
+                        // 弹出条在字体样式栏上方，左边对齐被点的按钮。
+                        if (showHlBar) {
+                            HighlightPopupRow(anchorOf("highlight"), nd?.highlight == true, nd?.hlColor ?: 0) { idx ->
+                                apply { it.copy(hlColor = idx.coerceAtMost(HighlightStyles.size - 2), highlight = idx != HighlightStyles.size - 1) }
                             }
                         }
                         if (showColorRow) {
-                            Row(Modifier.padding(start = 8.dp, bottom = 4.dp)) {
-                                val colors = listOf(
-                                    0 to "默认", 0xFFEF042A.toInt() to "红",
-                                    0xFF3686FF.toInt() to "蓝", 0xFF4EB434.toInt() to "绿",
-                                    0xFF5856D5.toInt() to "紫", 0xFFE67E22.toInt() to "橙"
-                                )
-                                for ((c, name) in colors) {
-                                    val sel = selectedNode?.textColor == c
-                                    Box(
-                                        Modifier
-                                            .padding(end = 10.dp)
-                                            .size(28.dp)
-                                            .background(
-                                                if (c == 0) palette.capsuleBg else Color(c),
-                                                RoundedCornerShape(14.dp)
-                                            )
-                                            .clickable {
-                                                val n = requireSelected() ?: return@clickable
-                                                scope.launch { repo.updateNode(n.copy(textColor = c)) }
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            if (sel) "✓" else name,
-                                            color = if (c == 0) palette.text else Color.White,
-                                            fontSize = 11.sp
-                                        )
-                                    }
-                                }
+                            ColorPopupRow(anchorOf("textcolor"), nd?.textColor ?: 0) { argb ->
+                                apply { it.copy(textColor = argb) }
                             }
                         }
                         if (showSizeBar) {
-                            SizeStyleBar(selectedNode?.sizeLevel ?: 0) { lvl ->
-                                val targets = if (multiSelecting) allNodes.filter { it.id in multiSelected }
-                                else listOfNotNull(requireSelected())
-                                scope.launch { targets.forEach { repo.updateNode(it.copy(sizeLevel = lvl)) } }
+                            SizePopupRow(anchorOf("heading"), nd?.sizeLevel ?: 0) { lvl ->
+                                apply { it.copy(sizeLevel = lvl) }
                             }
                         }
-                        if (showHlBar) {
-                            HighlightStyleBar(selectedNode?.hlColor ?: 0) { idx ->
-                                val targets = if (multiSelecting) allNodes.filter { it.id in multiSelected }
-                                else listOfNotNull(requireSelected())
-                                scope.launch {
-                                    targets.forEach {
-                                        repo.updateNode(it.copy(hlColor = idx, highlight = idx != HighlightStyles.size - 1))
-                                    }
+                        FontBarRow(
+                            hidden = subHidden,
+                            bold = nd?.bold == true, italic = nd?.italic == true,
+                            underline = nd?.underline == true, strike = nd?.strike == true,
+                            highlight = nd?.highlight == true, hlColor = nd?.hlColor ?: 0,
+                            textColor = nd?.textColor ?: 0, sizeLevel = nd?.sizeLevel ?: 0,
+                            onBold = { onStyleKey("bold") },
+                            onItalic = { onStyleKey("italic") },
+                            onUnderline = { onStyleKey("underline") },
+                            onStrike = { onStyleKey("strike") },
+                            // 官方：点一下切换荧光笔；刚打开时同时弹出颜色条，关掉时收起。
+                            onHighlight = {
+                                val on = nd?.highlight == true
+                                if (nd != null || multiSelecting) {
+                                    apply { it.copy(highlight = !on) }
+                                    showHlBar = !on
+                                    showColorRow = false
+                                    showSizeBar = false
                                 }
-                            }
-                        }
+                            },
+                            onHighlightLong = { showHlBar = !showHlBar; showColorRow = false; showSizeBar = false },
+                            // 官方：点一下套默认红 #dc2d1e 并弹出 6 色条，再点清除颜色。
+                            onColor = {
+                                val on = (nd?.textColor ?: 0) != 0
+                                if (nd != null || multiSelecting) {
+                                    apply { it.copy(textColor = if (on) 0 else 0xFFDC2D1E.toInt()) }
+                                    showColorRow = !on
+                                    showHlBar = false
+                                    showSizeBar = false
+                                }
+                            },
+                            onColorLong = { showColorRow = !showColorRow; showHlBar = false; showSizeBar = false },
+                            onSize = { showSizeBar = !showSizeBar; showHlBar = false; showColorRow = false },
+                            highlightOpen = showHlBar, colorOpen = showColorRow, sizeOpen = showSizeBar
+                        )
                     }
-                    Divider(color = palette.divider)
                 }
                 Column(Modifier.background(palette.surface)) {
                     when {
