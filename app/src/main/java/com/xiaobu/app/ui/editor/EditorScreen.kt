@@ -249,29 +249,52 @@ import java.util.Calendar
  * - 图片/表格/挖空/待办/提醒/样式/标签/链接/图标/描述均按 Node 字段实现。
  */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-/** 查找匹配：节点 id + 是否在描述里 + 匹配起始下标（对照官方图11/图12）。 */
-private data class SearchMatch(val nodeId: String, val inDesc: Boolean, val start: Int)
+/**
+ * 查找结果（对照官方 EditorTitleBar / 编辑器 JS）：按“节点”为单位，一个节点一条，
+ * 记正文与备注（描述）里各有几处匹配；上一个/下一个在节点之间跳。
+ */
+private data class SearchMatch(val nodeId: String, val textCount: Int, val descCount: Int)
 
 /** 查找匹配高亮色：官方实测约 #F8CEA2（淡橙底）。 */
 private val SearchHighlightColor = Color(0xFFF8CEA2)
 
-/** 查找全部匹配（标题与描述内每个出现位置各记一条）。 */
+/** 按文档顺序（深度优先、同级按 order，折叠的也算）排列全部节点。 */
+private fun docOrderNodes(all: List<Node>): List<Node> {
+    val byParent = all.groupBy { it.parentId }.mapValues { (_, v) -> v.sortedBy { it.order } }
+    val out = ArrayList<Node>(all.size)
+    val seen = HashSet<String>()
+    fun walk(pid: String?) {
+        for (n in byParent[pid].orEmpty()) if (seen.add(n.id)) { out.add(n); walk(n.id) }
+    }
+    walk(null)
+    return out
+}
+
+/** 官方用 RegExp(转义后的关键字, "gi")：纯文本、忽略大小写、不重叠。 */
+private fun countIgnoreCase(text: String, q: String): Int {
+    if (q.isEmpty()) return 0
+    var c = 0
+    var i = text.indexOf(q, 0, ignoreCase = true)
+    while (i >= 0) { c++; i = text.indexOf(q, i + q.length, ignoreCase = true) }
+    return c
+}
+
+/** 全文查找：正文 + 备注，忽略大小写；关键字为空（含纯空格也照搜）才不搜。 */
 private fun findMatches(nodes: List<Node>, query: String): List<SearchMatch> {
     if (query.isEmpty()) return emptyList()
     val out = mutableListOf<SearchMatch>()
-    for (n in nodes) {
-        var i = n.text.indexOf(query)
-        while (i >= 0) {
-            out.add(SearchMatch(n.id, false, i))
-            i = n.text.indexOf(query, i + query.length)
-        }
-        var j = n.desc.indexOf(query)
-        while (j >= 0) {
-            out.add(SearchMatch(n.id, true, j))
-            j = n.desc.indexOf(query, j + query.length)
-        }
+    for (n in docOrderNodes(nodes)) {
+        val t = countIgnoreCase(n.text, query)
+        val d = countIgnoreCase(n.desc, query)
+        if (t + d > 0) out.add(SearchMatch(n.id, t, d))
     }
     return out
+}
+
+/** 只替换第一处（忽略大小写）；没有匹配返回 null。 */
+private fun replaceFirstIgnoreCase(s: String, q: String, r: String): String? {
+    val i = s.indexOf(q, 0, ignoreCase = true)
+    return if (i < 0) null else s.replaceRange(i, i + q.length, r)
 }
 
 /** 给一段文字加查找高亮：每个匹配处淡橙底（VisualTransformation 用，不改原文）。 */
@@ -279,10 +302,10 @@ private fun highlightSearchMatches(text: AnnotatedString, query: String): Annota
     if (query.isEmpty()) return text
     return buildAnnotatedString {
         append(text.text)
-        var idx = text.text.indexOf(query)
+        var idx = text.text.indexOf(query, 0, ignoreCase = true)
         while (idx >= 0) {
             addStyle(SpanStyle(background = SearchHighlightColor), idx, idx + query.length)
-            idx = text.text.indexOf(query, idx + query.length)
+            idx = text.text.indexOf(query, idx + query.length, ignoreCase = true)
         }
     }
 }
@@ -1234,62 +1257,69 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
     }
 
+    /** 下一个（官方）：节点下标 +1，到头回第一个。 */
     fun goToNextMatch() {
         if (searchMatches.isEmpty()) return
-        val next = (searchMatchIndex + 1) % searchMatches.size
+        val next = if (searchMatchIndex + 1 < searchMatches.size) searchMatchIndex + 1 else 0
         searchMatchIndex = next
         jumpToMatch(searchMatches[next])
     }
 
+    /** 上一个（官方逻辑原样：下标 -1 若 >0 就用，否则跳到最后一个）。 */
     fun goToPrevMatch() {
         if (searchMatches.isEmpty()) return
-        val prev = (searchMatchIndex - 1 + searchMatches.size) % searchMatches.size
+        val v = searchMatchIndex - 1
+        val prev = if (v > 0) v else searchMatches.size - 1
         searchMatchIndex = prev
         jumpToMatch(searchMatches[prev])
     }
 
-    /** 替换当前匹配（只替换这一处），随后跳到下一处匹配。 */
+    /**
+     * 替换（官方 replace-first）：只改当前下标那个节点——正文里第一处匹配，正文没有才改备注；忽略大小写。
+     * 没有结果 / 只读 / 关键字为空 → 提示“没有可替换的内容”。替换后结果刷新，下标回到第一个。
+     */
     fun replaceCurrentMatch() {
-        val match = searchMatches.getOrNull(searchMatchIndex) ?: return
-        if (searchQuery.isEmpty()) return
+        val match = searchMatches.getOrNull(searchMatchIndex)
+        if (readOnly || match == null || searchQuery.isEmpty()) { toast("没有可替换的内容"); return }
         scope.launch {
             pushSnapshot()
             val node = allNodes.firstOrNull { it.id == match.nodeId } ?: return@launch
-            if (match.inDesc) {
-                repo.updateNode(node.copy(desc = node.desc.replaceRange(match.start, match.start + searchQuery.length, replaceText)))
+            val t = replaceFirstIgnoreCase(node.text, searchQuery, replaceText)
+            if (t != null) {
+                repo.updateNode(node.copy(text = t))
             } else {
-                repo.updateNode(node.copy(text = node.text.replaceRange(match.start, match.start + searchQuery.length, replaceText)))
+                val d = replaceFirstIgnoreCase(node.desc, searchQuery, replaceText)
+                if (d != null) repo.updateNode(node.copy(desc = d))
             }
             repo.refreshDocStats(docId)
             delay(150)
-            val fresh = findMatches(repo.nodesOfNow(docId), searchQuery)
-            searchMatches = fresh
-            if (fresh.isEmpty()) {
-                searchMatchIndex = 0
-            } else {
-                searchMatchIndex = searchMatchIndex.coerceAtMost(fresh.size - 1)
-                jumpToMatch(fresh[searchMatchIndex])
-            }
+            searchMatches = findMatches(repo.nodesOfNow(docId), searchQuery)
+            searchMatchIndex = 0
         }
     }
 
-    /** 全部替换：所有节点标题与描述内的全部出现位置。 */
+    /**
+     * 全部替换（官方 replace）：每个有匹配的节点，正文和备注里的所有出现处都换掉（忽略大小写）；
+     * 关键字与替换内容完全相同时什么都不做；没有结果 / 只读 → 提示“没有可替换的内容”。
+     */
     fun replaceAllMatches() {
-        if (searchQuery.isEmpty()) return
+        if (readOnly || searchMatches.isEmpty() || searchQuery.isEmpty()) { toast("没有可替换的内容"); return }
+        if (searchQuery == replaceText) return
         scope.launch {
             pushSnapshot()
+            val ids = searchMatches.map { it.nodeId }.toSet()
             for (n in allNodes) {
-                if (n.text.contains(searchQuery) || n.desc.contains(searchQuery)) {
-                    repo.updateNode(
-                        n.copy(
-                            text = n.text.replace(searchQuery, replaceText),
-                            desc = n.desc.replace(searchQuery, replaceText)
-                        )
+                if (n.id !in ids) continue
+                repo.updateNode(
+                    n.copy(
+                        text = n.text.replace(searchQuery, replaceText, ignoreCase = true),
+                        desc = n.desc.replace(searchQuery, replaceText, ignoreCase = true)
                     )
-                }
+                )
             }
             repo.refreshDocStats(docId)
-            searchMatches = emptyList()
+            delay(150)
+            searchMatches = findMatches(repo.nodesOfNow(docId), searchQuery)
             searchMatchIndex = 0
         }
     }
@@ -1297,7 +1327,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
     /** 搜索输入变化：重算匹配并跳到第一处。 */
     fun onSearchQueryChange(query: String) {
         searchQuery = query
-        if (query.isBlank()) {
+        if (query.isEmpty()) {
             searchMatches = emptyList()
             searchMatchIndex = 0
         } else {
@@ -1310,17 +1340,13 @@ fun EditorScreen(nav: NavActions, docId: String) {
 
     // 搜索态与节点内容变化时重算匹配（替换/改写后保持列表最新），下标越界时收敛。
     LaunchedEffect(allNodes, searchQuery) {
-        if (searchQuery.isBlank()) {
+        if (searchQuery.isEmpty()) {
             if (searchMatches.isNotEmpty()) searchMatches = emptyList()
             if (searchMatchIndex != 0) searchMatchIndex = 0
         } else {
             val fresh = findMatches(allNodes, searchQuery)
-            if (fresh != searchMatches) searchMatches = fresh
-            if (fresh.isEmpty()) {
-                if (searchMatchIndex != 0) searchMatchIndex = 0
-            } else if (searchMatchIndex >= fresh.size) {
-                searchMatchIndex = fresh.size - 1
-            }
+            // 官方：每次结果刷新，当前下标都回到第一个。
+            if (fresh != searchMatches) { searchMatches = fresh; searchMatchIndex = 0 }
         }
     }
 
@@ -1376,13 +1402,13 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null
-                                        ) { searchReplaceMode = !searchReplaceMode }
+                                        ) { if (!readOnly) searchReplaceMode = !searchReplaceMode }
                                         .padding(start = 13.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text("查找", fontSize = 14.sp, color = palette.hint, maxLines = 1)
                                     Icon(
-                                        if (searchReplaceMode) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                                        if (searchReplaceMode && !readOnly) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
                                         contentDescription = null,
                                         tint = palette.hint, modifier = Modifier.padding(start = 3.dp).size(18.dp)
                                     )
@@ -1428,7 +1454,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 CloseGlyph(tint = palette.icon, glyphSize = 20.dp)
                             }
                         }
-                        if (searchReplaceMode) {
+                        if (searchReplaceMode && !readOnly) {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
@@ -1493,7 +1519,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null
-                                        ) { if (searchMatches.isNotEmpty()) replaceCurrentMatch() else toast("没有可替换的内容") }
+                                        ) { replaceCurrentMatch() }
                                         .padding(vertical = 8.dp)
                                 )
                                 Text(
@@ -1502,7 +1528,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null
-                                        ) { if (searchMatches.isNotEmpty()) replaceAllMatches() else toast("没有可替换的内容") }
+                                        ) { replaceAllMatches() }
                                         .padding(vertical = 8.dp)
                                 )
                             }
