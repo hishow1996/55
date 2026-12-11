@@ -736,6 +736,8 @@ fun MindMapScreen(nav: NavActions, docId: String) {
             .shadow(6.dp, RoundedCornerShape(28.dp))
             .clip(RoundedCornerShape(28.dp))
             .background(palette.capsuleBg)
+            // 官方：点胶囊范围内的空白处不会穿透到后面的画布 / 大纲。
+            .pointerInput(Unit) { detectTapGestures { } }
             .padding(horizontal = 16.dp, vertical = 4.dp)
         val lockAction = {
             lockError = null
@@ -774,6 +776,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                 .padding(bottom = 12.dp)
                 .softCapsuleShadow(!palette.isDark, 24.dp)
                 .background(palette.surface, RoundedCornerShape(24.dp))
+                .pointerInput(Unit) { detectTapGestures { } }
             if (!readOnly && linkFrom != null) {
                 // 添加连接线：等待点选目标主题
                 Row(
