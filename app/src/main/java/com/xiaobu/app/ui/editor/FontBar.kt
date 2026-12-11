@@ -126,6 +126,7 @@ private fun FontBarButton(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FontBarRow(
+    order: List<String>,
     hidden: List<String>,
     bold: Boolean,
     italic: Boolean,
@@ -162,37 +163,33 @@ internal fun FontBarRow(
                 .padding(start = 6.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if ("b" !in hidden) FontBarButton(false, onClick = onBold) {
-                Icon(painterResource(R.drawable.tb_f_bold), "粗体", tint = if (bold) FontBarOn else ink, modifier = Modifier.size(20.dp))
-            }
-            if ("i" !in hidden) FontBarButton(false, onClick = onItalic) {
-                Icon(painterResource(R.drawable.tb_f_italic), "斜体", tint = if (italic) FontBarOn else ink, modifier = Modifier.size(20.dp))
-            }
-            if ("u" !in hidden) FontBarButton(false, onClick = onUnderline) {
-                Icon(painterResource(R.drawable.tb_f_underline), "下划线", tint = if (underline) FontBarOn else ink, modifier = Modifier.size(20.dp))
-            }
-            if ("strike" !in hidden) FontBarButton(false, onClick = onStrike) {
-                Icon(painterResource(R.drawable.tb_f_strike), "删除线", tint = if (strike) FontBarOn else ink, modifier = Modifier.size(20.dp))
-            }
-            if ("highlight" !in hidden) FontBarButton(highlight || highlightOpen, onLongClick = onHighlightLong, onClick = onHighlight) {
-                val name = "tb_hlbar_" + HlNames.getOrElse(hlColor) { "yellow" }
-                Icon(
-                    painterResource(pngRes(name, palette.isDark)), "荧光笔",
-                    tint = Color.Unspecified, modifier = Modifier.size(24.dp)
-                )
-            }
-            if ("textcolor" !in hidden) FontBarButton(textColor != 0 || colorOpen, onLongClick = onColorLong, onClick = onColor) {
-                val key = FontBarColors.firstOrNull { it.second == textColor }?.first?.takeIf { it != "333" } ?: "dc2"
-                Icon(
-                    painterResource(pngRes("tb_fcbar_$key", palette.isDark)), "文字颜色",
-                    tint = Color.Unspecified, modifier = Modifier.size(24.dp)
-                )
-            }
-            if ("heading" !in hidden) FontBarButton(sizeLevel > 0 || sizeOpen, onClick = onSize) {
-                Icon(
-                    painterResource(pngRes(if (sizeLevel > 0) "tb_hsize_on" else "tb_hsize_off", palette.isDark)), "标题",
-                    tint = Color.Unspecified, modifier = Modifier.size(24.dp)
-                )
+            for (key in order) {
+                if (key in hidden) continue
+                when (key) {
+                    "b" -> FontBarButton(false, onClick = onBold) {
+                        Icon(painterResource(R.drawable.tb_f_bold), "粗体", tint = if (bold) FontBarOn else ink, modifier = Modifier.size(20.dp))
+                    }
+                    "i" -> FontBarButton(false, onClick = onItalic) {
+                        Icon(painterResource(R.drawable.tb_f_italic), "斜体", tint = if (italic) FontBarOn else ink, modifier = Modifier.size(20.dp))
+                    }
+                    "u" -> FontBarButton(false, onClick = onUnderline) {
+                        Icon(painterResource(R.drawable.tb_f_underline), "下划线", tint = if (underline) FontBarOn else ink, modifier = Modifier.size(20.dp))
+                    }
+                    "strike" -> FontBarButton(false, onClick = onStrike) {
+                        Icon(painterResource(R.drawable.tb_f_strike), "删除线", tint = if (strike) FontBarOn else ink, modifier = Modifier.size(20.dp))
+                    }
+                    "highlight" -> FontBarButton(highlight || highlightOpen, onLongClick = onHighlightLong, onClick = onHighlight) {
+                        val name = "tb_hlbar_" + HlNames.getOrElse(hlColor) { "yellow" }
+                        Icon(painterResource(pngRes(name, palette.isDark)), "荧光笔", tint = Color.Unspecified, modifier = Modifier.size(24.dp))
+                    }
+                    "textcolor" -> FontBarButton(textColor != 0 || colorOpen, onLongClick = onColorLong, onClick = onColor) {
+                        val colorKey = FontBarColors.firstOrNull { it.second == textColor }?.first?.takeIf { it != "333" } ?: "dc2"
+                        Icon(painterResource(pngRes("tb_fcbar_$colorKey", palette.isDark)), "文字颜色", tint = Color.Unspecified, modifier = Modifier.size(24.dp))
+                    }
+                    "heading" -> FontBarButton(sizeLevel > 0 || sizeOpen, onClick = onSize) {
+                        Icon(painterResource(pngRes(if (sizeLevel > 0) "tb_hsize_on" else "tb_hsize_off", palette.isDark)), "标题", tint = Color.Unspecified, modifier = Modifier.size(24.dp))
+                    }
+                }
             }
         }
     }

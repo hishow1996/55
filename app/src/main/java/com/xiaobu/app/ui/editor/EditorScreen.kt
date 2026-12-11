@@ -209,6 +209,7 @@ import com.xiaobu.app.ui.nav.NavActions
 import com.xiaobu.app.ui.settings.ToolbarDefaultHidden
 import com.xiaobu.app.ui.settings.ToolbarDefaultOrder
 import com.xiaobu.app.ui.settings.ToolbarLabels
+import com.xiaobu.app.ui.settings.loadSecondaryToolbarKeys
 import com.xiaobu.app.ui.theme.LocalPalette
 import com.xiaobu.app.ui.theme.XiaobuColors
 import com.xiaobu.app.util.ExportUtil
@@ -357,10 +358,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var showMenu by remember { mutableStateOf(false) }
     var showExportMenu by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
-    // 二级菜单（Aa）隐藏项：与自定义工具栏页共用 SharedPreferences 键。
-    val subHidden = remember {
-        context.getSharedPreferences("xiaobu_prefs", Context.MODE_PRIVATE)
-            .getStringSet("toolbar_sub_hidden", emptySet())?.toList() ?: emptyList()
+    // 二级菜单（Aa）里的按钮及顺序：与自定义工具栏页共用 SharedPreferences（toolbar_sub_order）。
+    // 样式按钮也可以被拖进一级菜单，那时它们不在这个列表里、改由一级工具条显示。
+    val subKeys = remember {
+        loadSecondaryToolbarKeys(context.getSharedPreferences("xiaobu_prefs", Context.MODE_PRIVATE))
     }
     var showStylePanel by remember { mutableStateOf(false) }
     var fontExpanded by remember { mutableStateOf(false) }
@@ -1644,8 +1645,9 @@ fun EditorScreen(nav: NavActions, docId: String) {
                     // 官方字体样式栏：粗体 / 斜体 / 下划线 / 删除线 / 荧光笔 / 文字颜色 / 标题（按自定义页隐藏项过滤）。
                     // 官方 note 状态表：光标在笔记里时荧光笔 / 文字颜色 / 标题 = hide。
                     val inNote = descEditingNodeId != null && descEditingNodeId == nd?.id
-                    val fbOrder = listOf("b", "i", "u", "strike", "highlight", "textcolor", "heading")
-                        .filter { it !in subHidden && !(inNote && it in setOf("highlight", "textcolor", "heading")) }
+                    val fbOrder = subKeys.filterNot {
+                        inNote && it in setOf("highlight", "textcolor", "heading")
+                    }
                     fun anchorOf(k: String) = fbOrder.indexOf(k).coerceAtLeast(0)
                     fun apply(change: (Node) -> Node) {
                         val targets = if (multiSelecting) allNodes.filter { it.id in multiSelected }
@@ -1670,7 +1672,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             }
                         }
                         FontBarRow(
-                            hidden = if (inNote) subHidden + setOf("highlight", "textcolor", "heading") else subHidden,
+                            order = fbOrder,
+                            hidden = emptyList(),
                             bold = nd?.bold == true, italic = nd?.italic == true,
                             underline = nd?.underline == true, strike = nd?.strike == true,
                             highlight = nd?.highlight == true, hlColor = nd?.hlColor ?: 0,
@@ -1979,14 +1982,35 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                                 interactionSource = interaction,
                                                 indication = null,
                                                 enabled = !disabled
-                                            ) { onToolbarKey(key) },
+                                            ) {
+                                                val styleKey = toolbarStyleAction(key)
+                                                if (styleKey != null) onStyleKey(styleKey) else onToolbarKey(key)
+                                            },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            painterResource(res), contentDescription = toolbarLabels[key],
-                                            tint = ink,
-                                            modifier = Modifier.size(if (key == "cloze") 18.dp else 20.dp)
-                                        )
+                                        if (key in setOf("b", "i", "u", "strike", "highlight", "textcolor", "heading")) {
+                                            when (key) {
+                                                "b" -> Text("B", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = if (selectedNode?.bold == true) XiaobuColors.Primary else ink)
+                                                "i" -> Text("I", fontStyle = FontStyle.Italic, fontSize = 16.sp, color = if (selectedNode?.italic == true) XiaobuColors.Primary else ink)
+                                                "u" -> Text("U", textDecoration = TextDecoration.Underline, fontSize = 16.sp, color = if (selectedNode?.underline == true) XiaobuColors.Primary else ink)
+                                                "strike" -> Text("S", textDecoration = TextDecoration.LineThrough, fontSize = 17.sp, color = if (selectedNode?.strike == true) XiaobuColors.Primary else ink)
+                                                "highlight" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    Icon(Icons.Outlined.Highlight, contentDescription = "荧光笔", tint = if (selectedNode?.highlight == true) XiaobuColors.Primary else ink, modifier = Modifier.size(20.dp))
+                                                    Box(Modifier.width(20.dp).height(2.dp).background(Color(0xFFFFEB3B)))
+                                                }
+                                                "textcolor" -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    Text("A", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = ink)
+                                                    Box(Modifier.width(16.dp).height(2.dp).background(Color(0xFFEF042A)))
+                                                }
+                                                "heading" -> Text("H₁", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = if (selectedNode?.isTitle == true) XiaobuColors.Primary else ink)
+                                            }
+                                        } else {
+                                            Icon(
+                                                painterResource(res), contentDescription = toolbarLabels[key],
+                                                tint = ink,
+                                                modifier = Modifier.size(if (key == "cloze") 18.dp else 20.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -4598,4 +4622,16 @@ private fun HeadingPopup(anchor: Rect?, current: Int, onDismiss: () -> Unit, onP
             }
         }
     }
+}
+
+/** 一级工具条上的样式按钮（从二级菜单拖进来的）对应的 onStyleKey 参数；不是样式按钮返回 null。 */
+private fun toolbarStyleAction(key: String): String? = when (key) {
+    "b" -> "bold"
+    "i" -> "italic"
+    "u" -> "underline"
+    "strike" -> "strike"
+    "highlight" -> "highlight"
+    "textcolor" -> "color"
+    "heading" -> "title"
+    else -> null
 }
