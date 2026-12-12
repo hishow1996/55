@@ -827,13 +827,6 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
     }
 
-    BackHandler {
-        // 图片调大小选中态按返回：先退出选中态；描述编辑中按返回：先退出描述编辑；否则退出编辑器。
-        if (resizingImageNodeId != null) resizingImageNodeId = null
-        else if (descEditingNodeId != null) descEditingNodeId = null
-        else exitEditor()
-    }
-
     // ---------- 提醒 ----------
     fun pickRemind(node: Node) {
         val cal = Calendar.getInstance()
@@ -1253,6 +1246,24 @@ fun EditorScreen(nav: NavActions, docId: String) {
         showStylePanel = false
         showMarkerPopup = false
         showHeadingPopup = false
+    }
+
+    // 系统返回（侧滑 / 返回键）：按官方逻辑一层一层退——先退出当前的临时操作（图片调大小、笔记编辑、
+    // 节点多选、查找替换栏），都没有了才退出文档回到列表。
+    BackHandler {
+        when {
+            resizingImageNodeId != null -> resizingImageNodeId = null
+            descEditingNodeId != null -> descEditingNodeId = null
+            multiSelecting -> exitMultiSelect()
+            showSearch -> {
+                showSearch = false
+                searchQuery = ""
+                searchMatches = emptyList()
+                searchMatchIndex = 0
+                searchReplaceMode = false
+            }
+            else -> exitEditor()
+        }
     }
 
     fun toggleMultiSelect(nodeId: String) {

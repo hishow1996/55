@@ -1272,6 +1272,12 @@ fun MindMapScreen(nav: NavActions, docId: String) {
         )
     }
 
+    // 系统返回：先退出当前的临时操作（节点文字编辑、大纲搜索），再离开思维导图。
+    BackHandler(enabled = editingId != null || searchActive) {
+        if (editingId != null) editingId = null
+        else { searchActive = false; searchQuery = "" }
+    }
+
     // ---- 演示模式控制条（底部悬浮深色胶囊）：上一支 / 第几支 / 下一支 / 退出 ----
     if (presentIndex >= 0) {
         androidx.activity.compose.BackHandler { presentIndex = -1 }
