@@ -3151,8 +3151,13 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 onAddAfter = { apply(if (req.isRow) base.addRowAt(req.index + 1) else base.addColAt(req.index + 1)) },
                 onDelete = {
                     val next = if (req.isRow) base.deleteRowAt(req.index) else base.deleteColAt(req.index)
-                    if (next === base) { toast(if (req.isRow) "表格至少保留一行" else "表格至少保留一列"); tableMenu = null }
-                    else apply(next)
+                    if (next === base) {
+                        // 只剩最后一行 / 一列时再删，等于删掉整个表格。
+                        pushSnapshot()
+                        pendingTable = null
+                        scope.launch { repo.updateNode(target.copy(tableJson = null)) }
+                        tableMenu = null
+                    } else apply(next)
                 }
             )
         }
