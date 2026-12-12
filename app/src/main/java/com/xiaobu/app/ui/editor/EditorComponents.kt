@@ -52,18 +52,24 @@ import java.util.Locale
 
 // ---------- 字体 / 行距映射（CONTRACT.md） ----------
 
-/** fontSize 偏好 0/1/2 -> 节点正文 16/17/18sp（幕布编辑器约 17-18sp）。 */
+/**
+ * fontSize 偏好 0/1/2 -> 节点正文 14/16/18sp（CONTRACT.md 原值）。
+ * 同机同密度截图实测：官方默认正文字距约 47.5px（16sp），小布旧版 17sp 约 51px，偏大。
+ */
 fun bodyFontSizeSp(fontSizePref: Int): Float = when (fontSizePref) {
-    0 -> 16f
+    0 -> 14f
     2 -> 18f
-    else -> 17f
+    else -> 16f
 }
 
-/** fontSize 偏好 0/1/2 -> 文档标题 26/28/30sp（幕布标题约 26-28sp，默认 28sp）。 */
+/**
+ * fontSize 偏好 0/1/2 -> 文档标题 22/24/26sp。
+ * 同机截图实测：官方默认标题字距约 72px（24sp），小布当前 28sp 约 84px，偏大一圈。
+ */
 fun titleFontSizeSp(fontSizePref: Int): Float = when (fontSizePref) {
-    0 -> 26f
-    2 -> 30f
-    else -> 28f
+    0 -> 22f
+    2 -> 26f
+    else -> 24f
 }
 
 /** lineSpacing 偏好 0/1/2 -> 1.0/1.25/1.5 倍行高。 */
