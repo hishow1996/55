@@ -115,14 +115,18 @@ private fun androidx.compose.foundation.layout.RowScope.TableOpCard(label: Strin
             .padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // 官方 list_item_bottom_menu 的图标位永远占 24dp（删除项没有图标，只是图标位空着），
+        // 所以三张卡等高、文字在同一水平线上。
         if (icon != null) {
             Icon(
                 painterResource(icon), contentDescription = null,
                 tint = if (palette.isDark) palette.icon else Color.Unspecified,
                 modifier = Modifier.size(24.dp)
             )
-            Spacer(Modifier.height(10.dp))
+        } else {
+            Spacer(Modifier.size(24.dp))
         }
+        Spacer(Modifier.height(10.dp))
         Text(
             label, fontSize = 12.sp,
             color = if (palette.isDark) palette.text else Color(0xFF26282A)
