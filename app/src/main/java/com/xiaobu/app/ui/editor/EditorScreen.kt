@@ -161,6 +161,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
@@ -3680,18 +3681,25 @@ private fun NodeRow(
                             .padding(vertical = 4.dp)
                     )
                 } else {
+                    // 官方光标（对照官方 114324）：1dp 细线、高度 = 1.2 倍字号、500ms 闪烁；
+                    // 光标手柄（蓝紫水滴）只在点按后 4 秒内显示，打字时不显示。
+                    val oc = rememberOfficialCursor(textValue, fontSize)
                     // 软键盘删除键拦截：空文本时删节点（硬件键盘走 onKeyEvent；
                     // 软键盘删除不走 KeyEvent，见文件尾 BackspaceInterceptInput）。
                     BackspaceInterceptInput(
                         isEmpty = { textValue.text.isEmpty() },
                         onEmptyBackspace = { if (!readOnly) onBackspaceEmpty(node) }
                     ) {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            androidx.compose.foundation.text.selection.LocalTextSelectionColors provides oc.colors
+                        ) {
                         BasicTextField(
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.text),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.Transparent),
                             value = textValue,
                             onValueChange = { if (!readOnly) { textValue = it; onEdit(); trackMention(it) } },
                             readOnly = readOnly,
                             textStyle = textStyle,
+                            onTextLayout = oc.onLayout,
                             // 匹配文字橙色高亮（对照官方图12），不改原文。
                             visualTransformation = remember(searchQuery) {
                                 VisualTransformation { input ->
@@ -3706,6 +3714,7 @@ private fun NodeRow(
                                 .fillMaxWidth()
                                 .focusRequester(focusRequester)
                                 .onFocusChanged { if (it.isFocused) onFocus(node) }
+                                .then(oc.modifier)
                                 .onKeyEvent { event ->
                                     // 回车由 keyboardActions.onNext 统一处理（软键盘与硬件键盘都走 IME），
                                     // 这里只处理空节点退格，避免一次回车新建两个节点。
@@ -3752,6 +3761,7 @@ private fun NodeRow(
                                     onTextClickEnterTopic(node)
                                 }
                         )
+                        }
                     }
                 }
                 // 描述：非编辑时显示灰色文字（保持“第一行/全部”显示逻辑）；
@@ -4819,4 +4829,70 @@ private fun toolbarStyleAction(key: String): String? = when (key) {
     "textcolor" -> "color"
     "heading" -> "title"
     else -> null
+}
+
+
+/**
+ * 官方光标（对照官方 114324 实测，密度 3.0）：宽 1dp（官方 3px；系统/Compose 默认 2dp 太粗）、
+ * 高 = 1.2 倍字号（官方 60px；原来按行高画，偏高 7px）、色 #17181A、500ms 闪烁；
+ * 打字、移动光标时保持常亮。系统光标隐藏，由 [modifier] 在字段上自绘。
+ * 光标手柄（蓝紫水滴）：官方打字时不显示，点按后短暂出现再消失——这里点按后显示 4 秒，打字立即隐藏；
+ * 选中文字时的两个手柄照常显示。
+ */
+internal class OfficialCursorState(
+    val modifier: Modifier,
+    val onLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit,
+    val colors: androidx.compose.foundation.text.selection.TextSelectionColors
+)
+
+@Composable
+internal fun rememberOfficialCursor(value: TextFieldValue, fontSizeSp: Float): OfficialCursorState {
+    val palette = LocalPalette.current
+    var focused by remember { mutableStateOf(false) }
+    var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    var blinkOn by remember { mutableStateOf(true) }
+    var handleOn by remember { mutableStateOf(false) }
+    var lastText by remember { mutableStateOf(value.text) }
+    // 闪烁：文字或光标位置变化时先常亮，再每 500ms 翻转。
+    LaunchedEffect(focused, value.text, value.selection) {
+        blinkOn = true
+        while (focused) {
+            delay(500)
+            blinkOn = !blinkOn
+        }
+    }
+    // 光标手柄：只改了光标位置（点按 / 拖动）→ 显示 4 秒；文字变了（打字 / 删除）→ 立即隐藏。
+    LaunchedEffect(value.text, value.selection) {
+        if (value.text != lastText) {
+            lastText = value.text
+            handleOn = false
+        } else {
+            handleOn = true
+            delay(4000)
+            handleOn = false
+        }
+    }
+    val base = androidx.compose.foundation.text.selection.LocalTextSelectionColors.current
+    val showHandle = !value.selection.collapsed || handleOn
+    val colors = androidx.compose.foundation.text.selection.TextSelectionColors(
+        handleColor = if (showHandle) base.handleColor else Color.Transparent,
+        backgroundColor = base.backgroundColor
+    )
+    val ink = if (palette.isDark) palette.text else Color(0xFF17181A)
+    val cursorModifier = Modifier
+        .onFocusChanged { focused = it.isFocused }
+        .drawWithContent {
+            drawContent()
+            val l = layout
+            if (focused && blinkOn && value.selection.collapsed && l != null) {
+                val off = value.selection.start.coerceIn(0, l.layoutInput.text.length)
+                val r = l.getCursorRect(off)
+                val w = 1.dp.toPx()
+                val h = fontSizeSp.sp.toPx() * 1.2f
+                val cy = (r.top + r.bottom) / 2f
+                val x = r.left.coerceIn(0f, (size.width - w).coerceAtLeast(0f))
+                drawRect(ink, Offset(x, cy - h / 2f), Size(w, h))
+            }
+        }
+    return OfficialCursorState(cursorModifier, { layout = it }, colors)
 }
