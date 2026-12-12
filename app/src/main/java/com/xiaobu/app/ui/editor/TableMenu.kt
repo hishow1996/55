@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -48,7 +49,8 @@ fun TableOpSheet(
     onDismiss: () -> Unit,
     onAddBefore: () -> Unit,
     onAddAfter: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onDeleteTable: () -> Unit
 ) {
     val palette = LocalPalette.current
     OfficialSheet(onDismiss, dragHandle = false) {
@@ -92,6 +94,26 @@ fun TableOpSheet(
                 )
                 // 官方删除项没有图标；按要求补一个垃圾桶图标（复用官方工具栏的删除图标，着色成与其他图标同灰）。
                 TableOpCard(if (isRow) "删除当前行" else "删除当前列", R.drawable.tb_delete, onDelete, Color(0xFF535353))
+            }
+            // 一次删掉整个表格（官方没有这一项，按需求补充）。
+            val danger = Color(0xFFDC2D1E)
+            val interaction = remember { MutableInteractionSource() }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(3.dp)
+                    .background(if (palette.isDark) palette.capsuleBg else Color.White, RoundedCornerShape(8.dp))
+                    .clickable(interactionSource = interaction, indication = null, onClick = onDeleteTable)
+                    .padding(vertical = 14.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painterResource(R.drawable.tb_delete), contentDescription = null,
+                    tint = danger, modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("删除表格", fontSize = 14.sp, color = danger)
             }
         }
     }

@@ -3149,6 +3149,12 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 onDismiss = { tableMenu = null },
                 onAddBefore = { apply(if (req.isRow) base.addRowAt(req.index) else base.addColAt(req.index)) },
                 onAddAfter = { apply(if (req.isRow) base.addRowAt(req.index + 1) else base.addColAt(req.index + 1)) },
+                onDeleteTable = {
+                    pushSnapshot()
+                    pendingTable = null
+                    scope.launch { repo.updateNode(target.copy(tableJson = null)) }
+                    tableMenu = null
+                },
                 onDelete = {
                     val next = if (req.isRow) base.deleteRowAt(req.index) else base.deleteColAt(req.index)
                     if (next === base) {
