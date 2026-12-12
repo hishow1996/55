@@ -162,6 +162,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
@@ -339,6 +340,12 @@ fun EditorScreen(nav: NavActions, docId: String) {
 
     var doc by remember { mutableStateOf<Doc?>(null) }
     var titleText by remember { mutableStateOf("") }
+    // 标题输入框用 TextFieldValue（官方光标 / 光标手柄需要知道光标位置）；titleText 仍是存库用的纯文本。
+    var titleField by remember { mutableStateOf(TextFieldValue("")) }
+    LaunchedEffect(titleText) {
+        if (titleField.text != titleText) titleField = TextFieldValue(titleText, TextRange(titleText.length))
+    }
+    val titleCursor = rememberOfficialCursor(titleField, titleFontSizeSp(fontSizePref).toFloat())
     // 上次敲字的时间（毫秒）：退出编辑器时只等防抖保存真正需要的时间，
     // 没敲过字或超过 600ms 没敲字就立即返回，侧滑/返回键不再有 600ms 的“没反应”。
     var lastEditAt by remember { mutableLongStateOf(0L) }
@@ -2316,12 +2323,24 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             .padding(start = 8.dp, top = 10.dp, end = 20.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.foundation.text.selection.LocalTextSelectionColors provides titleCursor.colors
+                    ) {
                     BasicTextField(
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.text),
-                        value = titleText,
-                        onValueChange = { if (!readOnly) { titleText = it; lastEditAt = System.currentTimeMillis() } },
+                        value = titleField,
+                        onValueChange = {
+                            if (!readOnly) {
+                                titleField = it
+                                if (it.text != titleText) {
+                                    titleText = it.text
+                                    lastEditAt = System.currentTimeMillis()
+                                }
+                            }
+                        },
                         singleLine = true,
                         readOnly = readOnly,
+                        cursorBrush = titleCursor.brush,
+                        onTextLayout = titleCursor.onLayout,
                         textStyle = TextStyle(
                             color = palette.text,
                             fontSize = titleFontSizeSp(fontSizePref).sp,
@@ -2332,7 +2351,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(titleFocus)
-                            .onFocusChanged { titleFocused = it.isFocused },
+                            .onFocusChanged { titleFocused = it.isFocused }
+                            .then(titleCursor.modifier),
                         decorationBox = { inner ->
                             if (titleText.isEmpty()) {
                                 Text(
@@ -2345,6 +2365,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             inner()
                         }
                     )
+                    }
                     }
                 }
                 if (visible.isEmpty()) {
@@ -3470,6 +3491,12 @@ private fun NodeRow(
 
     // 描述行内编辑：与标题同一套保存方式（本地 state + 500ms 防抖写库，不推撤销快照）。
     var descText by remember(node.id, node.desc) { mutableStateOf(node.desc) }
+    // 描述输入框同样用 TextFieldValue，套用官方光标。
+    var descField by remember(node.id) { mutableStateOf(TextFieldValue(node.desc, TextRange(node.desc.length))) }
+    LaunchedEffect(descText) {
+        if (descField.text != descText) descField = TextFieldValue(descText, TextRange(descText.length))
+    }
+    val descCursor = rememberOfficialCursor(descField, bodySp - 2f)
     val descFocusRequester = remember { FocusRequester() }
     val descBlurScope = rememberCoroutineScope()
     var descHasFocus by remember { mutableStateOf(false) }
@@ -3694,7 +3721,7 @@ private fun NodeRow(
                             androidx.compose.foundation.text.selection.LocalTextSelectionColors provides oc.colors
                         ) {
                         BasicTextField(
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.Transparent),
+                            cursorBrush = oc.brush,
                             value = textValue,
                             onValueChange = { if (!readOnly) { textValue = it; onEdit(); trackMention(it) } },
                             readOnly = readOnly,
@@ -3780,11 +3807,23 @@ private fun NodeRow(
                             }
                         }
                     ) {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            androidx.compose.foundation.text.selection.LocalTextSelectionColors provides descCursor.colors
+                        ) {
                         BasicTextField(
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.text),
-                            value = descText,
-                            onValueChange = { if (!readOnly) { descText = it; onEdit() } },
+                            value = descField,
+                            onValueChange = {
+                                if (!readOnly) {
+                                    descField = it
+                                    if (it.text != descText) {
+                                        descText = it.text
+                                        onEdit()
+                                    }
+                                }
+                            },
                             readOnly = readOnly,
+                            cursorBrush = descCursor.brush,
+                            onTextLayout = descCursor.onLayout,
                             textStyle = TextStyle(
                                 color = palette.hint,
                                 fontSize = (bodySp - 2f).sp,
@@ -3802,6 +3841,7 @@ private fun NodeRow(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusRequester(descFocusRequester)
+                                .then(descCursor.modifier)
                                 .onFocusChanged {
                                     descHasFocus = it.isFocused
                                     if (!it.isFocused) {
@@ -3815,6 +3855,7 @@ private fun NodeRow(
                                 }
                                 .padding(top = 2.dp)
                         )
+                        }
                     }
                 } else if (node.desc.isNotBlank()) {
                     val descTextShown = if (descStylePref == 0) node.desc.lineSequence().first() else node.desc
@@ -4842,7 +4883,9 @@ private fun toolbarStyleAction(key: String): String? = when (key) {
 internal class OfficialCursorState(
     val modifier: Modifier,
     val onLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit,
-    val colors: androidx.compose.foundation.text.selection.TextSelectionColors
+    val colors: androidx.compose.foundation.text.selection.TextSelectionColors,
+    /** 系统光标画笔：默认透明（改用自绘光标）；单行文字超出输入框需横向滚动时回退为系统光标。 */
+    val brush: androidx.compose.ui.graphics.Brush
 )
 
 @Composable
@@ -4850,6 +4893,7 @@ internal fun rememberOfficialCursor(value: TextFieldValue, fontSizeSp: Float): O
     val palette = LocalPalette.current
     var focused by remember { mutableStateOf(false) }
     var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    var fieldW by remember { mutableStateOf(0) }
     var blinkOn by remember { mutableStateOf(true) }
     var handleOn by remember { mutableStateOf(false) }
     var lastText by remember { mutableStateOf(value.text) }
@@ -4879,12 +4923,15 @@ internal fun rememberOfficialCursor(value: TextFieldValue, fontSizeSp: Float): O
         backgroundColor = base.backgroundColor
     )
     val ink = if (palette.isDark) palette.text else Color(0xFF17181A)
+    // 单行输入框里文字比框宽（会横向滚动）时，自绘光标位置不准，回退到系统光标。
+    val overflow = fieldW > 0 && (layout?.size?.width ?: 0) > fieldW
     val cursorModifier = Modifier
         .onFocusChanged { focused = it.isFocused }
+        .onSizeChanged { fieldW = it.width }
         .drawWithContent {
             drawContent()
             val l = layout
-            if (focused && blinkOn && value.selection.collapsed && l != null) {
+            if (focused && blinkOn && !overflow && value.selection.collapsed && l != null) {
                 val off = value.selection.start.coerceIn(0, l.layoutInput.text.length)
                 val r = l.getCursorRect(off)
                 val w = 1.dp.toPx()
@@ -4894,5 +4941,7 @@ internal fun rememberOfficialCursor(value: TextFieldValue, fontSizeSp: Float): O
                 drawRect(ink, Offset(x, cy - h / 2f), Size(w, h))
             }
         }
-    return OfficialCursorState(cursorModifier, { layout = it }, colors)
+    val brush = if (overflow) androidx.compose.ui.graphics.SolidColor(ink)
+    else androidx.compose.ui.graphics.SolidColor(Color.Transparent)
+    return OfficialCursorState(cursorModifier, { layout = it }, colors, brush)
 }
