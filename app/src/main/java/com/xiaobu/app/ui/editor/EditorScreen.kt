@@ -2132,6 +2132,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 }
                             }
                         }
+                        // 官方：查找 / 替换栏的输入框拿着键盘时，键盘上方什么都不放（没有底部胶囊）。
+                        showSearch && imeVisible -> {}
                         else -> {
                             // 键盘关闭：白色胶囊（对照官方图 061715 实测：宽约 252dp、高约 48dp、
                             // 离底约 12dp；4 个 48dp 按钮、中心距 60dp、图标墨迹约 20dp）。
