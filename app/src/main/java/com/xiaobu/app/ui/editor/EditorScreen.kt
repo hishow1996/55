@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -428,6 +429,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var annotatingNode by remember { mutableStateOf<Node?>(null) }
     var resizingImageNodeId by remember { mutableStateOf<String?>(null) }
     var tableNode by remember { mutableStateOf<Node?>(null) }
+    // 官方表格“操作”菜单：点行 / 列把手弹出
+    var tableMenu by remember { mutableStateOf<TableMenuReq?>(null) }
     // 格子内联编辑的最新内容（节点 id → 表格）；防抖写库前打开结构对话框时，
     // 对话框用这份最新内容初始化，避免 500ms 内的输入被旧库值覆盖。
     var pendingTable by remember { mutableStateOf<Pair<String, TableData>?>(null) }
@@ -1092,12 +1095,12 @@ fun EditorScreen(nav: NavActions, docId: String) {
             }
             "table" -> {
                 val n = requireSelected() ?: return
+                // 官方 insertTable：直接插入 3 行 3 列的空表格，不弹对话框（官方免费版 3 次上限这里不做）。
                 if (n.tableJson.isNullOrBlank()) {
-                    scope.launch {
-                        repo.updateNode(n.copy(tableJson = tableToJson(TableData.EMPTY)))
-                        tableNode = repo.nodesOfNow(docId).firstOrNull { it.id == n.id } ?: n
-                    }
-                } else tableNode = n
+                    pushSnapshot()
+                    val empty = TableData(List(3) { List(3) { "" } })
+                    scope.launch { repo.updateNode(n.copy(tableJson = tableToJson(empty))) }
+                }
             }
             "cloze" -> {
                 val n = requireSelected() ?: return
@@ -2420,6 +2423,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 attachNode = n
                                 previewAttachment = item
                             },
+                            tableSel = tableMenu?.takeIf { it.nodeId == flat.node.id },
+                            onTableMenu = { n, isRow, idx -> tableMenu = TableMenuReq(n.id, isRow, idx) },
                             mentionReq = mention?.takeIf { it.nodeId == flat.node.id },
                             mentionCommit = mentionCommit?.takeIf { it.nodeId == flat.node.id },
                             onMentionQuery = { mentionQuery = it },
@@ -3057,6 +3062,33 @@ fun EditorScreen(nav: NavActions, docId: String) {
         )
     }
 
+    tableMenu?.let { req ->
+        val target = allNodes.firstOrNull { it.id == req.nodeId }
+        if (target == null) {
+            tableMenu = null
+        } else {
+            // 用格子里最新输入的内容（防抖前）作基底，避免覆盖 500ms 内的输入。
+            val base = pendingTable?.takeIf { it.first == target.id }?.second ?: parseTable(target.tableJson)
+            fun apply(next: TableData) {
+                pushSnapshot()
+                pendingTable = null
+                scope.launch { repo.updateNode(target.copy(tableJson = tableToJson(next))) }
+                tableMenu = null
+            }
+            TableOpSheet(
+                isRow = req.isRow,
+                onDismiss = { tableMenu = null },
+                onAddBefore = { apply(if (req.isRow) base.addRowAt(req.index) else base.addColAt(req.index)) },
+                onAddAfter = { apply(if (req.isRow) base.addRowAt(req.index + 1) else base.addColAt(req.index + 1)) },
+                onDelete = {
+                    val next = if (req.isRow) base.deleteRowAt(req.index) else base.deleteColAt(req.index)
+                    if (next === base) { toast(if (req.isRow) "表格至少保留一行" else "表格至少保留一列"); tableMenu = null }
+                    else apply(next)
+                }
+            )
+        }
+    }
+
     // 删表二次确认：确认后先推撤销快照（撤销可恢复表格），再删表。
     if (showDeleteTableConfirm) {
         val node = tableNode
@@ -3325,7 +3357,10 @@ private fun NodeRow(
     mentionCommit: MentionCommit? = null,
     onMentionQuery: (String) -> Unit = {},
     onMentionCancel: () -> Unit = {},
-    onMentionCommitted: (Node, String, MentionCommit) -> Unit = { _, _, _ -> }
+    onMentionCommitted: (Node, String, MentionCommit) -> Unit = { _, _, _ -> },
+    // 官方表格：点行 / 列把手弹“操作”菜单（TableMenuHandler），选中的行 / 列淡紫底
+    tableSel: TableMenuReq? = null,
+    onTableMenu: (Node, Boolean, Int) -> Unit = { _, _, _ -> }
 ) {
     val node = flat.node
     val palette = LocalPalette.current
@@ -3870,20 +3905,78 @@ private fun NodeRow(
                         Text(com.xiaobu.app.util.Attachments.humanSize(a.size), fontSize = 12.sp, color = OfficialColors.Hint)
                     }
                 }
-                // 表格：格子直接输入（单行，行高统一）。只读/多选时只显示文本。
-                // 结构设置（加减行列/删表）走工具栏表格按钮打开的对话框，不再点表格进对话框。
+                // 表格：格子直接输入。官方里点格子后，行左边、列上边出现把手，点把手选中该行 / 列并弹“操作”菜单
+                // （在上面/下面添加行、删除当前行 / 在前面/后面添加列、删除当前列）。只读/多选时只显示文本。
                 if (!node.tableJson.isNullOrBlank()) {
+                    val tblEditable = !readOnly && !multiSelecting
+                    val handleColor = if (palette.isDark) Color(0xFF47494B) else Color(0xFFCFCFD0)
+                    val selTint = XiaobuColors.Primary.copy(alpha = 0.12f)
+                    val colCount = tableData.rows.firstOrNull()?.size ?: 1
                     Column(
                         Modifier
                             .fillMaxWidth()
                             .padding(top = 4.dp)
                     ) {
-                        tableData.rows.forEachIndexed { r, row ->
-                            Row(Modifier.fillMaxWidth()) {
-                                row.forEachIndexed { c, cell ->
+                        if (tblEditable) {
+                            // 列把手：每列上方一条，点按选中整列。
+                            Row(Modifier.fillMaxWidth().height(10.dp).padding(start = 12.dp)) {
+                                for (c in 0 until colCount) {
                                     Box(
                                         Modifier
                                             .weight(1f)
+                                            .fillMaxHeight()
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) { onTableMenu(node, false, c) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isTableCellFocused || (tableSel != null && !tableSel.isRow && tableSel.index == c)) {
+                                            val on = tableSel != null && !tableSel.isRow && tableSel.index == c
+                                            Box(
+                                                Modifier
+                                                    .fillMaxWidth(0.6f)
+                                                    .height(4.dp)
+                                                    .background(if (on) XiaobuColors.Primary else handleColor, RoundedCornerShape(2.dp))
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        tableData.rows.forEachIndexed { r, row ->
+                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                                if (tblEditable) {
+                                    // 行把手：每行左边一条，点按选中整行。
+                                    Box(
+                                        Modifier
+                                            .width(12.dp)
+                                            .fillMaxHeight()
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) { onTableMenu(node, true, r) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isTableCellFocused || (tableSel != null && tableSel.isRow && tableSel.index == r)) {
+                                            val on = tableSel != null && tableSel.isRow && tableSel.index == r
+                                            Box(
+                                                Modifier
+                                                    .width(4.dp)
+                                                    .fillMaxHeight(0.6f)
+                                                    .background(if (on) XiaobuColors.Primary else handleColor, RoundedCornerShape(2.dp))
+                                            )
+                                        }
+                                    }
+                                }
+                                row.forEachIndexed { c, cell ->
+                                    val inSel = tableSel != null &&
+                                        ((tableSel.isRow && tableSel.index == r) || (!tableSel.isRow && tableSel.index == c))
+                                    Box(
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .background(if (inSel) selTint else Color.Transparent)
                                             .border(1.dp, palette.divider)
                                             .padding(horizontal = 6.dp, vertical = 6.dp)
                                     ) {
@@ -3904,6 +3997,7 @@ private fun NodeRow(
                                                     onEdit()
                                                 },
                                                 singleLine = true,
+                                                cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.text),
                                                 textStyle = TextStyle(color = palette.text, fontSize = 13.sp),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
