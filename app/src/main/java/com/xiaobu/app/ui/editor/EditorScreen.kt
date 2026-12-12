@@ -858,62 +858,35 @@ fun EditorScreen(nav: NavActions, docId: String) {
 
     // ---------- 图片选择 ----------
     var pendingImageNodeId by remember { mutableStateOf<String?>(null) }
-    // 官方插图是 PictureSelector 相册页：先弹相册页，没有相册权限时退回系统选择器。
-    var showGallery by remember { mutableStateOf(false) }
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        val nid = pendingImageNodeId ?: return@rememberLauncherForActivityResult
-        pendingImageNodeId = null
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch(Dispatchers.IO) {
-            val path = copyImageToPrivate(context, uri)
-            if (path != null) {
-                val n = repo.nodesOfNow(docId).firstOrNull { it.id == nid }
-                if (n != null) repo.updateNode(n.copy(imagePath = path))
-                // 上传后光标回到该节点标题框（圆点后面直接打字）。
-                withContext(Dispatchers.Main) {
-                    selectedNodeId = nid
-                    focusedNodeId = nid
-                }
-            } else {
-                withContext(Dispatchers.Main) { toast("图片保存失败") }
-            }
-        }
-    }
-
-    if (showGallery) {
-        ImageGalleryDialog(
-            onDismiss = { showGallery = false; pendingImageNodeId = null },
-            onNoPermission = { showGallery = false; imagePicker.launch("image/*") },
-            onDone = { uris ->
-                showGallery = false
+    // 官方上传图片流程：自绘相册页（相机胶卷 / 拍摄 / 预览 / 编辑 / 已完成）。
+    var showImagePicker by remember { mutableStateOf(false) }
+    if (showImagePicker) {
+        ImagePickerFlow(
+            onDismiss = {
+                showImagePicker = false
+                pendingImageNodeId = null
+            },
+            onDone = { paths ->
+                showImagePicker = false
                 val nid = pendingImageNodeId
                 pendingImageNodeId = null
-                if (nid != null && uris.isNotEmpty()) {
-                    pushSnapshot()
-                    scope.launch(Dispatchers.IO) {
-                        // 官方：每张图一个节点——第一张挂到当前节点，其余依次作为同级节点排在它后面。
-                        val paths = uris.mapNotNull { copyImageToPrivate(context, it) }
-                        val cur = repo.nodesOfNow(docId)
-                        val first = cur.firstOrNull { it.id == nid }
-                        if (first == null || paths.isEmpty()) {
-                            withContext(Dispatchers.Main) { toast("图片保存失败") }
-                        } else {
-                            repo.updateNode(first.copy(imagePath = paths[0]))
-                            val extra = paths.drop(1)
-                            if (extra.isNotEmpty()) {
-                                cur.filter { it.parentId == first.parentId && it.order > first.order }
-                                    .forEach { repo.updateNode(it.copy(order = it.order + extra.size)) }
-                                extra.forEachIndexed { i, path ->
-                                    val created = repo.addNode(docId, first.parentId, first.order + 1 + i, "")
-                                    repo.updateNode(created.copy(imagePath = path))
-                                }
-                                repo.refreshDocStats(docId)
+                if (nid != null && paths.isNotEmpty()) {
+                    scope.launch {
+                        val n = repo.nodesOfNow(docId).firstOrNull { it.id == nid }
+                        if (n != null) {
+                            // 第一张挂在当前节点；其余按选择顺序依次在它后面新建同级节点，各挂一张。
+                            repo.updateNode(n.copy(imagePath = paths.first()))
+                            var index = childrenOf(repo.nodesOfNow(docId), n.parentId).indexOfFirst { it.id == n.id } + 1
+                            for (extra in paths.drop(1)) {
+                                val created = repo.addNode(docId, n.parentId, index, "")
+                                repo.updateNode(created.copy(imagePath = extra))
+                                index++
                             }
-                            withContext(Dispatchers.Main) {
-                                selectedNodeId = nid
-                                focusedNodeId = nid
-                            }
+                            repo.refreshDocStats(docId)
                         }
+                        // 上传后光标回到该节点标题框（圆点后面直接打字）。
+                        selectedNodeId = nid
+                        focusedNodeId = nid
                     }
                 }
             }
@@ -1115,7 +1088,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                     ?: visible.firstOrNull()?.node
                 if (n != null) {
                     pendingImageNodeId = n.id
-                    showGallery = true
+                    showImagePicker = true
                 } else {
                     // 文档一个节点都没有：先建一个根节点再挂图。
                     scope.launch {
@@ -1124,7 +1097,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         selectedNodeId = created.id
                         focusedNodeId = created.id
                         pendingImageNodeId = created.id
-                        showGallery = true
+                        showImagePicker = true
                     }
                 }
             }
