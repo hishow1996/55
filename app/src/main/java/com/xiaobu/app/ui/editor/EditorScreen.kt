@@ -442,6 +442,14 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var attachPickNode by remember { mutableStateOf<Node?>(null) } // 正在为哪个节点选择文件
     var previewAttachment by remember { mutableStateOf<com.xiaobu.app.util.AttachmentItem?>(null) }
     var refPickerNode by remember { mutableStateOf<Node?>(null) }
+    // 官方 @ / # 行内联想：在键盘上方的面板里选，查询词取自正文里触发符之后打的字。
+    var mention by remember { mutableStateOf<MentionReq?>(null) }
+    var mentionQuery by remember { mutableStateOf("") }
+    var mentionCommit by remember { mutableStateOf<MentionCommit?>(null) }
+    var mentionToken by remember { mutableStateOf(0) }
+    LaunchedEffect(focusedNodeId) {
+        if (mention != null && mention?.nodeId != focusedNodeId) { mention = null; mentionQuery = "" }
+    }
     var tagPickerNode by remember { mutableStateOf<Node?>(null) }
     var emojiPickerNode by remember { mutableStateOf<Node?>(null) }
     var linkNode by remember { mutableStateOf<Node?>(null) }
@@ -1098,7 +1106,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
             }
             "tag" -> {
                 val n = requireSelected() ?: return
-                tagPickerNode = n
+                // 官方 # 是行内联想；光标在笔记里时正文没有触发位置，退回原来的选择面板。
+                if (descEditingNodeId != null) tagPickerNode = n
+                else if (mention?.kind == '#') { mention = null; mentionQuery = "" }
+                else { mentionToken++; mentionQuery = ""; mention = MentionReq(n.id, '#', mentionToken) }
             }
             "link" -> {
                 val n = requireSelected() ?: return
@@ -1111,12 +1122,9 @@ fun EditorScreen(nav: NavActions, docId: String) {
             // 官方 @ 按钮：引用一篇文档（editor_at_tag_panel_layout）。
             "quote" -> {
                 val n = requireSelected() ?: return
-                refPickerNode = n
-            }
-            // 列表标记：数字 / 中文数字 / 罗马数字 / 英文字母（editor_list_marker_popupwindow）。
-            "marker" -> {
-                if (requireSelected() == null) return
-                showMarkerPopup = !showMarkerPopup
+                if (descEditingNodeId != null) refPickerNode = n
+                else if (mention?.kind == '@') { mention = null; mentionQuery = "" }
+                else { mentionToken++; mentionQuery = ""; mention = MentionReq(n.id, '@', mentionToken) }
             }
             "delete" -> {
                 val n = requireSelected() ?: return
@@ -1655,58 +1663,66 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         scope.launch { targets.forEach { repo.updateNode(change(it)) } }
                     }
                     Column(Modifier.fillMaxWidth()) {
-                        // 弹出条在字体样式栏上方，左边对齐被点的按钮。
-                        if (showHlBar) {
-                            HighlightPopupRow(anchorOf("highlight"), nd?.highlight == true, nd?.hlColor ?: 0) { idx ->
-                                apply { it.copy(hlColor = idx.coerceAtMost(HighlightStyles.size - 2), highlight = idx != HighlightStyles.size - 1) }
-                            }
-                        }
-                        if (showColorRow) {
-                            ColorPopupRow(anchorOf("textcolor"), nd?.textColor ?: 0) { argb ->
-                                apply { it.copy(textColor = argb) }
-                            }
-                        }
-                        if (showSizeBar) {
-                            SizePopupRow(anchorOf("heading"), nd?.sizeLevel ?: 0) { lvl ->
-                                apply { it.copy(sizeLevel = lvl) }
-                            }
-                        }
-                        FontBarRow(
-                            order = fbOrder,
-                            hidden = emptyList(),
-                            bold = nd?.bold == true, italic = nd?.italic == true,
-                            underline = nd?.underline == true, strike = nd?.strike == true,
-                            highlight = nd?.highlight == true, hlColor = nd?.hlColor ?: 0,
-                            textColor = nd?.textColor ?: 0, sizeLevel = nd?.sizeLevel ?: 0,
-                            onBold = { onStyleKey("bold") },
-                            onItalic = { onStyleKey("italic") },
-                            onUnderline = { onStyleKey("underline") },
-                            onStrike = { onStyleKey("strike") },
-                            // 官方：点一下切换荧光笔；刚打开时同时弹出颜色条，关掉时收起。
-                            onHighlight = {
-                                val on = nd?.highlight == true
-                                if (nd != null || multiSelecting) {
-                                    apply { it.copy(highlight = !on) }
-                                    showHlBar = !on
-                                    showColorRow = false
-                                    showSizeBar = false
+                        Box(Modifier.fillMaxWidth()) {
+                            FontBarRow(
+                                order = fbOrder,
+                                hidden = emptyList(),
+                                bold = nd?.bold == true, italic = nd?.italic == true,
+                                underline = nd?.underline == true, strike = nd?.strike == true,
+                                highlight = nd?.highlight == true, hlColor = nd?.hlColor ?: 0,
+                                textColor = nd?.textColor ?: 0, sizeLevel = nd?.sizeLevel ?: 0,
+                                onBold = { onStyleKey("bold") },
+                                onItalic = { onStyleKey("italic") },
+                                onUnderline = { onStyleKey("underline") },
+                                onStrike = { onStyleKey("strike") },
+                                // 官方：点一下切换荧光笔；刚打开时同时弹出颜色条，关掉时收起。
+                                onHighlight = {
+                                    val on = nd?.highlight == true
+                                    if (nd != null || multiSelecting) {
+                                        apply { it.copy(highlight = !on) }
+                                        showHlBar = !on
+                                        showColorRow = false
+                                        showSizeBar = false
+                                    }
+                                },
+                                onHighlightLong = { showHlBar = !showHlBar; showColorRow = false; showSizeBar = false },
+                                // 官方：点一下套默认红 #dc2d1e 并弹出 6 色条，再点清除颜色。
+                                onColor = {
+                                    val on = (nd?.textColor ?: 0) != 0
+                                    if (nd != null || multiSelecting) {
+                                        apply { it.copy(textColor = if (on) 0 else 0xFFDC2D1E.toInt()) }
+                                        showColorRow = !on
+                                        showHlBar = false
+                                        showSizeBar = false
+                                    }
+                                },
+                                onColorLong = { showColorRow = !showColorRow; showHlBar = false; showSizeBar = false },
+                                onSize = { showSizeBar = !showSizeBar; showHlBar = false; showColorRow = false },
+                                highlightOpen = showHlBar, colorOpen = showColorRow, sizeOpen = showSizeBar
+                            )
+                            if (showHlBar || showColorRow || showSizeBar) {
+                                FloatingAbove {
+                                    Column {
+                                    // 官方：弹出条是悬浮窗，贴在被点按钮上方、左边对齐，不推挤正文。
+                                    if (showHlBar) {
+                                        HighlightPopupRow(anchorOf("highlight"), nd?.highlight == true, nd?.hlColor ?: 0) { idx ->
+                                            apply { it.copy(hlColor = idx.coerceAtMost(HighlightStyles.size - 2), highlight = idx != HighlightStyles.size - 1) }
+                                        }
+                                    }
+                                    if (showColorRow) {
+                                        ColorPopupRow(anchorOf("textcolor"), nd?.textColor ?: 0) { argb ->
+                                            apply { it.copy(textColor = argb) }
+                                        }
+                                    }
+                                    if (showSizeBar) {
+                                        SizePopupRow(anchorOf("heading"), nd?.sizeLevel ?: 0) { lvl ->
+                                            apply { it.copy(sizeLevel = lvl) }
+                                        }
+                                    }
+                                    }
                                 }
-                            },
-                            onHighlightLong = { showHlBar = !showHlBar; showColorRow = false; showSizeBar = false },
-                            // 官方：点一下套默认红 #dc2d1e 并弹出 6 色条，再点清除颜色。
-                            onColor = {
-                                val on = (nd?.textColor ?: 0) != 0
-                                if (nd != null || multiSelecting) {
-                                    apply { it.copy(textColor = if (on) 0 else 0xFFDC2D1E.toInt()) }
-                                    showColorRow = !on
-                                    showHlBar = false
-                                    showSizeBar = false
-                                }
-                            },
-                            onColorLong = { showColorRow = !showColorRow; showHlBar = false; showSizeBar = false },
-                            onSize = { showSizeBar = !showSizeBar; showHlBar = false; showColorRow = false },
-                            highlightOpen = showHlBar, colorOpen = showColorRow, sizeOpen = showSizeBar
-                        )
+                            }
+                        }
                     }
                 }
                 Column(Modifier.background(palette.surface)) {
@@ -1897,6 +1913,15 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             // 键盘打开且有节点获得焦点：样式面板 + 工具条（对照 G9）。
                             // focusedNodeId 条件是兜底：退出键盘清焦点后即使 imeVisible
                             // 尚未回落，工具条也会立即收起、换回底部胶囊。
+                            mention?.let { m ->
+                                InlineMentionPanel(
+                                    kind = m.kind,
+                                    query = mentionQuery,
+                                    excludeDocId = docId,
+                                    onPickDoc = { id -> mentionToken++; mentionCommit = MentionCommit(m.nodeId, '@', id, mentionToken) },
+                                    onPickTag = { t -> mentionToken++; mentionCommit = MentionCommit(m.nodeId, '#', t, mentionToken) }
+                                )
+                            }
                             if (showStylePanel) stylePanel()
                             // 键盘上方工具栏（对照官方 editor_tool_bar_fragment 与 HorizontalAutoScaleScrollableView）：
                             // 顶部 0.5dp 细线；条高 44dp，底色浅 #F5F5F5 / 深 #26282A；
@@ -1928,7 +1953,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             }
                             fun tbDisabled(key: String): Boolean = when (key) {
                                 "image", "todo" -> tbEditingNote || inTable
-                                "cloze", "marker" -> inTable
+                                "cloze" -> inTable
                                 "delete", "copy" -> tbEditingNote || tbIsDrillRoot
                                 "indent" -> !canIndent || tbEditingNote || tbIsDrillRoot
                                 "outdent" -> !canOutdent || tbEditingNote || tbIsDrillRoot
@@ -1945,7 +1970,6 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 val active = when (key) {
                                     "font" -> showStylePanel
                                     "desc" -> tbEditingNote
-                                    "marker" -> showMarkerPopup
                                     else -> false
                                 }
                                 val res = when (key) {
@@ -1960,7 +1984,6 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     "tag" -> R.drawable.tb_tag
                                     "link" -> R.drawable.tb_link
                                     "icon" -> R.drawable.tb_icon
-                                    "marker" -> R.drawable.tb_marker
                                     "delete" -> R.drawable.tb_delete
                                     "copy" -> R.drawable.tb_copy
                                     "undo" -> R.drawable.tb_undo
@@ -2396,6 +2419,23 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             onAttachmentClick = { n, item ->
                                 attachNode = n
                                 previewAttachment = item
+                            },
+                            mentionReq = mention?.takeIf { it.nodeId == flat.node.id },
+                            mentionCommit = mentionCommit?.takeIf { it.nodeId == flat.node.id },
+                            onMentionQuery = { mentionQuery = it },
+                            onMentionCancel = { mention = null; mentionQuery = "" },
+                            onMentionCommitted = { n, newText, mc ->
+                                scope.launch {
+                                    if (mc.kind == '@') {
+                                        repo.updateNode(n.copy(text = newText, refDocId = mc.value))
+                                        refTitles = refTitles + (mc.value to (repo.getDoc(mc.value)?.title?.ifBlank { "无标题" } ?: "文档"))
+                                    } else {
+                                        repo.updateNode(n.copy(text = newText, tag = mc.value))
+                                    }
+                                }
+                                mention = null
+                                mentionCommit = null
+                                mentionQuery = ""
                             },
                             onShortcut = { action ->
                                 // 快捷键作用在当前获得焦点的节点上（没有焦点时用选中节点）。
@@ -3279,7 +3319,13 @@ private fun NodeRow(
     onRefClick: (Node) -> Unit = {},
     onAttachmentClick: (Node, com.xiaobu.app.util.AttachmentItem) -> Unit = { _, _ -> },
     // 硬件键盘快捷键动作：undo / redo / bold / italic / underline / find / indent / outdent
-    onShortcut: (String) -> Unit = {}
+    onShortcut: (String) -> Unit = {},
+    // 官方 @ / # 行内联想：触发请求、选中后的提交、查询词上报、取消、提交完成回调
+    mentionReq: MentionReq? = null,
+    mentionCommit: MentionCommit? = null,
+    onMentionQuery: (String) -> Unit = {},
+    onMentionCancel: () -> Unit = {},
+    onMentionCommitted: (Node, String, MentionCommit) -> Unit = { _, _, _ -> }
 ) {
     val node = flat.node
     val palette = LocalPalette.current
@@ -3312,6 +3358,48 @@ private fun NodeRow(
         }
     }
     val focusRequester = remember { FocusRequester() }
+    // 行内联想：触发符在正文里的位置（-1=没在联想）。工具栏点 @ / # 时在光标处插入触发符，
+    // 之后光标与触发符之间打的字就是查询词；触发符被删、光标退到触发符前或换行就取消。
+    var mentionAnchor by remember(node.id) { mutableStateOf(-1) }
+    var mentionChar by remember(node.id) { mutableStateOf('@') }
+    LaunchedEffect(mentionReq?.token) {
+        val m = mentionReq ?: return@LaunchedEffect
+        val t = textValue.text
+        val c = textValue.selection.start.coerceIn(0, t.length)
+        mentionAnchor = c
+        mentionChar = m.kind
+        textValue = TextFieldValue(t.substring(0, c) + m.kind + t.substring(c), TextRange(c + 1))
+        runCatching { focusRequester.requestFocus() }
+        onMentionQuery("")
+    }
+    LaunchedEffect(mentionCommit?.token) {
+        val mc = mentionCommit ?: return@LaunchedEffect
+        val a = mentionAnchor
+        val t = textValue.text
+        var newText = t
+        var caret = textValue.selection.start
+        if (a in 0 until t.length && t[a] == mc.kind) {
+            val end = caret.coerceIn(a + 1, t.length)
+            newText = t.removeRange(a, end)
+            caret = a
+        }
+        mentionAnchor = -1
+        textValue = TextFieldValue(newText, TextRange(caret.coerceIn(0, newText.length)))
+        onMentionCommitted(node, newText, mc)
+    }
+    fun trackMention(v: TextFieldValue) {
+        val a = mentionAnchor
+        if (a < 0) return
+        if (mentionReq == null) { mentionAnchor = -1; return }
+        val t = v.text
+        val c = v.selection.start.coerceAtMost(t.length)
+        if (a >= t.length || t[a] != mentionChar || c <= a || t.substring(a + 1, c).contains('\n')) {
+            mentionAnchor = -1
+            onMentionCancel()
+        } else {
+            onMentionQuery(t.substring(a + 1, c))
+        }
+    }
     // 图片长宽比：Coil 加载成功后取原图尺寸，加载前用官方实测比 0.46 占位。
     var imageRatio by remember(node.imagePath) { mutableStateOf(0.46f) }
 
@@ -3556,7 +3644,7 @@ private fun NodeRow(
                         BasicTextField(
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.text),
                             value = textValue,
-                            onValueChange = { if (!readOnly) { textValue = it; onEdit() } },
+                            onValueChange = { if (!readOnly) { textValue = it; onEdit(); trackMention(it) } },
                             readOnly = readOnly,
                             textStyle = textStyle,
                             // 匹配文字橙色高亮（对照官方图12），不改原文。

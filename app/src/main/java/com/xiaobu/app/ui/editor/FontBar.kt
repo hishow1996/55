@@ -29,7 +29,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.xiaobu.app.R
 import com.xiaobu.app.ui.theme.LocalPalette
 
@@ -199,7 +206,7 @@ internal fun FontBarRow(
 @Composable
 private fun FontBarPopupShell(startPadding: Int, content: @Composable RowScope.() -> Unit) {
     val palette = LocalPalette.current
-    Box(Modifier.fillMaxWidth().padding(start = startPadding.dp, top = 4.dp, bottom = 4.dp)) {
+    Box(Modifier.padding(start = startPadding.dp, top = 4.dp, bottom = 4.dp)) {
         Row(
             Modifier
                 .height(42.dp)
@@ -290,4 +297,23 @@ internal fun SizePopupRow(anchorIndex: Int, current: Int, onSelect: (Int) -> Uni
             }
         }
     }
+}
+
+/**
+ * 悬浮在所在布局正上方（左边对齐）的弹出层，不占布局空间、不抢键盘焦点，
+ * 对应官方字体栏弹出的荧光笔 / 颜色 / 字号 PopupWindow。
+ */
+@Composable
+internal fun FloatingAbove(content: @Composable () -> Unit) {
+    val provider = remember {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize
+            ): IntOffset = IntOffset(anchorBounds.left, (anchorBounds.top - popupContentSize.height).coerceAtLeast(0))
+        }
+    }
+    Popup(popupPositionProvider = provider, properties = PopupProperties(focusable = false)) { content() }
 }

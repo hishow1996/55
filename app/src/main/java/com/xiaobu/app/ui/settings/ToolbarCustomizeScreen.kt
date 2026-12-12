@@ -97,8 +97,7 @@ import com.xiaobu.app.ui.theme.XiaobuColors
 
 val ToolbarDefaultOrder: List<String> = listOf(
     "font", "desc", "image", "todo", "remind", "table", "cloze",
-    "quote", "tag", "link", "icon", "delete", "copy", "undo", "redo",
-    "marker" // 列表标记（官方 editor_list_marker_popupwindow）：排在滚动条末尾，可在本页调整顺序或隐藏
+    "quote", "tag", "link", "icon", "delete", "copy", "undo", "redo"
 )
 
 /** 编辑器工具条默认隐藏项：日期提醒默认不在条上（对照 G9/G27）。 */
@@ -121,7 +120,6 @@ val ToolbarLabels: Map<String, String> = mapOf(
     "tag" to "标签",
     "link" to "链接",
     "icon" to "添加图标",
-    "marker" to "列表标记",
     "delete" to "删除",
     "copy" to "复制",
     "undo" to "撤销",
@@ -762,7 +760,6 @@ private fun KeyIcon(key: String, dim: Boolean) {
         "tag" -> Text("#", fontSize = 16.sp, color = ink)
         "link" -> Icon(Icons.Outlined.Link, null, tint = ink, modifier = size)
         "icon" -> Icon(Icons.Outlined.EmojiEmotions, null, tint = ink, modifier = size)
-        "marker" -> Icon(Icons.Outlined.FormatListNumbered, null, tint = ink, modifier = size)
         "delete" -> Icon(Icons.Outlined.Delete, null, tint = ink, modifier = size)
         "copy" -> Icon(Icons.Outlined.ContentCopy, null, tint = ink, modifier = size)
         "indent" -> Icon(Icons.Outlined.FormatIndentIncrease, null, tint = ink, modifier = size)
