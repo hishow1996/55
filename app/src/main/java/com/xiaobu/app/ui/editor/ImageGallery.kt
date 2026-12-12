@@ -2,6 +2,7 @@ package com.xiaobu.app.ui.editor
 
 import android.Manifest
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -10,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,9 +66,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import com.xiaobu.app.R
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -83,6 +91,18 @@ private val PsHint = Color(0xFF9B9B9B)      // ps_color_9b
 private val PsGreen = Color(0xFF20C064)     // ps_color_20c064：完成按钮底
 private val PsOrange = Color(0xFFFA632D)    // ps_color_fa632d：数字角标 / 选中点
 private const val PsMaxSelect = 9           // PictureSelector 默认最多选 9 张
+private val PsCameraTile = Color(0xFF999999)  // 官方“拍摄”格底色（同机截图实测）
+private val PsCameraIcon = Color(0xFFC7C7C7)  // 官方“拍摄”格相机图标色
+private const val ShotBucketId = -2L          // 本页拍的照片归到“Camera”相册
+
+/** 把 uri 的图片原样拷到缓存目录，给图片编辑器当源文件；失败返回 null。 */
+private fun copyUriToCache(context: android.content.Context, uri: Uri): File? = runCatching {
+    val out = File(context.cacheDir, "edit_src_${System.nanoTime()}.jpg")
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        out.outputStream().use { input.copyTo(it) }
+    } ?: return null
+    out.takeIf { it.length() > 0 }
+}.getOrNull()
 
 private fun readPermission(): String =
     if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
@@ -147,9 +167,10 @@ fun ImageGalleryDialog(
 
     var all by remember { mutableStateOf<List<GalleryItem>?>(null) }
     LaunchedEffect(granted) { all = withContext(Dispatchers.IO) { queryGallery(context) } }
+    val captured = remember { mutableStateListOf<GalleryItem>() } // 本页拍的照片（排在最前）
 
-    val albums = remember(all) {
-        val list = all ?: emptyList()
+    val albums = remember(all, captured.toList()) {
+        val list = captured.toList() + (all ?: emptyList())
         val byBucket = list.groupBy { it.bucketId }.map { (id, items) -> GalleryAlbum(id, items.first().bucketName, items) }
         listOf(GalleryAlbum(-1, "相机胶卷", list)) + byBucket.sortedByDescending { it.items.size }
     }
@@ -158,6 +179,58 @@ fun ImageGalleryDialog(
     val selected = remember { mutableStateListOf<GalleryItem>() }
     var preview by remember { mutableStateOf<Pair<List<GalleryItem>, Int>?>(null) }
     val album = albums.getOrNull(albumIdx) ?: albums.first()
+
+    // ---- 拍摄（官方相册第一格“拍摄”）：拍完的照片排在最前并自动选中 ----
+    var shotUri by remember { mutableStateOf<Uri?>(null) }
+    val shotLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val out = shotUri
+        shotUri = null
+        if (out == null) return@rememberLauncherForActivityResult
+        if (ok) {
+            val id = runCatching { ContentUris.parseId(out) }.getOrElse { -System.nanoTime() }
+            val item = GalleryItem(id, out, ShotBucketId, "Camera")
+            captured.add(0, item)
+            if (selected.size < PsMaxSelect) selected.add(item)
+        } else {
+            runCatching { context.contentResolver.delete(out, null, null) }
+        }
+    }
+    fun takePhoto() {
+        val uri: Uri? = runCatching {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "IMG_${System.currentTimeMillis()}.jpg")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/Camera")
+                }
+                context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            } else {
+                val f = File(context.cacheDir, "shot_${System.currentTimeMillis()}.jpg")
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
+            }
+        }.getOrNull()
+        if (uri == null) {
+            Toast.makeText(context, "无法启动相机", Toast.LENGTH_SHORT).show()
+            return
+        }
+        shotUri = uri
+        runCatching { shotLauncher.launch(uri) }.onFailure {
+            shotUri = null
+            Toast.makeText(context, "无法启动相机", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // ---- 预览页“编辑”：图片编辑器（涂鸦 / 文字 / 马赛克 / 裁剪），完成后用编辑结果替换这张图 ----
+    var editing by remember { mutableStateOf<GalleryItem?>(null) }
+    var editSrc by remember { mutableStateOf<File?>(null) }
+    LaunchedEffect(editing) {
+        val cur = editing
+        editSrc = if (cur == null) null else withContext(Dispatchers.IO) { copyUriToCache(context, cur.uri) }
+        if (cur != null && editSrc == null) {
+            Toast.makeText(context, "图片已损坏", Toast.LENGTH_SHORT).show()
+            editing = null
+        }
+    }
 
     fun toggle(it: GalleryItem) {
         val at = selected.indexOfFirst { s -> s.id == it.id }
@@ -168,7 +241,12 @@ fun ImageGalleryDialog(
     }
 
     Dialog(
-        onDismissRequest = { if (preview != null) preview = null else if (showAlbums) showAlbums = false else onDismiss() },
+        onDismissRequest = {
+            if (editing != null) editing = null
+            else if (preview != null) preview = null
+            else if (showAlbums) showAlbums = false
+            else onDismiss()
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -228,6 +306,8 @@ fun ImageGalleryDialog(
                         verticalArrangement = Arrangement.spacedBy(1.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
+                        // 官方第一格是灰色“拍摄”格（同机截图），点它打开相机
+                        item(key = "camera_tile") { CameraTile(onClick = { takePhoto() }) }
                         itemsIndexed(items, key = { _, it -> it.id }) { index, it ->
                             val order = selected.indexOfFirst { s -> s.id == it.id }
                             val isSel = order >= 0
@@ -331,7 +411,28 @@ fun ImageGalleryDialog(
                     list = list, start = start, selected = selected,
                     onToggle = { toggle(it) },
                     onBack = { preview = null },
+                    onEdit = { editing = it },
                     onDone = { onDone(selected.map { it.uri }) }
+                )
+            }
+            // ---- 图片编辑器（官方：预览页点“编辑”进入）----
+            val src = editSrc
+            val cur = editing
+            if (cur != null && src != null) {
+                ImageAnnotationEditor(
+                    sourceFile = src,
+                    onCancel = { editing = null },
+                    onDone = { out ->
+                        val replaced = GalleryItem(-System.nanoTime(), Uri.fromFile(out), cur.bucketId, cur.bucketName)
+                        val at = selected.indexOfFirst { it.id == cur.id }
+                        if (at >= 0) selected[at] = replaced
+                        else if (selected.size < PsMaxSelect) selected.add(replaced)
+                        preview?.let { (list, _) ->
+                            val newList = list.map { if (it.id == cur.id) replaced else it }
+                            preview = newList to newList.indexOfFirst { it.id == replaced.id }.coerceAtLeast(0)
+                        }
+                        editing = null
+                    }
                 )
             }
         }
@@ -343,7 +444,7 @@ private fun GalleryBottomBar(selectedCount: Int, onPreview: () -> Unit, onDone: 
     Box(Modifier.fillMaxWidth().background(PsGrey).navigationBarsPadding().height(45.dp)) {
         Text(
             if (selectedCount > 0) "预览($selectedCount)" else "预览",
-            color = if (selectedCount > 0) PsWhite else PsHint, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+            color = if (selectedCount > 0) PsOrange else PsHint, fontSize = 14.sp, fontWeight = FontWeight.Medium,
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .clickable(enabled = selectedCount > 0, interactionSource = remember { MutableInteractionSource() }, indication = null) {
@@ -355,7 +456,10 @@ private fun GalleryBottomBar(selectedCount: Int, onPreview: () -> Unit, onDone: 
     }
 }
 
-/** 右下角“请选择 / [n] 完 成”（ps_complete_selected_layout）。 */
+/**
+ * 右下角“请选择 / [n] 已完成”。官方同机截图：没选时灰色“请选择”；选中后是橙色数字角标 + 橙色“已完成”，
+ * 没有绿色按钮底（旧版画了绿底“完 成”）。
+ */
 @Composable
 private fun CompleteSelectView(count: Int, onDone: () -> Unit, modifier: Modifier = Modifier) {
     if (count == 0) {
@@ -363,17 +467,43 @@ private fun CompleteSelectView(count: Int, onDone: () -> Unit, modifier: Modifie
     } else {
         Row(
             modifier
-                .background(PsGreen, RoundedCornerShape(5.dp))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDone)
-                .padding(horizontal = 10.dp, vertical = 5.dp),
+                .padding(vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier.size(18.dp).background(PsOrange, CircleShape),
+                Modifier.size(16.dp).background(PsOrange, CircleShape),
                 contentAlignment = Alignment.Center
             ) { Text("$count", color = PsWhite, fontSize = 11.sp, fontWeight = FontWeight.Medium) }
             Spacer(Modifier.width(5.dp))
-            Text("完 成", color = PsWhite, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text("已完成", color = PsOrange, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+/** 相册第一格“拍摄”：灰底 + 浅灰相机图标 + 白色“拍摄”（尺寸 / 颜色量自官方截图）。 */
+@Composable
+private fun CameraTile(onClick: () -> Unit) {
+    Box(
+        Modifier
+            .aspectRatio(1f)
+            .background(PsCameraTile)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Canvas(Modifier.size(34.dp, 30.dp)) {
+                val w = size.width
+                val h = size.height
+                // 机身 + 顶部凸起
+                drawRoundRect(PsCameraIcon, Offset(0f, h * 0.15f), Size(w, h * 0.85f), CornerRadius(5.dp.toPx()))
+                drawRoundRect(PsCameraIcon, Offset(w * 0.30f, 0f), Size(w * 0.40f, h * 0.30f), CornerRadius(3.dp.toPx()))
+                // 镜头：底色圆环
+                drawCircle(PsCameraTile, radius = h * 0.27f, center = Offset(w / 2f, h * 0.58f), style = Stroke(2.5.dp.toPx()))
+                drawCircle(PsCameraTile, radius = h * 0.10f, center = Offset(w / 2f, h * 0.58f))
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("拍摄", color = PsWhite, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -386,6 +516,7 @@ private fun GalleryPreview(
     selected: SnapshotStateList<GalleryItem>,
     onToggle: (GalleryItem) -> Unit,
     onBack: () -> Unit,
+    onEdit: (GalleryItem) -> Unit,
     onDone: () -> Unit
 ) {
     val pager = rememberPagerState(initialPage = start.coerceIn(0, (list.size - 1).coerceAtLeast(0))) { list.size }
@@ -428,31 +559,28 @@ private fun GalleryPreview(
                 }
             }
         }
-        // 底部：已选缩略图条 + 底栏
-        Column(Modifier.align(Alignment.BottomCenter)) {
-            if (selected.isNotEmpty()) {
-                LazyRow(
-                    Modifier.fillMaxWidth().background(Color(0xE6393A3E)).padding(vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
-                ) {
-                    items(selected.toList(), key = { it.id }) { g ->
-                        val isCur = g.id == cur?.id
-                        AsyncImage(
-                            model = g.uri, contentDescription = null, contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(60.dp)
-                                .then(if (isCur) Modifier.border(BorderStroke(2.dp, PsOrange)) else Modifier)
-                        )
+        // 底部：官方预览页底栏只有“编辑”（左）和“[n] 已完成”（右），没有已选缩略图条
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(PsGrey)
+                .navigationBarsPadding()
+                .height(45.dp)
+        ) {
+            Text(
+                "编辑", color = PsWhite, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        cur?.let(onEdit)
                     }
-                }
-            }
-            Box(Modifier.fillMaxWidth().background(PsGrey).navigationBarsPadding().height(45.dp)) {
-                CompleteSelectView(
-                    if (selected.isEmpty()) 0 else selected.size, onDone,
-                    Modifier.align(Alignment.CenterEnd).padding(end = 15.dp)
-                )
-            }
+                    .padding(horizontal = 15.dp, vertical = 10.dp)
+            )
+            CompleteSelectView(
+                if (selected.isEmpty()) 0 else selected.size, onDone,
+                Modifier.align(Alignment.CenterEnd).padding(end = 15.dp)
+            )
         }
     }
 }
