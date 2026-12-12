@@ -90,14 +90,17 @@ fun TableOpSheet(
                     if (isRow) R.drawable.tbl_menu_down else R.drawable.tbl_menu_right,
                     onAddAfter
                 )
-                TableOpCard(if (isRow) "删除当前行" else "删除当前列", null, onDelete)
+                // 官方删除项没有图标；按要求补一个垃圾桶图标（复用官方工具栏的删除图标，着色成与其他图标同灰）。
+                TableOpCard(if (isRow) "删除当前行" else "删除当前列", R.drawable.tb_delete, onDelete, Color(0xFF535353))
             }
         }
     }
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.TableOpCard(label: String, icon: Int?, onClick: () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.TableOpCard(
+    label: String, icon: Int?, onClick: () -> Unit, lightTint: Color = Color.Unspecified
+) {
     val palette = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -120,7 +123,7 @@ private fun androidx.compose.foundation.layout.RowScope.TableOpCard(label: Strin
         if (icon != null) {
             Icon(
                 painterResource(icon), contentDescription = null,
-                tint = if (palette.isDark) palette.icon else Color.Unspecified,
+                tint = if (palette.isDark) palette.icon else lightTint,
                 modifier = Modifier.size(24.dp)
             )
         } else {
