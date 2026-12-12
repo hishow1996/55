@@ -60,6 +60,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.calculatePan
+import androidx.compose.ui.input.pointer.calculateZoom
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -91,7 +97,11 @@ import java.io.File
  *   键盘上方工具栏“图片” → 相册选择页（相机胶卷 ⌄ / 取消）→ 点缩略图或“预览”进预览页（i/N、右上角绿勾、
  *   编辑 / 已完成）→ “编辑”进入标注页（画笔 / 文字 / 马赛克 / 裁剪，沿用 ImageAnnotationEditor）→ 已完成。
  * 颜色：栏 #393A3E、网格底黑、绿勾 #00C25C、橙色强调 #FA632C、不可用灰 #9B9CA0。
- * 一个节点只挂一张图，所以最多选 1 张。
+ * 文案与行为取自官方 APK 内置的 PictureSelector（res/values-zh-rCN：ps_*）：
+ *   最多选 9 张（PictureSelector 默认），超出提示“你最多只能选择9张照片”；相册名“相机胶卷”，列表项“名称 (数量)”；
+ *   空相册“这里空空如也…”；图片标签“动图 / 长图 / webp”；预览 i/N、可双指缩放、图片损坏提示“图片已损坏”；
+ *   相册权限被拒：“提示 / 读取内存卡权限被拒绝 / 去设置 / 我知道了”。
+ * 一个节点只挂一张图：选多张时，第一张挂在当前节点，其余按选择顺序依次新建同级节点各挂一张。
  */
 
 private val BarBg = Color(0xFF393A3E)
@@ -99,10 +109,23 @@ private val PickGreen = Color(0xFF00C25C)
 private val PickOrange = Color(0xFFFA632C)
 private val PickGray = Color(0xFF9B9CA0)
 
-/** 一个节点只能挂一张图。 */
-private const val MaxSelect = 1
+/** 最多选 9 张（PictureSelector 默认 maxSelectNum）。 */
+private const val MaxSelect = 9
 
-private data class GalleryImage(val id: Long, val uri: Uri, val bucketId: Long, val bucketName: String)
+private data class GalleryImage(
+    val id: Long,
+    val uri: Uri,
+    val bucketId: Long,
+    val bucketName: String,
+    val mime: String,
+    val width: Int,
+    val height: Int
+) {
+    val isGif get() = mime.equals("image/gif", ignoreCase = true)
+    val isWebp get() = mime.equals("image/webp", ignoreCase = true)
+    /** 长图：长宽比 ≥ 3（PictureSelector 的“长图”标签）。 */
+    val isLong get() = width > 0 && height > 0 && (height >= width * 3 || width >= height * 3)
+}
 
 private data class GalleryAlbum(val bucketId: Long?, val name: String, val images: List<GalleryImage>)
 
@@ -110,14 +133,13 @@ private enum class PickerPage { GRID, PREVIEW, EDIT }
 
 /**
  * 相册选择 → 预览 → 编辑 的完整流程。
- * - [onDone]：返回图片在私有目录里的相对路径（可直接写进 node.imagePath）。
- * - [onPermissionDenied]：用户拒绝相册权限；调用方回退到系统选图器。
+ * - [onDone]：按选择顺序返回图片在私有目录里的相对路径（可直接写进 node.imagePath）。
+ * - 用户拒绝相册权限：弹官方的“提示 / 读取内存卡权限被拒绝”对话框（去设置 / 我知道了）。
  */
 @Composable
 fun ImagePickerFlow(
     onDismiss: () -> Unit,
-    onPermissionDenied: () -> Unit,
-    onDone: (String) -> Unit
+    onDone: (List<String>) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -126,8 +148,9 @@ fun ImagePickerFlow(
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED)
     }
+    var showDenied by remember { mutableStateOf(false) }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) granted = true else onPermissionDenied()
+        if (ok) granted = true else showDenied = true
     }
     LaunchedEffect(Unit) { if (!granted) permLauncher.launch(perm) }
 
@@ -159,19 +182,23 @@ fun ImagePickerFlow(
     fun toggle(img: GalleryImage) {
         selected = when {
             selected.any { it.id == img.id } -> selected.filter { it.id != img.id }
-            selected.size >= MaxSelect -> { toast("最多选择 $MaxSelect 张图片"); selected }
+            selected.size >= MaxSelect -> { toast("你最多只能选择${MaxSelect}张照片"); selected }
             else -> selected + img
         }
     }
 
     fun finish() {
-        val img = selected.firstOrNull() ?: return
-        if (finishing) return
+        if (selected.isEmpty() || finishing) return
         finishing = true
+        val picks = selected
         scope.launch {
-            val path = edited[img.id] ?: withContext(Dispatchers.IO) { copyImageToPrivate(context, img.uri) }
+            val paths = ArrayList<String>()
+            for (img in picks) {
+                val path = edited[img.id] ?: withContext(Dispatchers.IO) { copyImageToPrivate(context, img.uri) }
+                if (path != null) paths.add(path)
+            }
             finishing = false
-            if (path != null) onDone(path) else toast("图片保存失败")
+            if (paths.isNotEmpty()) onDone(paths) else toast("图片保存失败")
         }
     }
 
@@ -218,7 +245,31 @@ fun ImagePickerFlow(
         camera.launch(u)
     }
 
-    if (!granted) return
+    if (!granted) {
+        if (showDenied) {
+            // 官方（PictureSelector）：ps_prompt / ps_jurisdiction / ps_go_setting / ps_know
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = onDismiss,
+                title = { Text("提示") },
+                text = { Text("读取内存卡权限被拒绝") },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                    .setData(Uri.fromParts("package", context.packageName, null))
+                            )
+                        }
+                        onDismiss()
+                    }) { Text("去设置") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = onDismiss) { Text("我知道了") }
+                }
+            )
+        }
+        return
+    }
 
     Dialog(
         onDismissRequest = {
@@ -372,6 +423,7 @@ private fun PickerGrid(
         }
         Spacer(Modifier.height(1.dp).background(Color.Black))
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            androidx.compose.runtime.key(albumIndex) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
                 modifier = Modifier.fillMaxSize().background(Color.Black),
@@ -405,8 +457,33 @@ private fun PickerGrid(
                                 drawPickCircle(isSel, Offset(size.width - 18.dp.toPx(), 18.dp.toPx()), 9.7.dp.toPx())
                             }
                         }
+                        // 图片标签（PictureSelector：动图 / 长图 / webp），左下角。
+                        val tag = when {
+                            im.isGif -> "动图"
+                            im.isWebp -> "webp"
+                            im.isLong -> "长图"
+                            else -> null
+                        }
+                        if (tag != null) {
+                            Text(
+                                tag, color = Color.White, fontSize = 10.sp,
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(4.dp)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                                    .background(Color.Black.copy(alpha = 0.5f))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
                     }
                 }
+            }
+            }
+            if (album.images.isEmpty()) {
+                Text(
+                    "这里空空如也…", color = PickGray, fontSize = 14.sp,
+                    modifier = Modifier.align(Alignment.Center)
+                )
             }
             if (showAlbums) {
                 Box(
@@ -442,9 +519,8 @@ private fun PickerGrid(
                                     }
                                 }
                                 Spacer(Modifier.width(14.dp))
-                                Text(a.name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f))
-                                Text("${a.images.size}", color = PickGray, fontSize = 13.sp)
+                                Text("${a.name} (${a.images.size})", color = Color.White, fontSize = 15.sp, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 if (i == albumIndex) {
                                     Spacer(Modifier.width(12.dp))
                                     Canvas(Modifier.size(14.dp)) {
@@ -515,6 +591,7 @@ private fun PickerPreview(
     }
     val pager = rememberPagerState(initialPage = startIndex.coerceIn(0, list.size - 1)) { list.size }
     val current = list[pager.currentPage.coerceIn(0, list.size - 1)]
+    var zoomed by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -553,18 +630,19 @@ private fun PickerPreview(
                 }
             }
         }
-        HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { p ->
+        HorizontalPager(
+            state = pager,
+            userScrollEnabled = !zoomed,
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) { p ->
             val img = list[p]
             val model: Any = edited[img.id]?.let { privateImageFile(context, it) } ?: img.uri
-            AsyncImage(
-                model = model, contentDescription = null,
-                contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()
-            )
+            ZoomableImage(model = model, onZoomChanged = { zoomed = it })
         }
         BottomBar(
             left = "编辑",
-            leftEnabled = true,
-            leftColor = Color.White,
+            leftEnabled = !current.isGif, // 动图不能标注
+            leftColor = if (current.isGif) PickGray else Color.White,
             count = selected.size,
             onLeft = { onEdit(current) },
             onRight = onDone
@@ -575,6 +653,71 @@ private fun PickerPreview(
 // ---------------------------------------------------------------------------------------------
 // 公共部件
 // ---------------------------------------------------------------------------------------------
+
+/** 预览大图：双指缩放（1~5 倍）、放大后可拖动、双击在 1 倍与 2.5 倍间切换；加载失败显示“图片已损坏”。 */
+@Composable
+private fun ZoomableImage(model: Any, onZoomChanged: (Boolean) -> Unit) {
+    var scale by remember(model) { mutableStateOf(1f) }
+    var offset by remember(model) { mutableStateOf(Offset.Zero) }
+    var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    var failed by remember(model) { mutableStateOf(false) }
+    fun clampOffset(o: Offset, s: Float): Offset {
+        val maxX = box.width * (s - 1f) / 2f
+        val maxY = box.height * (s - 1f) / 2f
+        return Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .androidx_onSize { box = it }
+            .pointerInput(model) {
+                androidx.compose.foundation.gestures.detectTapGestures(onDoubleTap = {
+                    scale = if (scale > 1.01f) 1f else 2.5f
+                    offset = Offset.Zero
+                    onZoomChanged(scale > 1.01f)
+                })
+            }
+            .pointerInput(model) {
+                androidx.compose.foundation.gestures.awaitEachGesture {
+                    androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val multi = event.changes.size > 1
+                        if (multi || scale > 1.01f) {
+                            val z = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            scale = (scale * z).coerceIn(1f, 5f)
+                            offset = if (scale > 1.01f) clampOffset(offset + pan, scale) else Offset.Zero
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            onZoomChanged(scale > 1.01f)
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (failed) {
+            Text("图片已损坏", color = PickGray, fontSize = 14.sp)
+        } else {
+            AsyncImage(
+                model = model, contentDescription = null,
+                contentScale = ContentScale.Fit,
+                onError = { failed = true },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    }
+            )
+        }
+    }
+}
+
+private fun Modifier.androidx_onSize(onSize: (androidx.compose.ui.unit.IntSize) -> Unit): Modifier =
+    this.onSizeChanged(onSize)
 
 @Composable
 private fun BottomBar(
@@ -693,7 +836,10 @@ private suspend fun queryGalleryImages(context: Context): List<GalleryImage> = w
             MediaStore.Images.Media._ID,
             MediaStore.Images.Media.BUCKET_ID,
             MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
-            MediaStore.Images.Media.SIZE
+            MediaStore.Images.Media.SIZE,
+            MediaStore.Images.Media.MIME_TYPE,
+            MediaStore.Images.Media.WIDTH,
+            MediaStore.Images.Media.HEIGHT
         )
         context.contentResolver.query(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI, proj,
@@ -703,6 +849,9 @@ private suspend fun queryGalleryImages(context: Context): List<GalleryImage> = w
             val iId = c.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
             val iBucket = c.getColumnIndexOrThrow(MediaStore.Images.Media.BUCKET_ID)
             val iName = c.getColumnIndexOrThrow(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+            val iMime = c.getColumnIndexOrThrow(MediaStore.Images.Media.MIME_TYPE)
+            val iW = c.getColumnIndexOrThrow(MediaStore.Images.Media.WIDTH)
+            val iH = c.getColumnIndexOrThrow(MediaStore.Images.Media.HEIGHT)
             while (c.moveToNext()) {
                 val id = c.getLong(iId)
                 out.add(
@@ -710,7 +859,10 @@ private suspend fun queryGalleryImages(context: Context): List<GalleryImage> = w
                         id = id,
                         uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id),
                         bucketId = c.getLong(iBucket),
-                        bucketName = c.getString(iName) ?: "其他"
+                        bucketName = c.getString(iName) ?: "其他",
+                        mime = c.getString(iMime) ?: "image/*",
+                        width = c.getInt(iW),
+                        height = c.getInt(iH)
                     )
                 )
             }
