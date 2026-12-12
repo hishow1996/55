@@ -2309,9 +2309,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(58.dp)
+                            // 官方标题块比旧版高 1dp（第一行正文整体下移 3px）；顶部内边距同步减 1dp，标题文字位置不变。
+                            .height(59.dp)
                             .rowEndStrip(palette.isDark)
-                            .padding(start = 8.dp, top = 11.dp, end = 20.dp),
+                            .padding(start = 8.dp, top = 10.dp, end = 20.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                     BasicTextField(
@@ -2323,6 +2324,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         textStyle = TextStyle(
                             color = palette.text,
                             fontSize = titleFontSizeSp(fontSizePref).sp,
+                            // 官方光标高 30dp（24sp x 1.25），旧版 28dp。
+                            lineHeight = (titleFontSizeSp(fontSizePref) * 1.25f).sp,
                             fontWeight = FontWeight.Medium
                         ),
                         modifier = Modifier
@@ -3496,7 +3499,10 @@ private fun NodeRow(
     // 缩进引导线（对照 G9/G12/G13）：子节点左侧竖线，从父圆点连到子圆点；
     // 有子节点且未折叠时，从本行圆点向下画到行底；有描述（或正在编辑描述）时
     // 也从圆点向下画同样的竖线覆盖描述区（对照官方图一/图二）。
-    val guideColor = palette.divider
+    // 官方实测（同机截图）：引导线 1dp 宽、颜色 #DFE0E3；每级缩进 26dp；
+    // 线画在父圆点正下方，从“父行底”一直连到最后一个后代行底，父圆点与线之间留空；
+    // 行高 31.67dp（旧版 33.3dp），圆点中心距行顶 15.33dp。
+    val guideColor = if (palette.isDark) palette.divider else Color(0xFFDFE0E3)
     Column(
         Modifier
             .fillMaxWidth()
@@ -3524,13 +3530,16 @@ private fun NodeRow(
             )
             .drawBehind {
                 val lineW = 1.dp.toPx()
-                val bulletY = 16.dp.toPx()
-                if (flat.depth > 0) {
-                    val parentX = ((flat.depth - 1) * 30 + 12).dp.toPx()
-                    drawLine(guideColor, Offset(parentX, 0f), Offset(parentX, bulletY), strokeWidth = lineW)
+                val bulletY = 15.33.dp.toPx()
+                // 每个祖先层级各画一条贯穿本行的竖线：相邻行首尾相接，
+                // 整体就是“父行底 → 最后一个后代行底”的连续引导线。
+                for (level in 0 until flat.depth) {
+                    val ax = (level * 26 + 12).dp.toPx()
+                    drawLine(guideColor, Offset(ax, 0f), Offset(ax, size.height), strokeWidth = lineW)
                 }
-                if ((flat.hasChildren && !node.collapsed) || node.desc.isNotBlank() || isDescEditing || node.imagePath != null) {
-                    val selfX = (flat.depth * 30 + 12).dp.toPx()
+                // 本节点有描述 / 图片时，线从自己的圆点往下盖住描述区（保持旧行为）。
+                if (node.desc.isNotBlank() || isDescEditing || node.imagePath != null) {
+                    val selfX = (flat.depth * 26 + 12).dp.toPx()
                     drawLine(guideColor, Offset(selfX, bulletY), Offset(selfX, size.height), strokeWidth = lineW)
                 }
             }
@@ -3546,7 +3555,7 @@ private fun NodeRow(
                     })
                 } else Modifier
             )
-            .padding(start = (flat.depth * 30).dp, top = 4.5.dp, bottom = 4.5.dp, end = 20.dp)
+            .padding(start = (flat.depth * 26).dp, top = 3.33.dp, bottom = 4.33.dp, end = 20.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
             // 拖拽手柄默认不显示：长按圆点后出现，上下拖动换位（幕布样式）。
@@ -3645,6 +3654,7 @@ private fun NodeRow(
             Column(
                 Modifier
                     .weight(1f)
+                    .padding(top = 0.8.dp)
                     .clickable(enabled = multiSelecting) { onRowSelectToggle(node) }
             ) {
                 if (masked) {
@@ -3690,15 +3700,8 @@ private fun NodeRow(
                             },
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                             keyboardActions = KeyboardActions(onNext = { onEnter(node, textValue.text) }),
-                            decorationBox = { inner ->
-                                // 空子节点占位“添加”（对照 122442）；根级空节点无占位；有图片的空节点不占位。
-                                if (textValue.text.isEmpty() && flat.depth > 0 && node.imagePath == null) {
-                                    Box {
-                                        Text("添加", color = palette.hint, fontSize = fontSize.sp)
-                                        inner()
-                                    }
-                                } else inner()
-                            },
+                            // 官方：空节点圆点后面没有任何占位字（旧版空子节点会显示灰色“添加”，已删除）。
+                            decorationBox = { inner -> inner() },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusRequester(focusRequester)
