@@ -3766,12 +3766,12 @@ private fun NodeRow(
                     )
                 } else if (readOnly) {
                     // 阅读模式：只读展示，不聚焦、不出光标、不弹键盘；匹配文字橙色高亮（对照官方图12）。
+                    // 排版必须和编辑模式（BasicTextField，无内边距）完全一致：官方阅读模式只是锁定编辑，
+                    // 页面排版不变。旧版这里多了 4dp 上下内边距，所以切到阅读模式每一行都变高、文字也比圆点低。
                     Text(
                         text = highlightSearchMatches(AnnotatedString(textValue.text), searchQuery),
                         style = textStyle,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
+                        modifier = Modifier.fillMaxWidth()
                     )
                 } else {
                     // 官方光标（对照官方 114324）：1dp 细线、高度 = 1.2 倍字号、500ms 闪烁；
