@@ -41,7 +41,9 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiaobu.app.ui.ArrowBackGlyph
@@ -68,6 +70,9 @@ class FileDragState {
 
     /** 手指在列表容器内的位置（本地坐标，px）。 */
     var pointer by mutableStateOf(Offset.Zero)
+
+    /** 拖动开始时手指的位置：松手没被接收时，卡片飞回这里（系统拖拽的“原位”）。 */
+    var origin by mutableStateOf(Offset.Zero)
 
     /** 插入线（本地坐标），null=不显示。 */
     var lineRect by mutableStateOf<Rect?>(null)
@@ -308,6 +313,56 @@ fun DragShadowCard(
                 content()
             }
         }
+    }
+}
+
+/** 松手没被接收时飞回起点的“残影”卡片。 */
+class DragGhost(
+    val doc: com.xiaobu.app.data.Doc,
+    val from: Offset,
+    val to: Offset,
+    val durationMs: Int
+)
+
+/**
+ * 拖动卡片（跟手 / 飞回共用）：官方实测 = “白色悬浮卡”（屏宽 - 4dp × 63.6dp）× 0.629，透明度 0.7，
+ * 手指（center）在卡片正中间。宫格模式无官方实测，沿用 157×138dp × 0.7。
+ */
+@Composable
+fun DragCardOverlay(
+    doc: com.xiaobu.app.data.Doc,
+    viewMode: Int,
+    boxWidthPx: Int,
+    density: Density,
+    center: () -> Offset,
+    alpha: () -> Float
+) {
+    val boxWDp = with(density) { boxWidthPx.toDp() }
+    val cardScale = if (viewMode == 0) 0.629f else 0.7f
+    val cardWDp = if (viewMode == 0) (boxWDp - 4.dp).coerceAtLeast(0.dp) else 157.dp
+    val cardHDp = if (viewMode == 0) 63.6.dp else 138.dp
+    val cwPx = with(density) { cardWDp.toPx() } * cardScale
+    val chPx = with(density) { cardHDp.toPx() } * cardScale
+    DragShadowCard(
+        rowWidth = cardWDp,
+        rowHeight = cardHDp,
+        scale = cardScale,
+        // 列表：行内容用整行宽，左移 2dp、上提 2.5dp 与悬浮卡对齐；宫格原样。
+        contentWidth = if (viewMode == 0) boxWDp else cardWDp,
+        contentShiftX = if (viewMode == 0) (-2).dp else 0.dp,
+        contentShiftY = if (viewMode == 0) (-2.5).dp else 0.dp,
+        modifier = Modifier
+            .offset {
+                val c = center()
+                IntOffset((c.x - cwPx * 0.5f).toInt(), (c.y - chPx * 0.5f).toInt())
+            }
+            .graphicsLayer { this.alpha = alpha() }
+    ) {
+        if (viewMode == 0) DocRow(doc = doc)
+        else DocGridCard(
+            doc = doc, selecting = false, selected = false,
+            onClick = {}, onLongClick = {}, onMoreClick = {}
+        )
     }
 }
 

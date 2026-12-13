@@ -243,6 +243,22 @@ fun HomeScreen(nav: NavActions) {
     }
     val itemAnimOn = dragState.active || dragAnimating
     val itemMoveEasing = remember { androidx.compose.animation.core.CubicBezierEasing(0.42f, 0f, 0.58f, 1f) }
+
+    // 官方拖动用的是系统拖拽：松手没被接收（拖到“取消”/空白处）时，拖动卡片会飞回开始拖动的位置，
+    // 时长 195ms + 路程/屏幕对角线 × 180ms（195~375ms），减速曲线 (0.33,0,0.67,1)，透明度 0.7 → 0.35；
+    // 被接收（调整顺序 / 移入文件夹）则直接消失。
+    var dragGhost by remember { mutableStateOf<DragGhost?>(null) }
+    val ghostProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    val ghostEasing = remember { androidx.compose.animation.core.CubicBezierEasing(0.33f, 0f, 0.67f, 1f) }
+    LaunchedEffect(dragGhost) {
+        val g = dragGhost ?: return@LaunchedEffect
+        ghostProgress.snapTo(0f)
+        ghostProgress.animateTo(
+            1f,
+            androidx.compose.animation.core.tween(g.durationMs, easing = ghostEasing)
+        )
+        dragGhost = null
+    }
     var shareDoc by remember { mutableStateOf<Doc?>(null) }
 
     val currentParentId = folderStack.lastOrNull()?.id
@@ -381,23 +397,37 @@ fun HomeScreen(nav: NavActions) {
         val target = shownDocs.getOrNull(idx)
         val moving = displayDocs.filter { it.id in ids }
         val rest = shownDocs
+        val ghostDoc = dragState.dragDoc
+        val ghostFrom = dragState.pointer
+        val ghostTo = dragState.origin
         dragState.reset()
+        var accepted = false
         // 官方：拖到“取消”上 / 空白处 / 被系统取消 → 文件恢复原位，什么都不改。
-        if (canceled || overCancel || idx < 0 || moving.isEmpty()) return
-        if (wantMove) {
-            if (target != null && target.isFolder) {
+        if (!(canceled || overCancel || idx < 0 || moving.isEmpty())) {
+            if (wantMove) {
+                if (target != null && target.isFolder) {
+                    accepted = true
+                    scope.launch {
+                        moving.forEach { repo.moveDoc(it, target.id) }
+                        toast("移动成功")
+                    }
+                }
+            } else if (wantReorder) {
+                accepted = true
+                val insertAt = (after + 1).coerceIn(0, rest.size)
+                val newOrder = rest.toMutableList().also { it.addAll(insertAt, moving) }
                 scope.launch {
-                    moving.forEach { repo.moveDoc(it, target.id) }
-                    toast("移动成功")
+                    newOrder.forEachIndexed { i, d -> repo.docs.setManualOrder(d.id, i + 1) }
+                    toast("调整顺序成功")
                 }
             }
-        } else if (wantReorder) {
-            val insertAt = (after + 1).coerceIn(0, rest.size)
-            val newOrder = rest.toMutableList().also { it.addAll(insertAt, moving) }
-            scope.launch {
-                newOrder.forEachIndexed { i, d -> repo.docs.setManualOrder(d.id, i + 1) }
-                toast("调整顺序成功")
-            }
+        }
+        if (!accepted && ghostDoc != null) {
+            val dm = context.resources.displayMetrics
+            val diag = kotlin.math.hypot(dm.widthPixels.toFloat(), dm.heightPixels.toFloat())
+            val dist = (ghostFrom - ghostTo).getDistance()
+            val ms = 195 + (dist / diag * (375 - 195)).toInt().coerceIn(0, 180)
+            dragGhost = DragGhost(ghostDoc, ghostFrom, ghostTo, ms)
         }
     }
 
@@ -801,6 +831,7 @@ fun HomeScreen(nav: NavActions) {
                                 dragState.dragDoc = doc
                                 dragState.dragIds = setOf(doc.id)
                                 dragState.pressedId = null
+                                dragState.origin = p
                                 dragState.active = true
                                 dragHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 updateDragHover(p)
@@ -959,34 +990,28 @@ fun HomeScreen(nav: NavActions) {
                         // 跟手的文件卡片：官方实测 = “白色悬浮卡”（屏宽 - 4dp × 63.6dp）× 0.629，透明度 0.7，手指在正中间。
                         val dd = dragState.dragDoc
                         if (dd != null) {
-                            val boxWDp = with(dragDen) { dragBoxSize.width.toDp() }
-                            val cardScale = if (viewMode == 0) 0.629f else 0.7f
-                            val cardWDp = if (viewMode == 0) (boxWDp - 4.dp).coerceAtLeast(0.dp) else 157.dp
-                            val cardHDp = if (viewMode == 0) 63.6.dp else 138.dp
-                            val cwPx = with(dragDen) { cardWDp.toPx() } * cardScale
-                            val chPx = with(dragDen) { cardHDp.toPx() } * cardScale
-                            DragShadowCard(
-                                rowWidth = cardWDp,
-                                rowHeight = cardHDp,
-                                scale = cardScale,
-                                // 列表：行内容用整行宽，左移 2dp、上提 2.5dp 与悬浮卡对齐；宫格原样。
-                                contentWidth = if (viewMode == 0) boxWDp else cardWDp,
-                                contentShiftX = if (viewMode == 0) (-2).dp else 0.dp,
-                                contentShiftY = if (viewMode == 0) (-2.5).dp else 0.dp,
-                                modifier = Modifier.offset {
-                                    IntOffset(
-                                        (dragState.pointer.x - cwPx * 0.5f).toInt(),
-                                        (dragState.pointer.y - chPx * 0.5f).toInt()
-                                    )
-                                }
-                            ) {
-                                if (viewMode == 0) DocRow(doc = dd)
-                                else DocGridCard(
-                                    doc = dd, selecting = false, selected = false,
-                                    onClick = {}, onLongClick = {}, onMoreClick = {}
-                                )
-                            }
+                            DragCardOverlay(
+                                doc = dd, viewMode = viewMode, boxWidthPx = dragBoxSize.width,
+                                density = dragDen,
+                                center = { dragState.pointer },
+                                alpha = { 1f }
+                            )
                         }
+                    }
+                    // 松手没被接收：卡片飞回起点（减速曲线），边飞边淡到一半透明。
+                    dragGhost?.let { g ->
+                        DragCardOverlay(
+                            doc = g.doc, viewMode = viewMode, boxWidthPx = dragBoxSize.width,
+                            density = dragDen,
+                            center = {
+                                val t = ghostProgress.value
+                                Offset(
+                                    g.from.x + (g.to.x - g.from.x) * t,
+                                    g.from.y + (g.to.y - g.from.y) * t
+                                )
+                            },
+                            alpha = { 1f - 0.5f * ghostProgress.value }
+                        )
                     }
                     }
                 } else {
@@ -1613,7 +1638,7 @@ private fun ShortcutCard(doc: Doc, modifier: Modifier = Modifier, onClick: () ->
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun DocGridCard(
+internal fun DocGridCard(
     doc: Doc,
     highlighted: Boolean = false,
     selecting: Boolean,
