@@ -258,7 +258,7 @@ fun DragHeaderBar(
 
 /**
  * 跟手的文件卡片：官方把被拖的行截图缩到 0.7 倍，圆角 8dp，带阴影；
- * 手指落在卡片横向 80% / 纵向 30% 处（官方 rf.a 的触点）。
+ * 手指在卡片正中间（官方实测），卡片中心跟着手指走。
  */
 @Composable
 fun DragShadowCard(rowWidth: Dp, rowHeight: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {

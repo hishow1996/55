@@ -920,13 +920,13 @@ fun HomeScreen(nav: NavActions) {
                                     .background(DragLineColor)
                             )
                         }
-                        // 跟手的 0.7 倍文件卡片（手指落在卡片横 80% / 纵 30% 处）
+                        // 跟手的 0.7 倍文件卡片（官方实测：手指在卡片正中间，卡片中心跟着手指走；列表卡片高 40dp ≈ 57dp×0.7）
                         val dd = dragState.dragDoc
                         if (dd != null) {
                             val cardWDp = if (viewMode == 0)
                                 with(dragDen) { (dragBoxSize.width - 40.dp.toPx()).coerceAtLeast(0f).toDp() }
                             else 157.dp
-                            val cardHDp = if (viewMode == 0) 63.dp else 138.dp
+                            val cardHDp = if (viewMode == 0) 57.dp else 138.dp
                             val cwPx = with(dragDen) { cardWDp.toPx() } * 0.7f
                             val chPx = with(dragDen) { cardHDp.toPx() } * 0.7f
                             DragShadowCard(
@@ -934,8 +934,8 @@ fun HomeScreen(nav: NavActions) {
                                 rowHeight = cardHDp,
                                 modifier = Modifier.offset {
                                     IntOffset(
-                                        (dragState.pointer.x - cwPx * 0.8f).toInt(),
-                                        (dragState.pointer.y - chPx * 0.3f).toInt()
+                                        (dragState.pointer.x - cwPx * 0.5f).toInt(),
+                                        (dragState.pointer.y - chPx * 0.5f).toInt()
                                     )
                                 }
                             ) {
