@@ -3655,7 +3655,7 @@ private fun NodeRow(
                     val selfX = (flat.depth * 26 + 12).dp.toPx()
                     val hasDesc = node.desc.isNotBlank() || isDescEditing
                     val startY = if (hasDesc && node.imagePath == null && descTopPx >= 0f) {
-                        descTopPx + 7.5.dp.toPx()
+                        descTopPx + 4.33.dp.toPx()
                     } else bulletY
                     drawLine(guideColor, Offset(selfX, startY), Offset(selfX, size.height), strokeWidth = lineW)
                 }
@@ -3928,6 +3928,21 @@ private fun NodeRow(
                             decorationBox = { inner -> inner() },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                // 官方：刚点“描述”图标时的浅灰长条底（高 24.33dp = 整个描述块，右侧缩 12dp），淡去后只剩光标
+                                .drawBehind {
+                                    if (descFlashBg.alpha > 0f) {
+                                        drawRect(
+                                            descFlashBg,
+                                            Offset(0f, 4.33.dp.toPx()),
+                                            Size(size.width - 12.dp.toPx(), 24.33.dp.toPx())
+                                        )
+                                    }
+                                }
+                                // 记录描述块顶（含上方留白）在行里的位置，给引导线定起点
+                                .onGloballyPositioned { descAnchor.desc = it; updateDescTop() }
+                                // 官方：描述块紧接正文行，总高 24.33dp，光标垂直居中；留白放在光标绘制之前，
+                                // 否则自绘光标会画在文字上方（旧版光标偏高约 10dp）。
+                                .padding(top = 7.8.dp)
                                 .focusRequester(descFocusRequester)
                                 .then(descCursor.modifier)
                                 .onFocusChanged {
@@ -3941,12 +3956,6 @@ private fun NodeRow(
                                         }
                                     }
                                 }
-                                // 记录描述块顶（含上方留白）在行里的位置，给引导线定起点
-                                .onGloballyPositioned { descAnchor.desc = it; updateDescTop() }
-                                // 官方：描述行在整行（31.67dp 高）之后再留 ~3dp 才开始，比旧版低约 8dp
-                                .padding(top = 10.5.dp)
-                                // 官方：刚点“描述”图标时的浅灰长条底（淡去后只剩光标）
-                                .background(descFlashBg)
                         )
                         }
                     }
@@ -3961,7 +3970,7 @@ private fun NodeRow(
                             .fillMaxWidth()
                             .clickable { onDescEdit(node) }
                             .onGloballyPositioned { descAnchor.desc = it; updateDescTop() }
-                            .padding(top = 10.5.dp)
+                            .padding(top = 7.8.dp)
                     )
                 }
                 // 标签 / 链接 / 提醒
