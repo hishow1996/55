@@ -45,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -208,6 +210,8 @@ private fun FolderImageGlyph(bmp: androidx.compose.ui.graphics.ImageBitmap, modi
 @Composable
 fun DocRow(
     doc: Doc,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
     selected: Boolean = false,
     selecting: Boolean = false,
     showEditPrefix: Boolean = true,
@@ -224,8 +228,17 @@ fun DocRow(
     val selBg = if (palette.isDark) XiaobuColors.Primary.copy(alpha = 0.2f) else Color(0xFFEAEAF6)
     val selLine = if (palette.isDark) XiaobuColors.Primary else Color(0xFF5C5AB6)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            // 官方长按 / 拖动悬停高亮：整行变成白色圆角悬浮卡（左右各缩 2dp，带投影）。
+            .then(
+                if (highlighted) Modifier
+                    .zIndex(1f)
+                    .padding(horizontal = 2.dp)
+                    .shadow(6.dp, RoundedCornerShape(14.dp))
+                    .background(if (palette.isDark) palette.surface else Color.White, RoundedCornerShape(14.dp))
+                else Modifier
+            )
             .then(
                 if (selecting && selected) {
                     Modifier

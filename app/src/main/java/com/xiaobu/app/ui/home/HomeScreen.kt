@@ -10,6 +10,19 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
@@ -209,6 +222,15 @@ fun HomeScreen(nav: NavActions) {
     var sortMode by remember { mutableStateOf(HomeSortPref.get(context)) }
     var showTopMenu by remember { mutableStateOf(false) }
     var showManualSort by remember { mutableStateOf(false) } // 自定义排序面板
+    // 官方：长按文件拖动（换位置 / 拖进文件夹），见 FileDrag.kt
+    val dragState = remember { FileDragState() }
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    var dragBoxRoot by remember { mutableStateOf(Offset.Zero) }
+    var dragBoxSize by remember { mutableStateOf(IntSize.Zero) }
+    var dragCancelRect by remember { mutableStateOf<Rect?>(null) }
+    val dragHaptic = LocalHapticFeedback.current
+    val dragDen = LocalDensity.current
     var shareDoc by remember { mutableStateOf<Doc?>(null) }
 
     val currentParentId = folderStack.lastOrNull()?.id
@@ -241,6 +263,159 @@ fun HomeScreen(nav: NavActions) {
 
     fun toast(msg: String) =
         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+
+    // ---------- 官方文件拖动（rf.d）：仅“自定义排序”时可调整顺序，其余排序只能拖进文件夹 ----------
+    val reorderEnabled = sortMode == 3
+    // 拖动时被拖的文件从列表里“抽走”（官方 m0）
+    val shownDocs = if (dragState.active) displayDocs.filter { it.id !in dragState.dragIds } else displayDocs
+    val dragDefaultTitle = if (reorderEnabled) "调整顺序或移动至" else "移动至"
+
+    fun dragHitAt(p: Offset): DragHit? {
+        if (viewMode == 0) {
+            for (info in listState.layoutInfo.visibleItemsInfo) {
+                val top = info.offset.toFloat()
+                val bottom = top + info.size
+                if (p.y >= top && p.y < bottom && info.index in shownDocs.indices) {
+                    return DragHit(info.index, Rect(0f, top, dragBoxSize.width.toFloat(), bottom))
+                }
+            }
+        } else {
+            for (info in gridState.layoutInfo.visibleItemsInfo) {
+                val l = info.offset.x.toFloat()
+                val t = info.offset.y.toFloat()
+                val r = l + info.size.width
+                val b = t + info.size.height
+                if (p.x >= l && p.x < r && p.y >= t && p.y < b && info.index in shownDocs.indices) {
+                    return DragHit(info.index, Rect(l, t, r, b))
+                }
+            }
+        }
+        return null
+    }
+
+    fun updateDragHover(p: Offset) {
+        dragState.pointer = p
+        val over = dragCancelRect?.contains(p + dragBoxRoot) == true
+        if (over != dragState.overCancel) {
+            dragState.overCancel = over
+            if (over) dragHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            dragState.title = if (over) "取消" else null
+        }
+        val inside = p.x >= 0f && p.y >= 0f && p.x <= dragBoxSize.width && p.y <= dragBoxSize.height
+        val hit = if (over || !inside) null else dragHitAt(p)
+        if (hit == null) {
+            dragState.clearHover()
+            return
+        }
+        val d = dragDen.density
+        val r = hit.rect
+        val quarter = r.height / 4f // 官方宫格也用高度的 1/4
+        var after = Int.MIN_VALUE
+        var line: Rect? = null
+        var vertical = false
+        if (reorderEnabled) {
+            if (viewMode == 0) {
+                if (p.y - r.top < quarter) {
+                    after = hit.index - 1
+                    line = Rect(16f * d, r.top - 1f * d, r.right - 16f * d, r.top + 1f * d)
+                } else if (r.bottom - p.y < quarter) {
+                    after = hit.index
+                    line = Rect(16f * d, r.bottom - 1f * d, r.right - 16f * d, r.bottom + 1f * d)
+                }
+            } else {
+                vertical = true
+                if (p.x - r.left < quarter) {
+                    after = hit.index - 1
+                    line = Rect(r.left - 6f * d, r.top + 16f * d, r.left - 4f * d, r.top + 122f * d)
+                } else if (r.right - p.x < quarter) {
+                    after = hit.index
+                    line = Rect(r.right + 4f * d, r.top + 16f * d, r.right + 6f * d, r.top + 122f * d)
+                }
+            }
+        }
+        dragState.hoverIndex = hit.index
+        if (after != Int.MIN_VALUE) {
+            // 调整顺序：显示紫色插入线，不高亮文件夹
+            dragState.wantReorder = true
+            dragState.wantMove = false
+            dragState.insertAfter = after
+            dragState.moveTargetId = null
+            dragState.lineRect = line
+            dragState.lineVertical = vertical
+            dragState.title = "调整顺序"
+        } else {
+            // 中间一半：移动到该条目（只有文件夹才有效）
+            dragState.wantReorder = false
+            dragState.wantMove = true
+            dragState.lineRect = null
+            val target = shownDocs.getOrNull(hit.index)
+            if (target != null && target.isFolder) {
+                dragState.moveTargetId = target.id
+                dragState.title = "移动至“" + target.title.ifBlank { "无标题" } + "”"
+            } else {
+                dragState.moveTargetId = null
+                dragState.title = null
+            }
+        }
+    }
+
+    fun finishDrag(canceled: Boolean) {
+        val overCancel = dragState.overCancel
+        val wantMove = dragState.wantMove
+        val wantReorder = dragState.wantReorder
+        val idx = dragState.hoverIndex
+        val after = dragState.insertAfter
+        val ids = dragState.dragIds
+        val target = shownDocs.getOrNull(idx)
+        val moving = displayDocs.filter { it.id in ids }
+        val rest = shownDocs
+        dragState.reset()
+        // 官方：拖到“取消”上 / 空白处 / 被系统取消 → 文件恢复原位，什么都不改。
+        if (canceled || overCancel || idx < 0 || moving.isEmpty()) return
+        if (wantMove) {
+            if (target != null && target.isFolder) {
+                scope.launch {
+                    moving.forEach { repo.moveDoc(it, target.id) }
+                    toast("移动成功")
+                }
+            }
+        } else if (wantReorder) {
+            val insertAt = (after + 1).coerceIn(0, rest.size)
+            val newOrder = rest.toMutableList().also { it.addAll(insertAt, moving) }
+            scope.launch {
+                newOrder.forEachIndexed { i, d -> repo.docs.setManualOrder(d.id, i + 1) }
+                toast("调整顺序成功")
+            }
+        }
+    }
+
+    val dragHoverUpdater = rememberUpdatedState<(Offset) -> Unit>({ updateDragHover(it) })
+    // 官方 rf.d$b：手指离列表上下边缘 200px 内自动滚动，速度随靠近程度增大，最大 40px/帧。
+    LaunchedEffect(dragState.active) {
+        if (!dragState.active) return@LaunchedEffect
+        while (true) {
+            withFrameNanos { }
+            val h = (if (viewMode == 0) listState.layoutInfo.viewportSize.height else gridState.layoutInfo.viewportSize.height).toFloat()
+            val y = dragState.pointer.y
+            val ratio = when {
+                y < 200f -> -((200f - y) / 200f).coerceAtMost(1f)
+                y > h - 200f -> ((y + 200f - h) / 200f).coerceAtMost(1f)
+                else -> 0f
+            }
+            val delta = (ratio * 40f).toInt()
+            if (delta != 0) {
+                val canScroll = if (viewMode == 0) {
+                    if (delta > 0) listState.canScrollForward else listState.canScrollBackward
+                } else {
+                    if (delta > 0) gridState.canScrollForward else gridState.canScrollBackward
+                }
+                if (canScroll) {
+                    if (viewMode == 0) listState.scrollBy(delta.toFloat()) else gridState.scrollBy(delta.toFloat())
+                    dragHoverUpdater.value(dragState.pointer)
+                }
+            }
+        }
+    }
 
     /** 打开文档：文件夹进栈；加密文档先验证密码；普通文档进编辑器。 */
     fun openDoc(doc: Doc) {
@@ -451,7 +626,16 @@ fun HomeScreen(nav: NavActions) {
             } else if (bottomTab == 0) {
                 // ---- 顶部栏：全部 / 捷径 + 搜索（尺寸对照官方图二 180333，高 48dp） ----
                 val headerInk = if (palette.isDark) palette.icon else Color(0xFF1C1C1E)
-                Row(
+                if (dragState.active) {
+                    // 官方：拖动文件时顶栏换成“← 调整顺序或移动至 …… 拖到这里取消”
+                    DragHeaderBar(
+                        title = dragState.title ?: dragDefaultTitle,
+                        overCancel = dragState.overCancel,
+                        pageBg = pageBg,
+                        ink = headerInk,
+                        onCancelBounds = { dragCancelRect = it }
+                    )
+                } else Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(pageBg)
@@ -580,9 +764,52 @@ fun HomeScreen(nav: NavActions) {
                 } else if (topTab == 0) {
                     // （官方无面包屑：文件夹内顶栏已是“← 文件夹名”，返回箭头 / 系统返回键退一级。）
                     // ---- 文档列表（列表 / 宫格两种视图） ----
+                    val dragGestureModifier = Modifier.fileDragGesture(
+                        enabled = !selecting,
+                        hitTest = { dragHitAt(it) },
+                        onLongPress = { hit ->
+                            val doc = shownDocs.getOrNull(hit.index)
+                            if (doc == null || selecting) false
+                            else {
+                                dragState.pressedId = doc.id
+                                dragHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                true
+                            }
+                        },
+                        onDragStart = { hit, p ->
+                            val doc = shownDocs.getOrNull(hit.index)
+                            if (doc != null) {
+                                dragState.dragDoc = doc
+                                dragState.dragIds = setOf(doc.id)
+                                dragState.pressedId = null
+                                dragState.active = true
+                                dragHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                updateDragHover(p)
+                            }
+                        },
+                        onDragMove = { updateDragHover(it) },
+                        onDragEnd = { _, canceled -> finishDrag(canceled) },
+                        onReleaseWithoutDrag = { hit ->
+                            // 官方：长按后不拖动直接松手 → 显示文件设置菜单
+                            dragState.pressedId = null
+                            val doc = shownDocs.getOrNull(hit.index)
+                            if (doc != null) menuDoc = doc
+                        },
+                        onPressCancel = { dragState.pressedId = null }
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .onGloballyPositioned {
+                                dragBoxRoot = it.positionInRoot()
+                                dragBoxSize = it.size
+                            }
+                    ) {
                     if (viewMode == 0) {
                         LazyColumn(
-                            modifier = Modifier.weight(1f),
+                            state = listState,
+                            modifier = Modifier.fillMaxSize().then(dragGestureModifier),
                             contentPadding = PaddingValues(bottom = 110.dp)
                         ) {
                             if (displayDocs.isEmpty()) {
@@ -598,9 +825,10 @@ fun HomeScreen(nav: NavActions) {
                                     }
                                 }
                             }
-                            items(displayDocs, key = { it.id }) { doc ->
+                            items(shownDocs, key = { it.id }) { doc ->
                                 DocRow(
                                     doc = doc,
+                                    highlighted = doc.id == dragState.pressedId || doc.id == dragState.moveTargetId,
                                     selecting = selecting,
                                     selected = doc.id in selectedIds,
                                     onClick = {
@@ -612,11 +840,8 @@ fun HomeScreen(nav: NavActions) {
                                             openDoc(doc)
                                         }
                                     },
-                                    onLongClick = {
-                                        // 官方：长按文件/文档打开 … 菜单（文件夹菜单或文档菜单），
-                                        // 不直接进多选；多选从菜单里的“多选”进。
-                                        if (!selecting) menuDoc = doc
-                                    },
+                                    // 长按由容器的拖动手势统一处理（不动松手 → 弹菜单；拖动 → 换位置 / 移入文件夹）
+                                    onLongClick = {},
                                     onMoreClick = { menuDoc = doc },
                                     onSelectClick = {
                                         selectedIds =
@@ -629,7 +854,7 @@ fun HomeScreen(nav: NavActions) {
                         }
                     } else if (displayDocs.isEmpty()) {
                         Box(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.TopCenter
                         ) {
                             if (folderStack.isEmpty()) {
@@ -644,7 +869,8 @@ fun HomeScreen(nav: NavActions) {
                     } else {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(2),
-                            modifier = Modifier.weight(1f),
+                            state = gridState,
+                            modifier = Modifier.fillMaxSize().then(dragGestureModifier),
                             // 同机截图实测官方宫格：左右边距 18dp，列距 9.33dp，行距 9dp，卡片 157x138dp。
                             contentPadding = PaddingValues(
                                 start = 18.dp, end = 18.dp, top = 9.33.dp, bottom = 110.dp
@@ -652,9 +878,10 @@ fun HomeScreen(nav: NavActions) {
                             horizontalArrangement = Arrangement.spacedBy(9.33.dp),
                             verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
-                            gridItems(displayDocs, key = { it.id }) { doc ->
+                            gridItems(shownDocs, key = { it.id }) { doc ->
                                 DocGridCard(
                                     doc = doc,
+                                    highlighted = doc.id == dragState.pressedId || doc.id == dragState.moveTargetId,
                                     selecting = selecting,
                                     selected = doc.id in selectedIds,
                                     onClick = {
@@ -666,15 +893,53 @@ fun HomeScreen(nav: NavActions) {
                                             openDoc(doc)
                                         }
                                     },
-                                    onLongClick = {
-                                        // 官方：长按文件/文档打开 … 菜单（文件夹菜单或文档菜单），
-                                        // 不直接进多选；多选从菜单里的“多选”进。
-                                        if (!selecting) menuDoc = doc
-                                    },
+                                    // 长按由容器的拖动手势统一处理（不动松手 → 弹菜单；拖动 → 换位置 / 移入文件夹）
+                                    onLongClick = {},
                                     onMoreClick = { menuDoc = doc }
                                 )
                             }
                         }
+                    }
+                    if (dragState.active) {
+                        // 插入线（官方 base_color_b650，2dp；列表横线左右各缩 16dp，宫格竖线 106dp 高）
+                        dragState.lineRect?.let { r ->
+                            Box(
+                                Modifier
+                                    .offset { IntOffset(r.left.toInt(), r.top.toInt()) }
+                                    .size(
+                                        with(dragDen) { r.width.toDp() },
+                                        with(dragDen) { r.height.toDp() }
+                                    )
+                                    .background(DragLineColor)
+                            )
+                        }
+                        // 跟手的 0.7 倍文件卡片（手指落在卡片横 80% / 纵 30% 处）
+                        val dd = dragState.dragDoc
+                        if (dd != null) {
+                            val cardWDp = if (viewMode == 0)
+                                with(dragDen) { (dragBoxSize.width - 40.dp.toPx()).coerceAtLeast(0f).toDp() }
+                            else 157.dp
+                            val cardHDp = if (viewMode == 0) 63.dp else 138.dp
+                            val cwPx = with(dragDen) { cardWDp.toPx() } * 0.7f
+                            val chPx = with(dragDen) { cardHDp.toPx() } * 0.7f
+                            DragShadowCard(
+                                rowWidth = cardWDp,
+                                rowHeight = cardHDp,
+                                modifier = Modifier.offset {
+                                    IntOffset(
+                                        (dragState.pointer.x - cwPx * 0.8f).toInt(),
+                                        (dragState.pointer.y - chPx * 0.3f).toInt()
+                                    )
+                                }
+                            ) {
+                                if (viewMode == 0) DocRow(doc = dd)
+                                else DocGridCard(
+                                    doc = dd, selecting = false, selected = false,
+                                    onClick = {}, onLongClick = {}, onMoreClick = {}
+                                )
+                            }
+                        }
+                    }
                     }
                 } else {
                     // ---- 捷径 tab ----
@@ -1302,6 +1567,7 @@ private fun ShortcutCard(doc: Doc, modifier: Modifier = Modifier, onClick: () ->
 @Composable
 private fun DocGridCard(
     doc: Doc,
+    highlighted: Boolean = false,
     selecting: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
@@ -1318,6 +1584,10 @@ private fun DocGridCard(
         modifier = Modifier
             .fillMaxWidth()
             .height(138.dp)
+            .then(
+                if (highlighted) Modifier.zIndex(1f).shadow(8.dp, RoundedCornerShape(8.dp))
+                else Modifier
+            )
             .clip(RoundedCornerShape(8.dp))
             .background(if (palette.isDark) palette.capsuleBg else palette.surface)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
