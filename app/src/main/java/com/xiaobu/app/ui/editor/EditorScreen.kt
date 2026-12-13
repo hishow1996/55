@@ -3095,11 +3095,9 @@ fun EditorScreen(nav: NavActions, docId: String) {
     // 图片标注页（对照官方图四 170328）：取消丢弃回查看页，完成合成保存回编辑器。
     annotatingNode?.let { node ->
         if (node.imagePath != null) {
-            Dialog(
-                onDismissRequest = { annotatingNode = null },
-                properties = DialogProperties(usePlatformDefaultWidth = false)
-            ) {
+            FullScreenImageDialog(onDismiss = { annotatingNode = null }) { topPad ->
                 ImageAnnotationEditor(
+                    topInset = topPad,
                     sourceFile = privateImageFile(context, node.imagePath!!),
                     onCancel = { annotatingNode = null },
                     onDone = { newFile ->

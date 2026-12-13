@@ -4,7 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
@@ -21,26 +25,69 @@ fun formatDate(ts: Long): String =
 fun formatDateShort(ts: Long): String =
     SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(ts))
 
-/** 把相册图片复制到应用私有目录，返回相对路径 images/xxx.jpg。 */
+/** 读相片的旋转角度（EXIF / MediaStore），拍照图常带 90°/270° 标记，不转正就会横着显示。 */
+private fun readRotationDegrees(context: Context, uri: Uri): Int {
+    try {
+        if (Build.VERSION.SDK_INT >= 24) {
+            context.contentResolver.openInputStream(uri)?.use { s ->
+                val o = ExifInterface(s).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
+                )
+                return when (o) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                    else -> 0
+                }
+            }
+        }
+    } catch (_: Exception) {
+    }
+    try {
+        context.contentResolver.query(
+            uri, arrayOf(MediaStore.Images.Media.ORIENTATION), null, null, null
+        )?.use { c ->
+            if (c.moveToFirst()) return ((c.getInt(0) % 360) + 360) % 360
+        }
+    } catch (_: Exception) {
+    }
+    return 0
+}
+
+/** 把相册图片复制到应用私有目录（按拍摄方向转正，宽度最多 1600），返回相对路径 images/xxx.jpg。 */
 fun copyImageToPrivate(context: Context, uri: Uri): String? {
     return try {
         val dir = File(context.filesDir, "images").apply { mkdirs() }
         val name = "img_${System.currentTimeMillis()}_${(0..9999).random()}.jpg"
         val out = File(dir, name)
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            // 先解码再压缩，避免原图过大
-            val bmp = BitmapFactory.decodeStream(input)
-                ?: return null
-            FileOutputStream(out).use { fos ->
-                val w = bmp.width
-                val h = bmp.height
-                val scaled = if (w > 1600) {
-                    Bitmap.createScaledBitmap(bmp, 1600, (h * 1600f / w).toInt(), true)
-                } else bmp
-                scaled.compress(Bitmap.CompressFormat.JPEG, 85, fos)
-                if (scaled !== bmp) scaled.recycle()
-            }
+        // 先只读尺寸，超大图（长截图等）按 2 的幂降采样再解码，避免内存爆掉。
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        if (bounds.outWidth > 0) {
+            while (bounds.outWidth / (sample * 2) >= 1600) sample *= 2
         }
+        val rotation = readRotationDegrees(context, uri)
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val bmp = BitmapFactory.decodeStream(input, null, BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: return null
+            var cur = bmp
+            if (cur.width > 1600) {
+                val scaled = Bitmap.createScaledBitmap(cur, 1600, (cur.height * 1600f / cur.width).toInt().coerceAtLeast(1), true)
+                if (scaled !== cur) cur.recycle()
+                cur = scaled
+            }
+            if (rotation != 0) {
+                val m = Matrix().apply { postRotate(rotation.toFloat()) }
+                val rotated = Bitmap.createBitmap(cur, 0, 0, cur.width, cur.height, m, true)
+                if (rotated !== cur) cur.recycle()
+                cur = rotated
+            }
+            FileOutputStream(out).use { fos ->
+                cur.compress(Bitmap.CompressFormat.JPEG, 85, fos)
+            }
+            cur.recycle()
+        } ?: return null
         "images/$name"
     } catch (e: Exception) {
         e.printStackTrace()

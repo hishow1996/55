@@ -10,6 +10,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -17,10 +19,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -54,9 +62,12 @@ import androidx.compose.ui.graphics.Path as ComposePath
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -64,6 +75,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,7 +86,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
+import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * 图片标注编辑器。
@@ -105,11 +119,28 @@ private const val TextSizeRatio = 0.045f
 /** 马赛克戳印间隔约 6dp。 */
 private val MosaicStampGapDp = 6.dp
 
-/** 裁剪框初始内缩 5%。 */
-private const val CropInitialInset = 0.05f
+/** 全图（归一化）。裁剪框默认就是全图：不动框直接点“完成”就不裁。 */
+private val FullCropRect = Rect(0f, 0f, 1f, 1f)
 
 /** 裁剪框最小边（归一化）。 */
-private const val CropMinEdge = 0.05f
+private const val CropMinEdge = 0.06f
+
+/** 图片四周留的空白，让贴边的裁剪手柄也能整个露出来、抓得到。 */
+private val CropMargin = 20.dp
+
+/** 手柄触摸半径。 */
+private val CropTouchRadius = 26.dp
+
+/** 裁剪比例预设：显示名 → 宽/高（null = 自由，0 = 原图比例）。 */
+private val CropRatios = listOf(
+    "自由" to null,
+    "原图" to 0f,
+    "1:1" to 1f,
+    "4:3" to (4f / 3f),
+    "3:4" to (3f / 4f),
+    "16:9" to (16f / 9f),
+    "9:16" to (9f / 16f),
+)
 
 /** 完成药丸紫色（官方实测 #5856D5，与品牌主色一致）。 */
 private val PurplePill = Color(0xFF5856D5)
@@ -189,6 +220,7 @@ fun ImageAnnotationEditor(
     sourceFile: File,
     onCancel: () -> Unit,
     onDone: (annotatedFile: File) -> Unit,
+    topInset: Dp = 0.dp,
 ) {
     val density = LocalDensity.current
     val context = LocalContext.current
@@ -222,8 +254,8 @@ fun ImageAnnotationEditor(
 
     // 裁剪拖拽状态（draft 只在拖动过程中存在，松手才提交入栈）。
     var cropDraft by remember { mutableStateOf<Rect?>(null) }
-    var cropHandle by remember { mutableStateOf(HANDLE_NONE) }
-    var cropDraftChanged by remember { mutableStateOf(false) }
+    // 当前锁定的裁剪比例（显示名，“自由”= 不锁）。
+    var ratioLabel by remember(sourceFile) { mutableStateOf("自由") }
 
     fun pushOp(op: Op) {
         ops.add(op)
@@ -259,6 +291,16 @@ fun ImageAnnotationEditor(
         redoStack.clear()
     }
 
+    /** 比例预设：选中后把框换成该比例下“最大的框”（以当前框中心为准，贴边时平移进图内）。 */
+    fun applyRatio(label: String) {
+        val b = bitmap ?: return
+        ratioLabel = label
+        val px = cropRatioPx(label, b) ?: return
+        val rn = px * b.height / b.width
+        val cur = cropDraft ?: cropRect ?: FullCropRect
+        commitCrop(fitRatioRect(cur, rn))
+    }
+
     val undoEnabled = ops.isNotEmpty()
     val redoEnabled = redoStack.isNotEmpty()
 
@@ -279,16 +321,18 @@ fun ImageAnnotationEditor(
         }
     }
 
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black),
     ) {
-        // ---- 顶部：左黑色药丸“取消”、右紫色药丸“完成” ----
+        // ---- 顶部：左黑色药丸“取消”、右紫色药丸“完成”（避开状态栏） ----
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 56.dp, start = 20.dp, end = 20.dp),
+                .padding(top = topInset + 12.dp, start = 20.dp, end = 20.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             PillButton(
@@ -307,67 +351,54 @@ fun ImageAnnotationEditor(
             }
         }
 
-        // ---- 中间：图片区 ----
+        // ---- 中间：图片区（图片居中、等比适配，四周留 20dp 给裁剪手柄） ----
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            contentAlignment = androidx.compose.ui.Alignment.Center,
+            contentAlignment = Alignment.Center,
         ) {
             when {
                 loadFailed -> {
-                    Text(
-                        text = "图片不存在",
-                        color = Color.White,
-                        fontSize = 16.sp,
-                    )
+                    Text(text = "图片不存在", color = Color.White, fontSize = 16.sp)
                 }
                 bitmap == null -> {
-                    Text(
-                        text = "加载中…",
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 16.sp,
-                    )
+                    Text(text = "加载中…", color = Color.White.copy(alpha = 0.6f), fontSize = 16.sp)
                 }
                 else -> {
                     val bmp = bitmap!!
                     val imageBitmap = remember(bmp) { bmp.asImageBitmap() }
                     val pixelated = remember(bmp) { pixelate(bmp).asImageBitmap() }
 
-                    BoxWithConstraints(
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        val availW = constraints.maxWidth.toFloat()
-                        val availH = constraints.maxHeight.toFloat()
-                        val scale = min(
-                            availW / bmp.width.toFloat(),
-                            availH / bmp.height.toFloat(),
-                        )
-                        // ContentScale.Fit 居中后的图片实际显示矩形。
-                        val dispW = bmp.width * scale
-                        val dispH = bmp.height * scale
-                        val dispX = (availW - dispW) / 2f
-                        val dispY = (availH - dispH) / 2f
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val boxW = constraints.maxWidth.toFloat()
+                        val boxH = constraints.maxHeight.toFloat()
+                        val marginPx = with(density) { CropMargin.toPx() }
+                        val availW = (boxW - 2f * marginPx).coerceAtLeast(1f)
+                        val availH = (boxH - 2f * marginPx).coerceAtLeast(1f)
 
-                        fun toNormalized(px: Offset): Offset = Offset(
-                            x = (px.x / dispW).coerceIn(0f, 1f),
-                            y = (px.y / dispH).coerceIn(0f, 1f),
+                        // 裁剪模式显示全图 + 裁剪框；其它工具下已裁过的图只显示框内部分。
+                        val view: Rect = if (tool == Tool.CROP) FullCropRect else (cropRect ?: FullCropRect)
+                        val viewPxW = (bmp.width * view.width).coerceAtLeast(1f)
+                        val viewPxH = (bmp.height * view.height).coerceAtLeast(1f)
+                        val scale = min(availW / viewPxW, availH / viewPxH)
+                        // 当前可见部分的显示尺寸与左上角（相对本区域，居中）。
+                        val dispW = viewPxW * scale
+                        val dispH = viewPxH * scale
+                        val originX = (boxW - dispW) / 2f
+                        val originY = (boxH - dispH) / 2f
+                        // 整张原图按同一比例显示出来的尺寸（view 只是其中一块）。
+                        val fullW = bmp.width * scale
+                        val fullH = bmp.height * scale
+
+                        /** 触点（本区域坐标）→ 整图归一化坐标，夹在可见范围内。 */
+                        fun toNormalized(pos: Offset): Offset = Offset(
+                            x = (view.left + (pos.x - originX) / fullW).coerceIn(view.left, view.right),
+                            y = (view.top + (pos.y - originY) / fullH).coerceIn(view.top, view.bottom),
                         )
 
-                        fun toDisplayPx(normalized: Offset): Offset = Offset(
-                            x = normalized.x * dispW,
-                            y = normalized.y * dispH,
-                        )
-
-                        // 当前裁剪模式下显示的框：拖拽中的 draft > 已提交的框 > 初始内缩 5%。
                         val shownCropRect: Rect? = if (tool == Tool.CROP) {
-                            cropDraft ?: cropRect
-                                ?: Rect(
-                                    CropInitialInset,
-                                    CropInitialInset,
-                                    1f - CropInitialInset,
-                                    1f - CropInitialInset,
-                                )
+                            cropDraft ?: cropRect ?: FullCropRect
                         } else {
                             null
                         }
@@ -380,9 +411,9 @@ fun ImageAnnotationEditor(
                             with(density) { MosaicWidthDp.toPx() } / bmp.width.toFloat()
                         }
 
-                        // ---- 手势：按当前工具分别挂接 ----
+                        // ---- 手势：按当前工具分别挂接（整块区域都能响应，手柄露在图外也抓得到） ----
                         val gestureModifier = when (tool) {
-                            Tool.BRUSH -> Modifier.pointerInput(tool, dispW, dispH) {
+                            Tool.BRUSH -> Modifier.pointerInput(tool, originX, originY, fullW, fullH, view) {
                                 detectDragGestures(
                                     onDragStart = { offset ->
                                         liveStroke = StrokeOp(
@@ -410,7 +441,7 @@ fun ImageAnnotationEditor(
                                     },
                                 )
                             }
-                            Tool.MOSAIC -> Modifier.pointerInput(tool, dispW, dispH) {
+                            Tool.MOSAIC -> Modifier.pointerInput(tool, originX, originY, fullW, fullH, view) {
                                 detectDragGestures(
                                     onDragStart = { offset ->
                                         liveMosaic = MosaicOp(
@@ -437,113 +468,113 @@ fun ImageAnnotationEditor(
                                     },
                                 )
                             }
-                            Tool.TEXT -> Modifier.pointerInput(tool, dispW, dispH) {
+                            Tool.TEXT -> Modifier.pointerInput(tool, originX, originY, fullW, fullH, view) {
                                 detectTapGestures { offset ->
                                     textDialogPoint = toNormalized(offset)
                                     textInput = ""
                                 }
                             }
-                            Tool.CROP -> Modifier.pointerInput(tool, dispW, dispH) {
-                                detectDragGestures(
-                                    onDragStart = { offset ->
-                                        val rect = shownCropRect ?: return@detectDragGestures
-                                        val touchPx = 14.dp.toPx()
-                                        val handle = findCropHandle(
-                                            pointPx = offset,
-                                            rect = rect,
-                                            dispW = dispW,
-                                            dispH = dispH,
-                                            touchPx = touchPx,
-                                        )
-                                        cropHandle = handle
-                                        if (handle != HANDLE_NONE) {
-                                            cropDraft = rect
-                                            cropDraftChanged = false
+                            // 裁剪：自己处理按下→拖动，按下那一刻就判定抓的是哪个手柄（不等滑动阈值，
+                            // 所以不会“抓偏”或“头一段拖动被吞掉”），拖到哪框跟到哪。
+                            Tool.CROP -> Modifier.pointerInput(tool, originX, originY, dispW, dispH) {
+                                val touchPx = CropTouchRadius.toPx()
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val startRect = cropDraft ?: cropRect ?: FullCropRect
+                                    val handle = findCropHandle(
+                                        pointPx = down.position - Offset(originX, originY),
+                                        rect = startRect,
+                                        dispW = dispW,
+                                        dispH = dispH,
+                                        touchPx = touchPx,
+                                    )
+                                    if (handle == HANDLE_NONE) return@awaitEachGesture
+                                    down.consume()
+                                    val rn = cropRatioPx(ratioLabel, bmp)?.let { it * bmp.height / bmp.width }
+                                    var draft = startRect
+                                    var changed = false
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val ch = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!ch.pressed) break
+                                        val d = ch.positionChange()
+                                        if (d != Offset.Zero) {
+                                            val moved = moveCropRect(draft, handle, d.x / dispW, d.y / dispH, rn)
+                                            if (moved != draft) {
+                                                draft = moved
+                                                cropDraft = moved
+                                                changed = true
+                                            }
+                                            ch.consume()
                                         }
-                                    },
-                                    onDragEnd = {
-                                        if (cropHandle != HANDLE_NONE && cropDraftChanged) {
-                                            cropDraft?.let { commitCrop(it) }
-                                        }
-                                        cropDraft = null
-                                        cropHandle = HANDLE_NONE
-                                        cropDraftChanged = false
-                                    },
-                                    onDragCancel = {
-                                        cropDraft = null
-                                        cropHandle = HANDLE_NONE
-                                        cropDraftChanged = false
-                                    },
-                                    onDrag = { change, dragAmount ->
-                                        change.consume()
-                                        val draft = cropDraft ?: return@detectDragGestures
-                                        if (cropHandle == HANDLE_NONE) return@detectDragGestures
-                                        val dx = dragAmount.x / dispW
-                                        val dy = dragAmount.y / dispH
-                                        val moved = moveCropRect(draft, cropHandle, dx, dy)
-                                        if (moved != draft) {
-                                            cropDraft = moved
-                                            cropDraftChanged = true
-                                        }
-                                    },
-                                )
+                                    }
+                                    if (changed) commitCrop(draft)
+                                    cropDraft = null
+                                }
                             }
                         }
 
                         Box(
                             modifier = Modifier
-                                .size(
-                                    width = with(density) { dispW.toDp() },
-                                    height = with(density) { dispH.toDp() },
-                                )
-                                .padding(0.dp)
+                                .fillMaxSize()
                                 .then(gestureModifier),
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                // 底图（Fit 铺满本 Canvas）。
-                                drawImage(
-                                    image = imageBitmap,
-                                    dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-                                )
-
-                                // 已提交的操作（按栈顺序绘制）。
-                                for (op in ops) {
-                                    when (op) {
-                                        is StrokeOp -> drawStrokePreview(op, size.width)
-                                        is TextOp -> drawTextPreview(
-                                            op = op,
-                                            canvasWidth = size.width,
-                                            canvasHeight = size.height,
-                                            measurer = textMeasurer,
+                                // 只画可见窗口：先裁到图片显示区，再把整图平移到“view 左上角对齐窗口左上角”。
+                                clipRect(
+                                    left = originX,
+                                    top = originY,
+                                    right = originX + dispW,
+                                    bottom = originY + dispH,
+                                ) {
+                                    translate(
+                                        left = originX - view.left * fullW,
+                                        top = originY - view.top * fullH,
+                                    ) {
+                                        drawImage(
+                                            image = imageBitmap,
+                                            dstSize = IntSize(fullW.roundToInt(), fullH.roundToInt()),
                                         )
-                                        is MosaicOp -> drawMosaicPreview(
-                                            op = op,
-                                            canvasWidth = size.width,
-                                            canvasHeight = size.height,
-                                            pixelated = pixelated,
-                                            density = density,
-                                        )
-                                        is CropOp -> Unit // 裁剪只在导出时生效，预览不裁图
+                                        for (op in ops) {
+                                            when (op) {
+                                                is StrokeOp -> drawStrokePreview(op, fullW, fullH)
+                                                is TextOp -> drawTextPreview(
+                                                    op = op,
+                                                    canvasWidth = fullW,
+                                                    canvasHeight = fullH,
+                                                    measurer = textMeasurer,
+                                                )
+                                                is MosaicOp -> drawMosaicPreview(
+                                                    op = op,
+                                                    canvasWidth = fullW,
+                                                    canvasHeight = fullH,
+                                                    pixelated = pixelated,
+                                                    density = density,
+                                                )
+                                                is CropOp -> Unit // 裁剪只影响显示窗口与导出
+                                            }
+                                        }
+                                        liveStroke?.let { drawStrokePreview(it, fullW, fullH) }
+                                        liveMosaic?.let {
+                                            drawMosaicPreview(
+                                                op = it,
+                                                canvasWidth = fullW,
+                                                canvasHeight = fullH,
+                                                pixelated = pixelated,
+                                                density = density,
+                                            )
+                                        }
                                     }
                                 }
-                                // 进行中的笔画实时预览。
-                                liveStroke?.let { drawStrokePreview(it, size.width) }
-                                liveMosaic?.let {
-                                    drawMosaicPreview(
-                                        op = it,
-                                        canvasWidth = size.width,
-                                        canvasHeight = size.height,
-                                        pixelated = pixelated,
-                                        density = density,
-                                    )
-                                }
 
-                                // 裁剪模式：框外暗色遮罩 + 蓝边 + 8 个手柄。
+                                // 裁剪模式：框外暗色遮罩 + 三分线 + 蓝边 + 8 个手柄。
                                 shownCropRect?.let { rect ->
                                     drawCropOverlay(
                                         rect = rect,
-                                        canvasWidth = size.width,
-                                        canvasHeight = size.height,
+                                        originX = originX,
+                                        originY = originY,
+                                        dispW = dispW,
+                                        dispH = dispH,
                                         density = density,
                                     )
                                 }
@@ -554,16 +585,46 @@ fun ImageAnnotationEditor(
             }
         }
 
+        // ---- 裁剪比例条（仅裁剪工具下显示） ----
+        if (!loadFailed && bitmap != null && tool == Tool.CROP) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for ((label, _) in CropRatios) {
+                    val on = label == ratioLabel
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (on) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.08f))
+                            .clickable { applyRatio(label) }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (on) ToolSelected else Color.White,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+            }
+        }
+
         // ---- 底部工具栏：左画笔/文字/马赛克/裁剪，右撤销/重做 ----
         if (!loadFailed && bitmap != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp + navBottom),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     ToolButton(
                         selected = tool == Tool.BRUSH,
                         onClick = { tool = Tool.BRUSH },
@@ -609,7 +670,7 @@ fun ImageAnnotationEditor(
                         )
                     }
                 }
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     ToolButton(
                         selected = false,
                         enabled = undoEnabled,
@@ -739,17 +800,17 @@ private fun ToolButton(
 // 预览绘制（Compose Canvas，坐标按显示尺寸换算）
 // ---------------------------------------------------------------------------
 
-private fun DrawScope.drawStrokePreview(op: StrokeOp, canvasWidth: Float) {
+private fun DrawScope.drawStrokePreview(op: StrokeOp, canvasWidth: Float, canvasHeight: Float) {
     if (op.points.isEmpty()) return
     val widthPx = op.widthRatio * canvasWidth
     if (op.points.size == 1) {
-        val p = Offset(op.points[0].x * size.width, op.points[0].y * size.height)
+        val p = Offset(op.points[0].x * canvasWidth, op.points[0].y * canvasHeight)
         drawCircle(color = op.color, radius = widthPx / 2f, center = p)
         return
     }
     val path = ComposePath()
     op.points.forEachIndexed { index, p ->
-        val px = Offset(p.x * size.width, p.y * size.height)
+        val px = Offset(p.x * canvasWidth, p.y * canvasHeight)
         if (index == 0) path.moveTo(px.x, px.y) else path.lineTo(px.x, px.y)
     }
     drawPath(
@@ -845,26 +906,40 @@ private fun stampAlongPath(
     }
 }
 
-/** 裁剪模式覆盖层：框外暗色遮罩、蓝边 2dp、8 个手柄（12dp 白底蓝边方块）。 */
+/**
+ * 裁剪模式覆盖层：图片区域内框外暗色遮罩、框内三分线、蓝边 2dp、8 个手柄（白底蓝边方块）。
+ * origin 为图片显示区左上角（本区域坐标），dispW / dispH 为图片显示尺寸。
+ */
 private fun DrawScope.drawCropOverlay(
     rect: Rect,
-    canvasWidth: Float,
-    canvasHeight: Float,
+    originX: Float,
+    originY: Float,
+    dispW: Float,
+    dispH: Float,
     density: androidx.compose.ui.unit.Density,
 ) {
     val r = Rect(
-        left = rect.left * canvasWidth,
-        top = rect.top * canvasHeight,
-        right = rect.right * canvasWidth,
-        bottom = rect.bottom * canvasHeight,
+        left = originX + rect.left * dispW,
+        top = originY + rect.top * dispH,
+        right = originX + rect.right * dispW,
+        bottom = originY + rect.bottom * dispH,
     )
-    // 框外遮罩（EvenOdd：全画布减去框内）。
+    // 框外遮罩（EvenOdd：整张图减去框内）。
     val mask = ComposePath().apply {
-        addRect(Rect(0f, 0f, canvasWidth, canvasHeight))
+        addRect(Rect(originX, originY, originX + dispW, originY + dispH))
         addRect(r)
         fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
     }
-    drawPath(mask, color = Color.Black.copy(alpha = 0.5f))
+    drawPath(mask, color = Color.Black.copy(alpha = 0.55f))
+    // 三分线。
+    val thin = with(density) { 1.dp.toPx() }
+    val gridColor = Color.White.copy(alpha = 0.45f)
+    for (i in 1..2) {
+        val x = r.left + r.width * i / 3f
+        val y = r.top + r.height * i / 3f
+        drawLine(gridColor, Offset(x, r.top), Offset(x, r.bottom), strokeWidth = thin)
+        drawLine(gridColor, Offset(r.left, y), Offset(r.right, y), strokeWidth = thin)
+    }
     // 蓝边 2dp。
     val borderPx = with(density) { 2.dp.toPx() }
     drawRect(
@@ -873,11 +948,11 @@ private fun DrawScope.drawCropOverlay(
         size = Size(r.width, r.height),
         style = Stroke(width = borderPx),
     )
-    // 8 个手柄：12dp 白底蓝边方块。
-    val handlePx = with(density) { 12.dp.toPx() }
+    // 8 个手柄：14dp 白底蓝边方块。
+    val handlePx = with(density) { 14.dp.toPx() }
     val handleBorderPx = with(density) { 1.5.dp.toPx() }
     for (handle in 0..7) {
-        val c = cropHandleCenter(rect, handle, canvasWidth, canvasHeight)
+        val c = cropHandleCenter(rect, handle, dispW, dispH) + Offset(originX, originY)
         drawRect(
             color = Color.White,
             topLeft = Offset(c.x - handlePx / 2f, c.y - handlePx / 2f),
@@ -919,8 +994,10 @@ private fun cropHandleCenter(
 }
 
 /**
- * 命中裁剪手柄：8 个手柄触摸区约 28dp（半径 14dp）；未命中手柄但点在框内
- * 返回 [HANDLE_MOVE]（拖动移动整个框），否则返回 [HANDLE_NONE]。
+ * 命中裁剪手柄（pointPx 为相对图片显示区左上角的像素坐标）：
+ * ① 四角：半径 touchPx（框很小时自动收小，免得盖住整个框）；
+ * ② 四边：沿整条边都能抓（不只是中点），范围 touchPx（同样随框大小收小）；
+ * ③ 框内：整体移动；框外：不响应。
  */
 private fun findCropHandle(
     pointPx: Offset,
@@ -929,40 +1006,84 @@ private fun findCropHandle(
     dispH: Float,
     touchPx: Float,
 ): Int {
+    val l = rect.left * dispW
+    val t = rect.top * dispH
+    val r = rect.right * dispW
+    val b = rect.bottom * dispH
+    val bw = r - l
+    val bh = b - t
+    // 角。
+    val cornerRadius = min(touchPx, min(bw, bh) / 2.2f)
     var best = HANDLE_NONE
     var bestDist = Float.MAX_VALUE
-    for (handle in 0..7) {
+    for (handle in intArrayOf(0, 2, 4, 6)) {
         val c = cropHandleCenter(rect, handle, dispW, dispH)
         val d = (pointPx - c).getDistance()
-        if (d < touchPx && d < bestDist) {
+        if (d < cornerRadius && d < bestDist) {
             bestDist = d
             best = handle
         }
     }
     if (best != HANDLE_NONE) return best
-    val inside = pointPx.x in (rect.left * dispW)..(rect.right * dispW) &&
-        pointPx.y in (rect.top * dispH)..(rect.bottom * dispH)
+    // 边：到每条边（线段）的距离。
+    val zoneX = min(touchPx, bw / 3f)
+    val zoneY = min(touchPx, bh / 3f)
+    val withinX = pointPx.x in (l - touchPx)..(r + touchPx)
+    val withinY = pointPx.y in (t - touchPx)..(b + touchPx)
+    var edge = HANDLE_NONE
+    var edgeDist = Float.MAX_VALUE
+    if (withinX) {
+        val dTop = abs(pointPx.y - t)
+        if (dTop < zoneY && dTop < edgeDist) { edgeDist = dTop; edge = 1 }
+        val dBottom = abs(pointPx.y - b)
+        if (dBottom < zoneY && dBottom < edgeDist) { edgeDist = dBottom; edge = 5 }
+    }
+    if (withinY) {
+        val dLeft = abs(pointPx.x - l)
+        if (dLeft < zoneX && dLeft < edgeDist) { edgeDist = dLeft; edge = 7 }
+        val dRight = abs(pointPx.x - r)
+        if (dRight < zoneX && dRight < edgeDist) { edgeDist = dRight; edge = 3 }
+    }
+    if (edge != HANDLE_NONE) return edge
+    val inside = pointPx.x in l..r && pointPx.y in t..b
     return if (inside) HANDLE_MOVE else HANDLE_NONE
 }
 
+/** 比例预设 → 宽/高（像素比）；null = 自由。 */
+private fun cropRatioPx(label: String, bmp: Bitmap): Float? {
+    val v = CropRatios.firstOrNull { it.first == label }?.second ?: return null
+    return if (v == 0f) bmp.width.toFloat() / bmp.height.toFloat() else v
+}
+
 /**
- * 按手柄拖动量移动裁剪框（dx、dy 为归一化增量），保证框在 [0,1] 内、
- * 最小边 0.05。
+ * 选比例预设时用：以 [cur] 的中心为准，给出该比例（rn = 归一化宽高比）下整图里最大的框，
+ * 靠边时平移进图内。
  */
-private fun moveCropRect(rect: Rect, handle: Int, dx: Float, dy: Float): Rect {
+private fun fitRatioRect(cur: Rect, rn: Float): Rect {
+    var w = 1f
+    var h = w / rn
+    if (h > 1f) {
+        h = 1f
+        w = h * rn
+    }
+    val cx = ((cur.left + cur.right) / 2f).coerceIn(w / 2f, 1f - w / 2f)
+    val cy = ((cur.top + cur.bottom) / 2f).coerceIn(h / 2f, 1f - h / 2f)
+    return Rect(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+}
+
+/**
+ * 按手柄拖动量移动裁剪框（dx、dy 为归一化增量），框始终在 [0,1] 内、最小边 [CropMinEdge]。
+ * rn != null 时锁定归一化宽高比（w/h = rn）：
+ *  - 角：对角固定，框跟着手指走，取“变化更大”的一边为准，再缩进图内；
+ *  - 边：被拖的那条边带动另一个方向以中心为准等比变化。
+ */
+private fun moveCropRect(rect: Rect, handle: Int, dx: Float, dy: Float, rn: Float?): Rect {
     var l = rect.left
     var t = rect.top
     var r = rect.right
     var b = rect.bottom
+    val minE = CropMinEdge
     when (handle) {
-        0 -> { l += dx; t += dy }
-        1 -> { t += dy }
-        2 -> { r += dx; t += dy }
-        3 -> { r += dx }
-        4 -> { r += dx; b += dy }
-        5 -> { b += dy }
-        6 -> { l += dx; b += dy }
-        7 -> { l += dx }
         HANDLE_MOVE -> {
             val w = r - l
             val h = b - t
@@ -970,14 +1091,81 @@ private fun moveCropRect(rect: Rect, handle: Int, dx: Float, dy: Float): Rect {
             t = (t + dy).coerceIn(0f, 1f - h)
             return Rect(l, t, l + w, t + h)
         }
+        0, 2, 4, 6 -> {
+            val movLeft = handle == 0 || handle == 6
+            val movTop = handle == 0 || handle == 2
+            val ax = if (movLeft) r else l
+            val ay = if (movTop) b else t
+            val mx = (if (movLeft) l else r) + dx
+            val my = (if (movTop) t else b) + dy
+            val maxW = if (movLeft) ax else 1f - ax
+            val maxH = if (movTop) ay else 1f - ay
+            var w = (if (movLeft) ax - mx else mx - ax).coerceAtLeast(0.0001f)
+            var h = (if (movTop) ay - my else my - ay).coerceAtLeast(0.0001f)
+            if (rn == null) {
+                w = w.coerceIn(minE, maxW)
+                h = h.coerceIn(minE, maxH)
+            } else {
+                if (w / rn > h) h = w / rn else w = h * rn
+                val k = min(1f, min(maxW / w, maxH / h))
+                w *= k
+                h *= k
+                if (w < minE || h < minE) {
+                    val k2 = max(minE / w, minE / h)
+                    w = min(w * k2, maxW)
+                    h = w / rn
+                }
+            }
+            l = if (movLeft) ax - w else ax
+            r = if (movLeft) ax else ax + w
+            t = if (movTop) ay - h else ay
+            b = if (movTop) ay else ay + h
+            return Rect(l, t, r, b)
+        }
+        3, 7 -> {
+            if (handle == 3) r = (r + dx).coerceIn(l + minE, 1f) else l = (l + dx).coerceIn(0f, r - minE)
+            if (rn != null) {
+                val cy = (t + b) / 2f
+                val maxH = 2f * min(cy, 1f - cy)
+                var w = r - l
+                var h = w / rn
+                if (h > maxH) {
+                    h = maxH
+                    w = h * rn
+                }
+                if (h < minE) {
+                    h = minE
+                    w = h * rn
+                }
+                if (handle == 3) r = l + w else l = r - w
+                t = cy - h / 2f
+                b = cy + h / 2f
+            }
+            return Rect(l, t, r, b)
+        }
+        1, 5 -> {
+            if (handle == 5) b = (b + dy).coerceIn(t + minE, 1f) else t = (t + dy).coerceIn(0f, b - minE)
+            if (rn != null) {
+                val cx = (l + r) / 2f
+                val maxW = 2f * min(cx, 1f - cx)
+                var h = b - t
+                var w = h * rn
+                if (w > maxW) {
+                    w = maxW
+                    h = w / rn
+                }
+                if (w < minE) {
+                    w = minE
+                    h = w / rn
+                }
+                if (handle == 5) b = t + h else t = b - h
+                l = cx - w / 2f
+                r = cx + w / 2f
+            }
+            return Rect(l, t, r, b)
+        }
         else -> return rect
     }
-    // 逐边夹取：不出界、最小边 0.05。
-    l = l.coerceIn(0f, 1f - CropMinEdge)
-    r = r.coerceIn(l + CropMinEdge, 1f)
-    t = t.coerceIn(0f, 1f - CropMinEdge)
-    b = b.coerceIn(t + CropMinEdge, 1f)
-    return Rect(l, t, r, b)
 }
 
 // ---------------------------------------------------------------------------

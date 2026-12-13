@@ -68,6 +68,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -77,9 +78,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -274,21 +277,20 @@ fun ImagePickerFlow(
         return
     }
 
-    Dialog(
-        onDismissRequest = {
+    FullScreenImageDialog(
+        onDismiss = {
             when {
                 showAlbums -> showAlbums = false
                 page == PickerPage.EDIT -> page = PickerPage.PREVIEW
                 page == PickerPage.PREVIEW -> page = PickerPage.GRID
                 else -> onDismiss()
             }
-        },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        PickerWindowStyle()
+        }
+    ) { topPad ->
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             when (page) {
                 PickerPage.GRID -> PickerGrid(
+                    topPad = topPad,
                     album = album,
                     albums = albums,
                     albumIndex = albumIndex,
@@ -314,6 +316,7 @@ fun ImagePickerFlow(
                     onDone = { finish() }
                 )
                 PickerPage.PREVIEW -> PickerPreview(
+                    topPad = topPad,
                     list = previewList,
                     startIndex = previewIndex,
                     selected = selected,
@@ -340,6 +343,7 @@ fun ImagePickerFlow(
                     val target = editTarget
                     if (file != null && target != null) {
                         ImageAnnotationEditor(
+                            topInset = topPad,
                             sourceFile = file,
                             onCancel = { page = PickerPage.PREVIEW },
                             onDone = { newFile ->
@@ -363,6 +367,7 @@ fun ImagePickerFlow(
 
 @Composable
 private fun PickerGrid(
+    topPad: Dp,
     album: GalleryAlbum,
     albums: List<GalleryAlbum>,
     albumIndex: Int,
@@ -383,7 +388,7 @@ private fun PickerGrid(
             Modifier
                 .fillMaxWidth()
                 .background(BarBg)
-                .padding(top = topInset())
+                .padding(top = topPad)
                 .height(48.7.dp)
         ) {
             Box(
@@ -578,6 +583,7 @@ private fun CameraTile(onClick: () -> Unit) {
 
 @Composable
 private fun PickerPreview(
+    topPad: Dp,
     list: List<GalleryImage>,
     startIndex: Int,
     selected: List<GalleryImage>,
@@ -600,7 +606,7 @@ private fun PickerPreview(
             Modifier
                 .fillMaxWidth()
                 .background(BarBg)
-                .padding(top = topInset())
+                .padding(top = topPad)
                 .height(48.7.dp)
         ) {
             Box(
@@ -804,11 +810,45 @@ private fun WhiteBackArrow() {
     }
 }
 
-/** 状态栏高度；对话框里取不到时按 29.7dp（官方截图 89px）。 */
+/**
+ * 全屏黑底对话框（相册 / 预览 / 标注共用）。
+ * 关键：必须在 DialogProperties 里传 decorFitsSystemWindows = false —— Compose 的 Dialog 每次重组都会按这个属性
+ * 重设窗口，只在 SideEffect 里手动设会被覆盖，窗口就留在状态栏下面，顶栏上方多出一截灰条。
+ * 内容 lambda 收到状态栏高度 topInset，用来把顶栏内容推到状态栏下面。
+ */
 @Composable
-private fun topInset(): androidx.compose.ui.unit.Dp {
-    val v = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    return if (v.value < 1f) 29.7.dp else v
+internal fun FullScreenImageDialog(
+    onDismiss: () -> Unit,
+    content: @Composable (topInset: Dp) -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        PickerWindowStyle()
+        val view = LocalView.current
+        val density = LocalDensity.current
+        val ctx = LocalContext.current
+        val statusPx = remember {
+            val id = ctx.resources.getIdentifier("status_bar_height", "dimen", "android")
+            if (id > 0) ctx.resources.getDimensionPixelSize(id) else 0
+        }
+        // 保险：个别系统上窗口仍然停在状态栏下面，这时不能再加状态栏高度，否则顶栏上方多出一截。
+        var belowStatusBar by remember { mutableStateOf(false) }
+        val insetTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val fallback = if (statusPx > 0) with(density) { statusPx.toDp() } else 29.7.dp
+        val top = if (belowStatusBar) 0.dp else maxOf(insetTop, fallback)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .onGloballyPositioned {
+                    val loc = IntArray(2)
+                    view.getLocationOnScreen(loc)
+                    belowStatusBar = statusPx > 0 && loc[1] >= statusPx / 2
+                }
+        ) { content(top) }
+    }
 }
 
 /** 让对话框铺满全屏、状态栏透明且图标为白色。 */
@@ -818,6 +858,7 @@ private fun PickerWindowStyle() {
     SideEffect {
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.setDimAmount(0f)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         WindowCompat.getInsetsController(window, view).apply {
