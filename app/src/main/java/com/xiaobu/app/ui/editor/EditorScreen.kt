@@ -1984,7 +1984,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             val tbEditingNote = descEditingNodeId != null && descEditingNodeId == selectedNode?.id
                             val tbIsDrillRoot = selectedNode != null && selectedNode?.id == focusRootId
                             fun tbHidden(key: String): Boolean = when (key) {
-                                "link", "icon" -> tbEditingNote
+                                // 官方同机截图：光标在描述里时工具栏只剩 Aa/描述/图片/待办/表格/引用…，没有挖空
+                                "link", "icon", "cloze" -> tbEditingNote
                                 "remind" -> selectedNode?.isTodo != true
                                 else -> false
                             }
@@ -2006,7 +2007,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 // 其余按钮只有 show / disable / hide 三态。
                                 val active = when (key) {
                                     "font" -> showStylePanel
-                                    "desc" -> tbEditingNote
+                                    // 官方截图：光标在描述里时“描述”按钮没有选中底色（旧版有灰色药丸）。
                                     else -> false
                                 }
                                 val res = when (key) {
@@ -3547,6 +3548,17 @@ private fun NodeRow(
         delay(500)
         if (descText != node.desc) onDescDebounced(node, descText)
     }
+    // 描述块顶在“本行坐标系”里的 y（像素）；-1 = 还没量到。给描述引导线定起点。
+    val descAnchor = remember { DescAnchor() }
+    var descTopPx by remember { mutableStateOf(-1f) }
+    fun updateDescTop() {
+        val r = descAnchor.row
+        val d = descAnchor.desc
+        if (r != null && d != null && r.isAttached && d.isAttached) {
+            val y = r.localPositionOf(d, Offset.Zero).y
+            if (kotlin.math.abs(y - descTopPx) > 0.5f) descTopPx = y
+        }
+    }
     LaunchedEffect(isDescEditing) {
         if (isDescEditing) runCatching { descFocusRequester.requestFocus() }
     }
@@ -3599,6 +3611,7 @@ private fun NodeRow(
                 if (multiSelecting) Modifier.multiEndCell(multiSelected, selTop, selBottom, palette.isDark)
                 else Modifier.rowEndStrip(palette.isDark)
             )
+            .onGloballyPositioned { descAnchor.row = it; updateDescTop() }
             .drawBehind {
                 val lineW = 1.dp.toPx()
                 val bulletY = 15.33.dp.toPx()
@@ -3608,10 +3621,15 @@ private fun NodeRow(
                     val ax = (level * 26 + 12).dp.toPx()
                     drawLine(guideColor, Offset(ax, 0f), Offset(ax, size.height), strokeWidth = lineW)
                 }
-                // 本节点有描述 / 图片时，线从自己的圆点往下盖住描述区（保持旧行为）。
+                // 本节点有描述 / 图片时画自己的竖线。官方：描述的线从“正文行底”（描述块上方 7.5dp）
+                // 一直连到本行底，圆点和线之间留空；只有图片时仍从圆点往下。
                 if (node.desc.isNotBlank() || isDescEditing || node.imagePath != null) {
                     val selfX = (flat.depth * 26 + 12).dp.toPx()
-                    drawLine(guideColor, Offset(selfX, bulletY), Offset(selfX, size.height), strokeWidth = lineW)
+                    val hasDesc = node.desc.isNotBlank() || isDescEditing
+                    val startY = if (hasDesc && node.imagePath == null && descTopPx >= 0f) {
+                        descTopPx + 7.5.dp.toPx()
+                    } else bulletY
+                    drawLine(guideColor, Offset(selfX, startY), Offset(selfX, size.height), strokeWidth = lineW)
                 }
             }
             // 右侧灰色槽栏（最右 20dp）：多选时点按切换选中；普通模式下长按进入多选（官方行为）。
@@ -3873,14 +3891,8 @@ private fun NodeRow(
                                 lineHeight = ((bodySp - 2f) * lineMult).sp
                             ),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                            decorationBox = { inner ->
-                                if (descText.isEmpty()) {
-                                    Box {
-                                        Text("添加描述", color = palette.hint, fontSize = (bodySp - 2f).sp)
-                                        inner()
-                                    }
-                                } else inner()
-                            },
+                            // 官方：描述为空时只有光标，没有“添加描述”占位字（旧版会显示灰色占位）。
+                            decorationBox = { inner -> inner() },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusRequester(descFocusRequester)
@@ -3896,7 +3908,10 @@ private fun NodeRow(
                                         }
                                     }
                                 }
-                                .padding(top = 2.dp)
+                                // 记录描述块顶（含上方留白）在行里的位置，给引导线定起点
+                                .onGloballyPositioned { descAnchor.desc = it; updateDescTop() }
+                                // 官方：描述行在整行（31.67dp 高）之后再留 ~3dp 才开始，比旧版低约 8dp
+                                .padding(top = 10.5.dp)
                         )
                         }
                     }
@@ -3910,7 +3925,8 @@ private fun NodeRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onDescEdit(node) }
-                            .padding(top = 2.dp)
+                            .onGloballyPositioned { descAnchor.desc = it; updateDescTop() }
+                            .padding(top = 10.5.dp)
                     )
                 }
                 // 标签 / 链接 / 提醒
@@ -4987,4 +5003,10 @@ internal fun rememberOfficialCursor(value: TextFieldValue, fontSizeSp: Float): O
     val brush = if (overflow) androidx.compose.ui.graphics.SolidColor(ink)
     else androidx.compose.ui.graphics.SolidColor(Color.Transparent)
     return OfficialCursorState(cursorModifier, { layout = it }, colors, brush)
+}
+
+/** 本行 / 描述块的布局坐标，用来算描述引导线的起点（不参与重组，只在布局回调里写）。 */
+private class DescAnchor {
+    var row: androidx.compose.ui.layout.LayoutCoordinates? = null
+    var desc: androidx.compose.ui.layout.LayoutCoordinates? = null
 }
