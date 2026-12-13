@@ -265,7 +265,8 @@ fun HomeScreen(nav: NavActions) {
         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
     // ---------- 官方文件拖动（rf.d）：仅“自定义排序”时可调整顺序，其余排序只能拖进文件夹 ----------
-    val reorderEnabled = sortMode == 3
+    // 任何排序方式下都能拖动调整顺序；松手调整后自动切到“自定义排序”（见 finishDrag）。
+    val reorderEnabled = true
     // 拖动时被拖的文件从列表里“抽走”（官方 m0）
     val shownDocs = if (dragState.active) displayDocs.filter { it.id !in dragState.dragIds } else displayDocs
     val dragDefaultTitle = if (reorderEnabled) "调整顺序或移动至" else "移动至"
@@ -384,6 +385,9 @@ fun HomeScreen(nav: NavActions) {
             val newOrder = rest.toMutableList().also { it.addAll(insertAt, moving) }
             scope.launch {
                 newOrder.forEachIndexed { i, d -> repo.docs.setManualOrder(d.id, i + 1) }
+                // 拖动调整顺序后自动切换成自定义排序，列表按刚排好的顺序显示。
+                sortMode = 3
+                HomeSortPref.set(context, 3)
                 toast("调整顺序成功")
             }
         }
