@@ -4172,8 +4172,12 @@ private fun NodeRow(
                 // 图片节点：按原始长宽比显示（官方约 180dp 宽、约占屏宽一半），
                 // 大图/小图偏好改控制宽度，不再固定高度裁切；长按进入选中态可拖手柄调宽度。
                 if (node.imagePath != null) {
-                    BoxWithConstraints(Modifier.padding(top = 4.dp)) {
+                    // 官方（调整大小截图实测）：图片框左缘比正文起点靠左 4.67dp。
+                    BoxWithConstraints(Modifier.padding(top = 4.dp).offset(x = (-4.67).dp)) {
                         val colWidthDp = maxWidth.value
+                        // 官方：最小 50dp 宽（150px）；最大 290dp（870px，右缘离行尾竖栏约 11dp）。
+                        val minWidthDp = 50f
+                        val maxWidthDp = (colWidthDp - 6.67f).coerceAtLeast(minWidthDp)
                         val defaultWidthDp = colWidthDp * if (imageSizePref == 1) 0.63f else 0.4f
                         // 拖动中的实时宽度；初始为已保存宽度或偏好默认。
                         var dragWidthDp by remember(node.id, node.imageWidthDp) {
@@ -4183,7 +4187,7 @@ private fun NodeRow(
                         LaunchedEffect(imageSizePref) {
                             if (node.imageWidthDp == null) dragWidthDp = defaultWidthDp
                         }
-                        val widthDp = dragWidthDp.coerceIn(100f, colWidthDp)
+                        val widthDp = dragWidthDp.coerceIn(minWidthDp, maxWidthDp)
                         val selected = isImageResizing
                         Box {
                             Box(
@@ -4191,11 +4195,8 @@ private fun NodeRow(
                                     .width(widthDp.dp)
                                     .aspectRatio(imageRatio)
                                     .then(
-                                        if (selected) Modifier.border(
-                                            2.dp,
-                                            XiaobuColors.Primary,
-                                            RoundedCornerShape(2.dp)
-                                        ) else Modifier
+                                        // 官方选中框：2dp 蓝 #3370FF 直角，画在图片范围内。
+                                        if (selected) Modifier.border(2.dp, Color(0xFF3370FF)) else Modifier
                                     )
                                     .combinedClickable(
                                         onClick = { onImageClick(node) },
@@ -4214,16 +4215,16 @@ private fun NodeRow(
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
-                            // 选中态手柄：右下角 22dp 蓝色圆角方块，半压在图片右下角外；拖动调宽度。
+                            // 官方选中态手柄：24dp 蓝 #3370FF 圆角方块，右下角向外凸出 7dp；拖动调宽度。
                             if (selected) {
                                 Box(
                                     Modifier
                                         .align(Alignment.BottomEnd)
-                                        .offset(x = 11.dp, y = 11.dp)
-                                        .size(22.dp)
+                                        .offset(x = 7.dp, y = 7.dp)
+                                        .size(24.dp)
                                         .background(
-                                            XiaobuColors.Primary,
-                                            RoundedCornerShape(6.dp)
+                                            Color(0xFF3370FF),
+                                            RoundedCornerShape(8.dp)
                                         )
                                         .pointerInput(node.id) {
                                             detectDragGestures(
@@ -4235,7 +4236,7 @@ private fun NodeRow(
                                                 onDrag = { change, dragAmount ->
                                                     change.consume()
                                                     dragWidthDp = (dragWidthDp + dragAmount.x / density.density)
-                                                        .coerceIn(100f, colWidthDp)
+                                                        .coerceIn(minWidthDp, maxWidthDp)
                                                 }
                                             )
                                         }
