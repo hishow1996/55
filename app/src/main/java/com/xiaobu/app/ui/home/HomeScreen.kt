@@ -735,7 +735,14 @@ fun HomeScreen(nav: NavActions) {
                                         HomeSortPref.set(context, mode)
                                         showTopMenu = false
                                     },
-                                    onCustomSort = { showTopMenu = false; showManualSort = true },
+                                    onCustomSort = {
+                                        // 官方：点“自定义排序”只是切换排序方式（并提示“长按文件拖拽即可进行自定义排序”），
+                                        // 之后在列表里长按文件拖动来调整顺序，没有单独的排序面板。
+                                        sortMode = 3
+                                        HomeSortPref.set(context, 3)
+                                        showTopMenu = false
+                                        toast("长按文件拖拽即可进行自定义排序")
+                                    },
                                     onView = { mode -> viewMode = mode; showTopMenu = false }
                                 )
                             }
