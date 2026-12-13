@@ -362,6 +362,14 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var focusAtEndNodeId by remember { mutableStateOf<String?>(null) }
     // 行内描述编辑：正在编辑描述的节点 id（null = 未编辑），对照官方图一/图二。
     var descEditingNodeId by remember { mutableStateOf<String?>(null) }
+    // 官方：点工具栏“描述”图标刚进入笔记时，输入区先有一条浅灰长条底，不到 1 秒淡去（只剩光标）。
+    var descFlashNodeId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(descFlashNodeId) {
+        if (descFlashNodeId != null) {
+            delay(700)
+            descFlashNodeId = null
+        }
+    }
     // 锁与导图页共用：锁上=阅读模式，打开=编辑模式
     var readOnly by remember(docId) { DocReadOnly.state(docId) }
     var showMenu by remember { mutableStateOf(false) }
@@ -1079,7 +1087,11 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 val n = requireSelected() ?: return
                 // 行内描述编辑：直接在节点标题下方输入，不弹对话框。
                 // 官方 editNote：笔记已聚焦时再点，回到节点正文。
-                if (!multiSelecting) descEditingNodeId = if (descEditingNodeId == n.id) null else n.id
+                if (!multiSelecting) {
+                    val opening = descEditingNodeId != n.id
+                    descEditingNodeId = if (opening) n.id else null
+                    descFlashNodeId = if (opening) n.id else null
+                }
             }
             "image" -> {
                 // 官方：不用先打字/先选节点，直接传图；上传后光标回圆点后面打字。
@@ -2467,6 +2479,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                             onTableCellChange = onTableCellChangeStable,
                             onDescEdit = onDescEditStable,
                             isDescEditing = flat.node.id == descEditingNodeId,
+                            descFlash = flat.node.id == descFlashNodeId,
                             onDescBlur = onDescBlurStable,
                             onDescDebounced = onDescDebouncedStable,
                             multiSelecting = multiSelecting,
@@ -3414,6 +3427,7 @@ private fun NodeRow(
     onTableCellChange: (Node, TableData) -> Unit = { _, _ -> },
     onDescEdit: (Node) -> Unit,
     isDescEditing: Boolean,
+    descFlash: Boolean = false,
     onDescBlur: (Node) -> Unit,
     onDescDebounced: (Node, String) -> Unit,
     multiSelecting: Boolean = false,
@@ -3869,6 +3883,11 @@ private fun NodeRow(
                 // 描述：非编辑时显示灰色文字（保持“第一行/全部”显示逻辑）；
                 // 点描述进入行内编辑；编辑态即使为空也显示输入框（占位“添加描述”），
                 // 退出后若为空则收起、不占行高。回车换行，不新建节点。
+                val descFlashBg by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (descFlash) (if (palette.isDark) Color(0x2EFFFFFF) else Color(0xFFEEEFF0)) else Color.Transparent,
+                    animationSpec = androidx.compose.animation.core.tween(if (descFlash) 0 else 250),
+                    label = "descFlash"
+                )
                 if (isDescEditing) {
                     // 软键盘删除键拦截：描述删空后再按删除，先收起描述行并把焦点交回标题，
                     // 光标落到标题文字末尾，再按就删节点。
@@ -3926,6 +3945,8 @@ private fun NodeRow(
                                 .onGloballyPositioned { descAnchor.desc = it; updateDescTop() }
                                 // 官方：描述行在整行（31.67dp 高）之后再留 ~3dp 才开始，比旧版低约 8dp
                                 .padding(top = 10.5.dp)
+                                // 官方：刚点“描述”图标时的浅灰长条底（淡去后只剩光标）
+                                .background(descFlashBg)
                         )
                         }
                     }
