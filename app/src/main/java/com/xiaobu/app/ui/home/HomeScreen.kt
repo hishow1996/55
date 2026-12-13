@@ -231,6 +231,18 @@ fun HomeScreen(nav: NavActions) {
     var dragCancelRect by remember { mutableStateOf<Rect?>(null) }
     val dragHaptic = LocalHapticFeedback.current
     val dragDen = LocalDensity.current
+    // 官方列表用 RecyclerView 默认动画（删除 120ms → 后面的行上移 250ms → 新增 120ms 淡入，先后衔接）。
+    // 只在拖动期间和松手后 0.7 秒内启用，避免进文件夹 / 切标签页时整页淡入淡出。
+    var dragAnimating by remember { mutableStateOf(false) }
+    LaunchedEffect(dragState.active) {
+        if (dragState.active) dragAnimating = true
+        else {
+            kotlinx.coroutines.delay(700)
+            dragAnimating = false
+        }
+    }
+    val itemAnimOn = dragState.active || dragAnimating
+    val itemMoveEasing = remember { androidx.compose.animation.core.CubicBezierEasing(0.42f, 0f, 0.58f, 1f) }
     var shareDoc by remember { mutableStateOf<Doc?>(null) }
 
     val currentParentId = folderStack.lastOrNull()?.id
@@ -833,6 +845,17 @@ fun HomeScreen(nav: NavActions) {
                                 }
                             }
                             items(shownDocs, key = { it.id }) { doc ->
+                                Column(
+                                    Modifier.fillMaxWidth().animateItem(
+                                        fadeInSpec = if (itemAnimOn) androidx.compose.animation.core.tween(
+                                            120, delayMillis = if (dragState.active) 0 else 250
+                                        ) else null,
+                                        placementSpec = if (itemAnimOn) androidx.compose.animation.core.tween(
+                                            250, delayMillis = if (dragState.active) 120 else 0, easing = itemMoveEasing
+                                        ) else null,
+                                        fadeOutSpec = if (itemAnimOn) androidx.compose.animation.core.tween(120) else null
+                                    )
+                                ) {
                                 DocRow(
                                     doc = doc,
                                     highlighted = doc.id == dragState.pressedId || doc.id == dragState.moveTargetId,
@@ -857,6 +880,7 @@ fun HomeScreen(nav: NavActions) {
                                     }
                                 )
                                 RowDivider()
+                                }
                             }
                         }
                     } else if (displayDocs.isEmpty()) {
@@ -886,6 +910,17 @@ fun HomeScreen(nav: NavActions) {
                             verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
                             gridItems(shownDocs, key = { it.id }) { doc ->
+                                Box(
+                                    Modifier.animateItem(
+                                        fadeInSpec = if (itemAnimOn) androidx.compose.animation.core.tween(
+                                            120, delayMillis = if (dragState.active) 0 else 250
+                                        ) else null,
+                                        placementSpec = if (itemAnimOn) androidx.compose.animation.core.tween(
+                                            250, delayMillis = if (dragState.active) 120 else 0, easing = itemMoveEasing
+                                        ) else null,
+                                        fadeOutSpec = if (itemAnimOn) androidx.compose.animation.core.tween(120) else null
+                                    )
+                                ) {
                                 DocGridCard(
                                     doc = doc,
                                     highlighted = doc.id == dragState.pressedId || doc.id == dragState.moveTargetId,
@@ -904,6 +939,7 @@ fun HomeScreen(nav: NavActions) {
                                     onLongClick = {},
                                     onMoreClick = { menuDoc = doc }
                                 )
+                                }
                             }
                         }
                     }
@@ -920,18 +956,23 @@ fun HomeScreen(nav: NavActions) {
                                     .background(DragLineColor)
                             )
                         }
-                        // 跟手的 0.7 倍文件卡片（官方实测：手指在卡片正中间，卡片中心跟着手指走；列表卡片高 40dp ≈ 57dp×0.7）
+                        // 跟手的文件卡片：官方实测 = “白色悬浮卡”（屏宽 - 4dp × 63.6dp）× 0.629，透明度 0.7，手指在正中间。
                         val dd = dragState.dragDoc
                         if (dd != null) {
-                            val cardWDp = if (viewMode == 0)
-                                with(dragDen) { (dragBoxSize.width - 40.dp.toPx()).coerceAtLeast(0f).toDp() }
-                            else 157.dp
-                            val cardHDp = if (viewMode == 0) 57.dp else 138.dp
-                            val cwPx = with(dragDen) { cardWDp.toPx() } * 0.7f
-                            val chPx = with(dragDen) { cardHDp.toPx() } * 0.7f
+                            val boxWDp = with(dragDen) { dragBoxSize.width.toDp() }
+                            val cardScale = if (viewMode == 0) 0.629f else 0.7f
+                            val cardWDp = if (viewMode == 0) (boxWDp - 4.dp).coerceAtLeast(0.dp) else 157.dp
+                            val cardHDp = if (viewMode == 0) 63.6.dp else 138.dp
+                            val cwPx = with(dragDen) { cardWDp.toPx() } * cardScale
+                            val chPx = with(dragDen) { cardHDp.toPx() } * cardScale
                             DragShadowCard(
                                 rowWidth = cardWDp,
                                 rowHeight = cardHDp,
+                                scale = cardScale,
+                                // 列表：行内容用整行宽，左移 2dp、上提 2.5dp 与悬浮卡对齐；宫格原样。
+                                contentWidth = if (viewMode == 0) boxWDp else cardWDp,
+                                contentShiftX = if (viewMode == 0) (-2).dp else 0.dp,
+                                contentShiftY = if (viewMode == 0) (-2.5).dp else 0.dp,
                                 modifier = Modifier.offset {
                                     IntOffset(
                                         (dragState.pointer.x - cwPx * 0.5f).toInt(),

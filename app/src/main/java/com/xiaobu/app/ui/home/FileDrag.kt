@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
@@ -257,20 +260,33 @@ fun DragHeaderBar(
 }
 
 /**
- * 跟手的文件卡片：官方把被拖的行截图缩到 0.7 倍，圆角 8dp，带阴影；
- * 手指在卡片正中间（官方实测），卡片中心跟着手指走。
+ * 跟手的文件卡片。官方拖动图是“被长按那一行（白色悬浮卡）”的截图，整体缩到约 0.63 倍、透明度约 0.7，
+ * 圆角 8dp，带阴影（按官方截图实测：卡片 224×40dp = 356×63.6dp 的悬浮卡 × 0.629，字号 16→约 10sp）。
+ * 手指在卡片正中间，卡片中心跟着手指走。
+ *
+ * @param rowWidth / rowHeight 缩放前的卡片尺寸（悬浮卡：屏宽 - 4dp，高 63.6dp）
+ * @param contentWidth 里面行内容的真实宽度（整行宽，比悬浮卡左右各多 2dp，所以要左移 2dp 对齐）
+ * @param contentShiftX / contentShiftY 行内容在卡片里的偏移（悬浮卡比整行上下略矮，向上提）
  */
 @Composable
-fun DragShadowCard(rowWidth: Dp, rowHeight: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun DragShadowCard(
+    rowWidth: Dp,
+    rowHeight: Dp,
+    modifier: Modifier = Modifier,
+    scale: Float = 0.629f,
+    contentWidth: Dp = rowWidth,
+    contentShiftX: Dp = 0.dp,
+    contentShiftY: Dp = 0.dp,
+    content: @Composable () -> Unit
+) {
     val palette = LocalPalette.current
-    val scale = 0.7f
     Box(
         modifier = modifier
             .size(rowWidth * scale, rowHeight * scale)
             .shadow(8.dp, RoundedCornerShape(8.dp))
             .clip(RoundedCornerShape(8.dp))
             .background(if (palette.isDark) palette.surface else Color.White)
-            .alpha(0.92f)
+            .alpha(0.7f)
     ) {
         Box(
             Modifier
@@ -282,7 +298,15 @@ fun DragShadowCard(rowWidth: Dp, rowHeight: Dp, modifier: Modifier = Modifier, c
                     transformOrigin = TransformOrigin(0f, 0f)
                 }
         ) {
-            content()
+            // 内容按真实宽度、自然高度排版（不被卡片高度压扁，日期那一行才不会被切掉）。
+            Box(
+                Modifier
+                    .requiredWidth(contentWidth)
+                    .wrapContentHeight(Alignment.Top, unbounded = true)
+                    .offset(contentShiftX, contentShiftY)
+            ) {
+                content()
+            }
         }
     }
 }
