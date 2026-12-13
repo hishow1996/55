@@ -1946,7 +1946,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                         titleFocused && !readOnly -> {
                             // 官方：编辑标题时键盘上方不显示底部功能栏（也没有工具条）。
                         }
-                        imeVisible && focusedNodeId != null && !readOnly -> {
+                        imeVisible && (focusedNodeId != null || descEditingNodeId != null) && !readOnly -> {
                             // 键盘打开且有节点获得焦点：样式面板 + 工具条（对照 G9）。
                             // focusedNodeId 条件是兜底：退出键盘清焦点后即使 imeVisible
                             // 尚未回落，工具条也会立即收起、换回底部胶囊。
@@ -2315,7 +2315,11 @@ fun EditorScreen(nav: NavActions, docId: String) {
                 pendingTable = node.id to data
             } }
             val onDescEditStable: (Node) -> Unit = remember(readOnlyRef, multiSelectingRef) { { node ->
-                if (!readOnlyRef.value && !multiSelectingRef.value) descEditingNodeId = node.id
+                if (!readOnlyRef.value && !multiSelectingRef.value) {
+                    descEditingNodeId = node.id
+                    // 官方：在笔记里打字时键盘上方也是功能栏，且以该节点为当前节点（插图/待办等置灰）。
+                    selectedNodeId = node.id
+                }
             } }
             val onDescBlurStable: (Node) -> Unit = remember(descEditingNodeIdRef) { { node ->
                 if (descEditingNodeIdRef.value == node.id) descEditingNodeId = null
