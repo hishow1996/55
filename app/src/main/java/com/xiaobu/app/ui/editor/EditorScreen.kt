@@ -2030,8 +2030,15 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     else -> R.drawable.tb_outdent
                                 }
                                 val ink = if (disabled) tbInk.copy(alpha = 0.3f) else tbInk
-                                val interaction = remember { MutableInteractionSource() }
-                                val pressed by interaction.collectIsPressedAsState()
+                                // 灰色药丸只是“按下”的反馈：手指按下显示、抬起 / 取消立刻消失（官方）。
+                                // 不再用 interactionSource 的按下状态——点“描述”后焦点跳进描述框、界面重组，
+                                // 那个状态可能收不到“松开”而一直灰着；这里直接跟踪触摸，try/finally 保证一定复位。
+                                var pressed by remember { mutableStateOf(false) }
+                                // 点击动作用 rememberUpdatedState 包一层：pointerInput 不随每次重组重启，也不会拿到过期的闭包。
+                                val tapAction by androidx.compose.runtime.rememberUpdatedState<() -> Unit> {
+                                    val styleKey = toolbarStyleAction(key)
+                                    if (styleKey != null) onStyleKey(styleKey) else onToolbarKey(key)
+                                }
                                 val base = if (itemWidth != null) modifier.width(itemWidth) else modifier
                                 Box(base.fillMaxHeight(), contentAlignment = Alignment.Center) {
                                     Box(
@@ -2039,13 +2046,20 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                             .size(width = 38.dp, height = 28.dp)
                                             .clip(RoundedCornerShape(15.dp))
                                             .background(if ((pressed && !disabled) || active) tbPress else Color.Transparent)
-                                            .clickable(
-                                                interactionSource = interaction,
-                                                indication = null,
-                                                enabled = !disabled
-                                            ) {
-                                                val styleKey = toolbarStyleAction(key)
-                                                if (styleKey != null) onStyleKey(styleKey) else onToolbarKey(key)
+                                            .pointerInput(key, disabled) {
+                                                detectTapGestures(
+                                                    onPress = {
+                                                        if (!disabled) {
+                                                            pressed = true
+                                                            try {
+                                                                tryAwaitRelease()
+                                                            } finally {
+                                                                pressed = false
+                                                            }
+                                                        }
+                                                    },
+                                                    onTap = { if (!disabled) tapAction() }
+                                                )
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
