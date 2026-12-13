@@ -365,6 +365,50 @@ fun ImagePickerFlow(
 // 相册网格页
 // ---------------------------------------------------------------------------------------------
 
+/** 官方相册下拉：ps_anim_album_show 的 OvershootInterpolator(tension=1.0)。 */
+private val AlbumOvershoot = androidx.compose.animation.core.Easing { t ->
+    val x = t - 1f
+    x * x * (2f * x + 1f) + 1f
+}
+
+/** 官方相册收起：accelerate_interpolator（t²）。 */
+private val AlbumAccelerate = androidx.compose.animation.core.Easing { t -> t * t }
+
+/**
+ * 官方 ps_anim_modal_in（数字 / 勾选“弹出”）：透明度 0.2→1（90ms），缩放 0.7→1.05（135ms）→0.95（105ms）→1.0（60ms），线性。
+ * trigger 变化时播放（首次组合不播）；active = false 时不播。
+ */
+@Composable
+private fun rememberModalPop(trigger: Int, active: Boolean = true): Modifier {
+    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
+    val alpha = remember { androidx.compose.animation.core.Animatable(1f) }
+    val first = remember { booleanArrayOf(true) }
+    LaunchedEffect(trigger) {
+        if (first[0]) {
+            first[0] = false
+            return@LaunchedEffect
+        }
+        if (!active) return@LaunchedEffect
+        kotlinx.coroutines.coroutineScope {
+            launch {
+                alpha.snapTo(0.2f)
+                alpha.animateTo(1f, androidx.compose.animation.core.tween(90, easing = androidx.compose.animation.core.LinearEasing))
+            }
+            launch {
+                scale.snapTo(0.7f)
+                scale.animateTo(1.05f, androidx.compose.animation.core.tween(135, easing = androidx.compose.animation.core.LinearEasing))
+                scale.animateTo(0.95f, androidx.compose.animation.core.tween(105, easing = androidx.compose.animation.core.LinearEasing))
+                scale.animateTo(1f, androidx.compose.animation.core.tween(60, easing = androidx.compose.animation.core.LinearEasing))
+            }
+        }
+    }
+    return Modifier.graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+        this.alpha = alpha.value
+    }
+}
+
 @Composable
 private fun PickerGrid(
     topPad: Dp,
@@ -382,6 +426,21 @@ private fun PickerGrid(
     onPreviewSelected: () -> Unit,
     onDone: () -> Unit
 ) {
+    // 官方相册下拉：展开 350ms 过冲、收起 300ms 加速，都从顶部沿竖向缩放；箭头 250ms 线性转 180°。
+    val albumScale = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(showAlbums) {
+        if (showAlbums) {
+            albumScale.snapTo(0f)
+            albumScale.animateTo(1f, androidx.compose.animation.core.tween(350, easing = AlbumOvershoot))
+        } else {
+            albumScale.animateTo(0f, androidx.compose.animation.core.tween(300, easing = AlbumAccelerate))
+        }
+    }
+    val arrowRotation by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (showAlbums) 180f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(250, easing = androidx.compose.animation.core.LinearEasing),
+        label = "albumArrow"
+    )
     Column(Modifier.fillMaxSize()) {
         // 顶栏：← 相机胶卷 ⌄ 取消（栏高 48.7dp，状态栏同色）。
         Box(
@@ -413,7 +472,7 @@ private fun PickerGrid(
                     modifier = Modifier.widthIn(max = 180.dp)
                 )
                 Spacer(Modifier.width(7.dp))
-                Canvas(Modifier.size(9.dp, 6.dp)) {
+                Canvas(Modifier.size(9.dp, 6.dp).graphicsLayer { rotationZ = arrowRotation }) {
                     val p = Path().apply {
                         moveTo(0.8.dp.toPx(), 0.8.dp.toPx()); lineTo(size.width / 2f, size.height - 0.8.dp.toPx())
                         lineTo(size.width - 0.8.dp.toPx(), 0.8.dp.toPx())
@@ -441,6 +500,17 @@ private fun PickerGrid(
                 item(key = "camera") { CameraTile(onCamera) }
                 itemsIndexed(album.images, key = { _, im -> im.id }) { index, im ->
                     val isSel = selected.any { it.id == im.id }
+                    // 官方 AnimUtils.selectZoom：选中时缩略图 1→1.05→1，250ms 线性。
+                    val zoom = remember { androidx.compose.animation.core.Animatable(1f) }
+                    val wasSel = remember { booleanArrayOf(isSel) }
+                    LaunchedEffect(isSel) {
+                        if (isSel && !wasSel[0]) {
+                            zoom.snapTo(1f)
+                            zoom.animateTo(1.05f, androidx.compose.animation.core.tween(125, easing = androidx.compose.animation.core.LinearEasing))
+                            zoom.animateTo(1f, androidx.compose.animation.core.tween(125, easing = androidx.compose.animation.core.LinearEasing))
+                        }
+                        wasSel[0] = isSel
+                    }
                     Box(
                         Modifier
                             .aspectRatio(1f)
@@ -449,7 +519,11 @@ private fun PickerGrid(
                     ) {
                         AsyncImage(
                             model = im.uri, contentDescription = null,
-                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                scaleX = zoom.value
+                                scaleY = zoom.value
+                            }
                         )
                         if (isSel) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
                         // 右上角选择圈：圆心距右 / 上各 18dp，点击区 48dp。
@@ -493,10 +567,14 @@ private fun PickerGrid(
                     modifier = Modifier.align(Alignment.Center)
                 )
             }
-            if (showAlbums) {
+            if (showAlbums || albumScale.value > 0.001f) {
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .graphicsLayer {
+                            scaleY = albumScale.value
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                        }
                         .background(Color.Black.copy(alpha = 0.55f))
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                             onToggleAlbums()
@@ -601,6 +679,9 @@ private fun PickerPreview(
     val pager = rememberPagerState(initialPage = startIndex.coerceIn(0, list.size - 1)) { list.size }
     val current = list[pager.currentPage.coerceIn(0, list.size - 1)]
     var zoomed by remember { mutableStateOf(false) }
+    // 官方：勾选当前图时右上角的勾“弹出”（ps_anim_modal_in）。
+    val currentSelected = selected.any { it.id == current.id }
+    val checkPop = rememberModalPop(trigger = selected.size, active = currentSelected)
     Column(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -631,7 +712,7 @@ private fun PickerPreview(
                         onToggle(current)
                     }
             ) {
-                Canvas(Modifier.fillMaxSize()) {
+                Canvas(Modifier.fillMaxSize().then(checkPop)) {
                     drawPickCircle(
                         selected.any { it.id == current.id },
                         Offset(size.width / 2f, size.height / 2f), 10.3.dp.toPx()
@@ -738,6 +819,8 @@ private fun BottomBar(
     onRight: () -> Unit
 ) {
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // 官方 CompleteSelectView：数字变化时圆形数字“弹出”（ps_anim_modal_in）。
+    val numberPop = rememberModalPop(trigger = count, active = count > 0)
     Row(
         Modifier
             .fillMaxWidth()
@@ -767,7 +850,7 @@ private fun BottomBar(
                     .padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.size(17.7.dp).clip(CircleShape).background(PickOrange), contentAlignment = Alignment.Center) {
+                Box(Modifier.then(numberPop).size(17.7.dp).clip(CircleShape).background(PickOrange), contentAlignment = Alignment.Center) {
                     Text("$count", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(6.7.dp))
@@ -855,8 +938,14 @@ internal fun FullScreenImageDialog(
 @Composable
 private fun PickerWindowStyle() {
     val view = LocalView.current
+    val animApplied = remember { booleanArrayOf(false) }
     SideEffect {
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        if (!animApplied[0]) {
+            // 官方窗口动画：打开 0.5→1 放大 + 淡入，关闭 1→0.5 缩小 + 淡出，各 200ms 减速。
+            window.setWindowAnimations(com.xiaobu.app.R.style.ImagePickerWindowAnim)
+            animApplied[0] = true
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.setDimAmount(0f)
         window.statusBarColor = android.graphics.Color.TRANSPARENT

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 插入图片的全屏对话框（相册 / 预览 / 编辑）的开关动画，照官方 PictureSelector 默认窗口动画。 -->
+    <style name="ImagePickerWindowAnim" parent="@android:style/Animation">
+        <item name="android:windowEnterAnimation">@anim/image_picker_enter</item>
+        <item name="android:windowExitAnimation">@anim/image_picker_exit</item>
+    </style>
+</resources>
