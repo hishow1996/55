@@ -364,11 +364,11 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var focusAtEndNodeId by remember { mutableStateOf<String?>(null) }
     // 行内描述编辑：正在编辑描述的节点 id（null = 未编辑），对照官方图一/图二。
     var descEditingNodeId by remember { mutableStateOf<String?>(null) }
-    // 官方：点工具栏“描述”图标刚进入笔记时，输入区先有一条浅灰长条底，不到 1 秒淡去（只剩光标）。
+    // 官方：点工具栏“描述”图标刚进入笔记时，输入区先有一条浅灰长条底：0.3s 淡入、0.4s 时开始 0.3s 淡出（只剩光标）。
     var descFlashNodeId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(descFlashNodeId) {
         if (descFlashNodeId != null) {
-            delay(700)
+            delay(400)
             descFlashNodeId = null
         }
     }
@@ -3894,11 +3894,17 @@ private fun NodeRow(
                 // 描述：非编辑时显示灰色文字（保持“第一行/全部”显示逻辑）；
                 // 点描述进入行内编辑；编辑态即使为空也显示输入框（占位“添加描述”），
                 // 退出后若为空则收起、不占行高。回车换行，不新建节点。
-                val descFlashBg by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (descFlash) (if (palette.isDark) Color(0x2EFFFFFF) else Color(0xFFEEEFF0)) else Color.Transparent,
-                    animationSpec = androidx.compose.animation.core.tween(if (descFlash) 0 else 250),
+                // 官方 editNote：给笔记加 focus-highlight 类 400ms 后移除，.note 的 background-color 有
+                // transition .3s（默认 ease），所以是：0.3s 淡入 → 停到 0.4s → 0.3s 淡出。
+                // 颜色 rgba(100,106,115,.1)，深色 rgba(187,191,196,.1)。用透明度动画（不插颜色，避免过渡中发黑）。
+                val descFlashAlpha by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (descFlash) 1f else 0f,
+                    animationSpec = androidx.compose.animation.core.tween(
+                        300, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+                    ),
                     label = "descFlash"
                 )
+                val descFlashBg = (if (palette.isDark) Color(0xFFBBBFC4) else Color(0xFF646A73)).copy(alpha = 0.1f * descFlashAlpha)
                 if (isDescEditing) {
                     // 软键盘删除键拦截：描述删空后再按删除，先收起描述行并把焦点交回标题，
                     // 光标落到标题文字末尾，再按就删节点。
