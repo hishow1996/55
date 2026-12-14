@@ -71,6 +71,11 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -277,19 +282,25 @@ fun ImagePickerFlow(
         return
     }
 
+    // 官方 MagicalView 预览放大：记录相册里每张缩略图的位置，预览从它放大展开、返回时缩回。
+    val thumbRects = remember { HashMap<Long, Rect>() }
+    var previewBackSignal by remember { mutableStateOf(0) }
+
     FullScreenImageDialog(
         onDismiss = {
             when {
                 showAlbums -> showAlbums = false
                 page == PickerPage.EDIT -> page = PickerPage.PREVIEW
-                page == PickerPage.PREVIEW -> page = PickerPage.GRID
+                page == PickerPage.PREVIEW -> previewBackSignal++
                 else -> onDismiss()
             }
         }
     ) { topPad ->
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            when (page) {
-                PickerPage.GRID -> PickerGrid(
+            // 相册网格始终在底层，预览放大时从它上面展开。
+            run {
+                PickerGrid(
+                    thumbRects = thumbRects,
                     topPad = topPad,
                     album = album,
                     albums = albums,
@@ -315,7 +326,11 @@ fun ImagePickerFlow(
                     },
                     onDone = { finish() }
                 )
-                PickerPage.PREVIEW -> PickerPreview(
+            }
+            if (page == PickerPage.PREVIEW || page == PickerPage.EDIT) {
+                PickerPreview(
+                    thumbRects = thumbRects,
+                    backSignal = previewBackSignal,
                     topPad = topPad,
                     list = previewList,
                     startIndex = previewIndex,
@@ -338,10 +353,19 @@ fun ImagePickerFlow(
                     },
                     onDone = { finish() }
                 )
-                PickerPage.EDIT -> {
-                    val file = editFile
-                    val target = editTarget
-                    if (file != null && target != null) {
+            }
+            if (page == PickerPage.EDIT) {
+                val file = editFile
+                val target = editTarget
+                if (file != null && target != null) {
+                    // 编辑页盖在预览之上（预览保持原状，返回时不重播放大动画）。
+                    Box(
+                        Modifier.fillMaxSize().pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                            }
+                        }
+                    ) {
                         ImageAnnotationEditor(
                             topInset = topPad,
                             sourceFile = file,
@@ -411,6 +435,7 @@ private fun rememberModalPop(trigger: Int, active: Boolean = true): Modifier {
 
 @Composable
 private fun PickerGrid(
+    thumbRects: HashMap<Long, Rect>,
     topPad: Dp,
     album: GalleryAlbum,
     albums: List<GalleryAlbum>,
@@ -511,10 +536,12 @@ private fun PickerGrid(
                         }
                         wasSel[0] = isSel
                     }
+                    DisposableEffect(im.id) { onDispose { thumbRects.remove(im.id) } }
                     Box(
                         Modifier
                             .aspectRatio(1f)
                             .background(Color(0xFF2A2A2C))
+                            .onGloballyPositioned { thumbRects[im.id] = it.boundsInRoot() }
                             .clickable { onOpenPreview(index) }
                     ) {
                         AsyncImage(
@@ -661,6 +688,8 @@ private fun CameraTile(onClick: () -> Unit) {
 
 @Composable
 private fun PickerPreview(
+    thumbRects: HashMap<Long, Rect>,
+    backSignal: Int,
     topPad: Dp,
     list: List<GalleryImage>,
     startIndex: Int,
@@ -682,10 +711,51 @@ private fun PickerPreview(
     // 官方：勾选当前图时右上角的勾“弹出”（ps_anim_modal_in）。
     val currentSelected = selected.any { it.id == current.id }
     val checkPop = rememberModalPop(trigger = selected.size, active = currentSelected)
+
+    // 官方 MagicalView：250ms，AccelerateDecelerate；内容从缩略图位置放大到全屏，背景与上下栏同步淡入。
+    // 返回时若缩略图仍在屏幕内就缩回去，否则整体淡出。
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    val zoomEasing = remember { androidx.compose.animation.core.CubicBezierEasing(0.42f, 0f, 0.58f, 1f) }
+    var area by remember { mutableStateOf<Rect?>(null) }
+    var fromRect by remember { mutableStateOf<Rect?>(thumbRects[list[startIndex.coerceIn(0, list.size - 1)].id]) }
+    var fromImage by remember { mutableStateOf(list[startIndex.coerceIn(0, list.size - 1)]) }
+    var closing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(area != null) {
+        if (area != null && progress.value == 0f && !closing) {
+            progress.animateTo(1f, androidx.compose.animation.core.tween(250, easing = zoomEasing))
+        }
+    }
+    fun closePreview() {
+        if (closing) return
+        closing = true
+        val a = area
+        val r = thumbRects[current.id]
+        // 缩略图不在屏幕内（被滚出去了）就不缩回去，改为淡出。
+        fromRect = if (a != null && r != null && r.bottom > a.top && r.top < a.bottom) r else null
+        fromImage = current
+        scope.launch {
+            progress.animateTo(0f, androidx.compose.animation.core.tween(250, easing = zoomEasing))
+            onBack()
+        }
+    }
+    val initialSignal = remember { backSignal }
+    LaunchedEffect(backSignal) { if (backSignal != initialSignal) closePreview() }
+
+    Box(
+        Modifier.fillMaxSize().pointerInput(Unit) {
+            // 预览盖在相册网格之上，吃掉所有触摸，避免点穿到下面的缩略图。
+            awaitPointerEventScope {
+                while (true) awaitPointerEvent().changes.forEach { it.consume() }
+            }
+        }
+    ) {
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress.value }.background(Color.Black))
     Column(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxWidth()
+                .graphicsLayer { alpha = progress.value }
                 .background(BarBg)
                 .padding(top = topPad)
                 .height(48.7.dp)
@@ -695,7 +765,7 @@ private fun PickerPreview(
                     .align(Alignment.CenterStart)
                     .padding(start = 8.dp)
                     .size(40.dp)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onBack() },
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { closePreview() },
                 contentAlignment = Alignment.Center
             ) { WhiteBackArrow() }
             Text(
@@ -720,23 +790,75 @@ private fun PickerPreview(
                 }
             }
         }
-        HorizontalPager(
-            state = pager,
-            userScrollEnabled = !zoomed,
-            modifier = Modifier.weight(1f).fillMaxWidth()
-        ) { p ->
-            val img = list[p]
-            val model: Any = edited[img.id]?.let { privateImageFile(context, it) } ?: img.uri
-            ZoomableImage(model = model, onZoomChanged = { zoomed = it })
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .onGloballyPositioned { area = it.boundsInRoot() }
+        ) {
+            HorizontalPager(
+                state = pager,
+                userScrollEnabled = !zoomed && !closing,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    val a = area
+                    val from = fromRect
+                    val t = progress.value
+                    if (a == null) {
+                        alpha = 0f
+                    } else if (from == null || a.width <= 0f || a.height <= 0f) {
+                        alpha = t
+                    } else {
+                        // 缩略图是 centerCrop 的：先算出大图在预览区里 Fit 后的尺寸，
+                        // 起点缩放 = 让它刚好盖住缩略图；可见范围从缩略图框线性扩到整个预览区。
+                        val iw = fromImage.width.toFloat()
+                        val ih = fromImage.height.toFloat()
+                        val fit = if (iw > 0f && ih > 0f) minOf(a.width / iw, a.height / ih) else 1f
+                        val fw = if (iw > 0f && ih > 0f) iw * fit else a.width
+                        val fh = if (iw > 0f && ih > 0f) ih * fit else a.height
+                        val s0 = maxOf(from.width / fw, from.height / fh)
+                        val s = s0 + (1f - s0) * t
+                        val cx = from.center.x + (a.center.x - from.center.x) * t
+                        val cy = from.center.y + (a.center.y - from.center.y) * t
+                        val rw = from.width + (a.width - from.width) * t
+                        val rh = from.height + (a.height - from.height) * t
+                        scaleX = s
+                        scaleY = s
+                        translationX = cx - a.center.x
+                        translationY = cy - a.center.y
+                        clip = true
+                        shape = CenterRectShape(rw / s, rh / s)
+                    }
+                }
+            ) { p ->
+                val img = list[p]
+                val model: Any = edited[img.id]?.let { privateImageFile(context, it) } ?: img.uri
+                ZoomableImage(model = model, onZoomChanged = { zoomed = it })
+            }
         }
-        BottomBar(
-            left = "编辑",
-            leftEnabled = !current.isGif, // 动图不能标注
-            leftColor = if (current.isGif) PickGray else Color.White,
-            count = selected.size,
-            onLeft = { onEdit(current) },
-            onRight = onDone
-        )
+        Box(Modifier.graphicsLayer { alpha = progress.value }) {
+            BottomBar(
+                left = "编辑",
+                leftEnabled = !current.isGif, // 动图不能标注
+                leftColor = if (current.isGif) PickGray else Color.White,
+                count = selected.size,
+                onLeft = { onEdit(current) },
+                onRight = onDone
+            )
+        }
+    }
+    }
+}
+
+/** 以中心为基准、给定宽高的矩形裁剪（预览放大动画里“可见范围”从缩略图框扩到整屏）。 */
+private class CenterRectShape(private val w: Float, private val h: Float) : Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density
+    ): Outline {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        return Outline.Rectangle(Rect(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f))
     }
 }
 
