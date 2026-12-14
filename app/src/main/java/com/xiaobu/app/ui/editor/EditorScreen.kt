@@ -339,6 +339,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
     val toolbarHiddenPref by prefs.toolbarHidden.collectAsState()
 
     var doc by remember { mutableStateOf<Doc?>(null) }
+    // 官方文档加载页：读到文档之前显示转圈；文档不存在（被删等）显示失败页 + “返回”。
+    var docMissing by remember { mutableStateOf(false) }
     var titleText by remember { mutableStateOf("") }
     // 标题输入框用 TextFieldValue（官方光标 / 光标手柄需要知道光标位置）；titleText 仍是存库用的纯文本。
     var titleField by remember { mutableStateOf(TextFieldValue("")) }
@@ -555,6 +557,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
     // ---------- 文档加载 / 空文档补一个空节点 / 记住位置 ----------
     LaunchedEffect(docId) {
         doc = repo.getDoc(docId)
+        docMissing = doc == null
         // 官方：新建文档（标题为空、一个主题都没有）进来时，光标直接落在标题上并弹出键盘，
         // 正文是灰色的“点击新增主题”；点它才建第一个主题（这时才出现黑圆点）。
         // 旧版这里会自动补一个空节点，所以新建后先看到圆点、没有键盘。
@@ -1409,6 +1412,16 @@ fun EditorScreen(nav: NavActions, docId: String) {
             // 官方：每次结果刷新，当前下标都回到第一个。
             if (fresh != searchMatches) { searchMatches = fresh; searchMatchIndex = 0 }
         }
+    }
+
+    // ---------- 官方加载页（editor_document_loading）----------
+    if (doc == null) {
+        com.xiaobu.app.ui.widgets.DocLoadingPage(
+            failed = docMissing,
+            failTip = "无法打开该文档\n文档可能已被删除",
+            onBack = { exitEditor() }
+        )
+        return
     }
 
     // ---------- 主界面 ----------

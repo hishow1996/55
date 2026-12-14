@@ -808,8 +808,10 @@ fun HomeScreen(nav: NavActions) {
                 }
 
                 if (!homeReady) {
-                    // 数据还没读出来：留空白（顶栏与底部胶囊照常显示），不闪空状态。
-                    Spacer(Modifier.weight(1f))
+                    // 数据还没读出来：官方加载页——顶栏与底部胶囊照常显示，中间区域正中一个转圈，不闪空状态。
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        com.xiaobu.app.ui.widgets.OfficialSpinner()
+                    }
                 } else if (topTab == 0) {
                     // （官方无面包屑：文件夹内顶栏已是“← 文件夹名”，返回箭头 / 系统返回键退一级。）
                     // ---- 文档列表（列表 / 宫格两种视图） ----
