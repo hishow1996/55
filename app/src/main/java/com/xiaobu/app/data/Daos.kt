@@ -99,6 +99,10 @@ interface NodeDao {
     @Update
     suspend fun update(node: Node)
 
+    /** 一次事务批量更新：只触发一次 Flow 刷新（缩进 / 升级 / 移动用，避免中间状态闪烁）。 */
+    @Update
+    suspend fun updateAll(nodes: List<Node>)
+
     @Query("DELETE FROM nodes WHERE id=:id")
     suspend fun deleteById(id: String)
 

@@ -328,9 +328,13 @@ fun EditorScreen(nav: NavActions, docId: String) {
     val scope = rememberCoroutineScope()
 
     // 第一次数据库结果出来之前是 null：此时显示官方加载页，不要先闪出空白的“点击新增主题”再换成正文。
-    val nodesState by repo.nodesOf(docId).collectAsState(initial = null as List<com.xiaobu.app.data.Node>?)
-    val nodesLoaded = nodesState != null
-    val allNodes: List<com.xiaobu.app.data.Node> = nodesState ?: emptyList()
+    // 注意：allNodes 必须是“读取时才取最新值”的委托属性（by），不能写成普通 val ——
+    // 缩进 / 升级 / 移动等函数里的协程会在挂起之后再读 allNodes，普通 val 会一直是旧快照。
+    val nodesHolder = repo.nodesOf(docId).collectAsState(initial = null as List<com.xiaobu.app.data.Node>?)
+    val nodesLoaded by remember { androidx.compose.runtime.derivedStateOf { nodesHolder.value != null } }
+    val allNodes: List<com.xiaobu.app.data.Node> by remember {
+        androidx.compose.runtime.derivedStateOf { nodesHolder.value ?: emptyList() }
+    }
     val fontSizePref by prefs.fontSize.collectAsState()
     val lineSpacingPref by prefs.lineSpacing.collectAsState()
     val markdownEnabled by prefs.markdownEnabled.collectAsState()
@@ -727,36 +731,63 @@ fun EditorScreen(nav: NavActions, docId: String) {
         }
     }
 
+    /**
+     * 把节点挪到 newParentId 下的 newIndex 位置，并把新旧两边的兄弟顺序一次性理顺，
+     * 所有改动合成一次事务写库（列表只刷新一次，不会出现“先缩进、再重排”的中间帧）。
+     * 一律从最新的 allNodes 里取节点，不用调用时捕获的旧副本，避免把刚输入的文字覆盖回去。
+     */
+    suspend fun reparentBatch(cur: Node, newParentId: String?, newIndex: Int, expandId: String? = null) {
+        val nodes = allNodes
+        val out = LinkedHashMap<String, Node>()
+        childrenOf(nodes, cur.parentId).filter { it.id != cur.id }.forEachIndexed { i, n ->
+            if (n.order != i) out[n.id] = n.copy(order = i)
+        }
+        val newSibs = childrenOf(nodes, newParentId).filter { it.id != cur.id }.toMutableList()
+        val ins = newIndex.coerceIn(0, newSibs.size)
+        newSibs.add(ins, cur.copy(parentId = newParentId))
+        newSibs.forEachIndexed { i, n ->
+            val base = out[n.id] ?: n
+            if (n.id == cur.id) out[n.id] = cur.copy(parentId = newParentId, order = i)
+            else if (base.order != i) out[n.id] = base.copy(order = i)
+        }
+        if (expandId != null) {
+            val e = out[expandId] ?: nodes.firstOrNull { it.id == expandId }
+            if (e != null && e.collapsed) out[expandId] = e.copy(collapsed = false)
+        }
+        repo.updateNodes(out.values.toList())
+    }
+
     fun indentNode(node: Node) {
         scope.launch {
-            val siblings = childrenOf(allNodes, node.parentId)
-            val idx = siblings.indexOfFirst { it.id == node.id }
+            val nodes = allNodes
+            // 取库里最新的这一条（刚输入的文字已经写库），不用界面快照，避免覆盖回旧文字。
+            val cur = repo.nodes.getById(node.id) ?: return@launch
+            val siblings = childrenOf(nodes, cur.parentId)
+            val idx = siblings.indexOfFirst { it.id == cur.id }
             if (idx <= 0) {
                 toast("已经是同级第一个，无法缩进")
                 return@launch
             }
             pushSnapshot()
             val prev = siblings[idx - 1]
-            val oldParent = node.parentId
-            repo.updateNode(node.copy(parentId = prev.id, order = childrenOf(allNodes, prev.id).size))
-            if (prev.collapsed) repo.updateNode(prev.copy(collapsed = false))
-            renumber(oldParent)
+            reparentBatch(cur, prev.id, childrenOf(nodes, prev.id).size, expandId = prev.id)
         }
     }
 
     fun outdentNode(node: Node) {
         scope.launch {
-            val parentId = node.parentId ?: run {
+            val nodes = allNodes
+            // 取库里最新的这一条（刚输入的文字已经写库），不用界面快照，避免覆盖回旧文字。
+            val cur = repo.nodes.getById(node.id) ?: return@launch
+            val parentId = cur.parentId ?: run {
                 toast("已经是顶级主题，无法提升")
                 return@launch
             }
-            val parent = allNodes.firstOrNull { it.id == parentId } ?: return@launch
+            val parent = nodes.firstOrNull { it.id == parentId } ?: return@launch
             pushSnapshot()
-            val grandSiblings = childrenOf(allNodes, parent.parentId)
+            val grandSiblings = childrenOf(nodes, parent.parentId)
             val parentIdx = grandSiblings.indexOfFirst { it.id == parent.id }
-            grandSiblings.drop(parentIdx + 1).forEach { repo.updateNode(it.copy(order = it.order + 1)) }
-            repo.updateNode(node.copy(parentId = parent.parentId, order = parentIdx + 1))
-            renumber(parentId)
+            reparentBatch(cur, parent.parentId, parentIdx + 1)
         }
     }
 
@@ -2068,27 +2099,33 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     if (styleKey != null) onStyleKey(styleKey) else onToolbarKey(key)
                                 }
                                 val base = if (itemWidth != null) modifier.width(itemWidth) else modifier
-                                Box(base.fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                // 点击区域 = 整格（官方每格宽 41～48dp、高 44dp 都能点），按下的灰色药丸仍是 38×28dp。
+                                // 旧版只有中间 38×28dp 的小块能点，点在图标上下 / 左右空白处没反应（右侧缩进按钮最明显）。
+                                Box(
+                                    base
+                                        .fillMaxHeight()
+                                        .pointerInput(key, disabled) {
+                                            detectTapGestures(
+                                                onPress = {
+                                                    if (!disabled) {
+                                                        pressed = true
+                                                        try {
+                                                            tryAwaitRelease()
+                                                        } finally {
+                                                            pressed = false
+                                                        }
+                                                    }
+                                                },
+                                                onTap = { if (!disabled) tapAction() }
+                                            )
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     Box(
                                         Modifier
                                             .size(width = 38.dp, height = 28.dp)
                                             .clip(RoundedCornerShape(15.dp))
-                                            .background(if ((pressed && !disabled) || active) tbPress else Color.Transparent)
-                                            .pointerInput(key, disabled) {
-                                                detectTapGestures(
-                                                    onPress = {
-                                                        if (!disabled) {
-                                                            pressed = true
-                                                            try {
-                                                                tryAwaitRelease()
-                                                            } finally {
-                                                                pressed = false
-                                                            }
-                                                        }
-                                                    },
-                                                    onTap = { if (!disabled) tapAction() }
-                                                )
-                                            },
+                                            .background(if ((pressed && !disabled) || active) tbPress else Color.Transparent),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (key in setOf("b", "i", "u", "strike", "highlight", "textcolor", "heading")) {

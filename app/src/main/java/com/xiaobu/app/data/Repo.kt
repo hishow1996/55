@@ -168,6 +168,7 @@ class Repo(context: Context) {
     }
 
     suspend fun updateNode(node: Node) = nodes.update(node)
+    suspend fun updateNodes(list: List<Node>) { if (list.isNotEmpty()) nodes.updateAll(list) }
     suspend fun deleteNode(node: Node) {
         // 级联删除子节点
         val all = nodes.nodesOfNow(node.docId)
