@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -295,123 +296,187 @@ private val EmojiKeywords: Map<String, String> = mapOf(
     "📱" to "手机", "📅" to "日期 日历", "🗓️" to "日历 日期", "💰" to "钱 收入", "🛒" to "购物 买", "⚠️" to "警告 注意", "🔔" to "通知 提醒 铃"
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * 官方“添加图标”（editor_dialog_emoji）：不是底部抽屉，而是贴底的普通对话框——
+ * 高度 = (屏幕高 - 状态栏) × 0.56，没有拖动条；打开时整个界面压暗到 85%（等价 15% 黑），
+ * 窗口动画是 AppCompat 对话框默认的 150ms 淡入 / 淡出；搜索框自动取得焦点（有光标，但不弹键盘）；
+ * 表情为 8 列网格。
+ */
 @Composable
 internal fun EmojiIconSheet(current: String?, onDismiss: () -> Unit, onPick: (String) -> Unit, onClear: () -> Unit) {
     val palette = LocalPalette.current
     val ink = if (palette.isDark) palette.text else OfficialColors.Body
     var query by remember { mutableStateOf("") }
-    OfficialSheet(onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "添加图标", fontSize = 16.sp, color = ink, maxLines = 1,
-                    modifier = Modifier.weight(1f)
-                )
-                OfficialCloseButton(onDismiss)
+    val ctx = LocalContext.current
+    val statusTop = remember {
+        val id = ctx.resources.getIdentifier("status_bar_height", "dimen", "android")
+        if (id > 0) ctx.resources.getDimension(id) / ctx.resources.displayMetrics.density else 29.7f
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        val view = androidx.compose.ui.platform.LocalView.current
+        val animApplied = remember { booleanArrayOf(false) }
+        androidx.compose.runtime.SideEffect {
+            val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+                ?: return@SideEffect
+            if (!animApplied[0]) {
+                window.setWindowAnimations(com.xiaobu.app.R.style.EmojiDialogAnim)
+                animApplied[0] = true
             }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 18.dp).height(36.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    Modifier
-                        .weight(1f)
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (palette.isDark) palette.capsuleBg else Color(0xFFEFF0F1)),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Spacer(Modifier.width(12.dp))
-                    Icon(Icons.Outlined.Image, contentDescription = null, tint = OfficialColors.Hint, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = TextStyle(color = ink, fontSize = 14.sp),
-                        modifier = Modifier.weight(1f),
-                        decorationBox = { inner ->
-                            if (query.isEmpty()) Text("搜索图标", color = OfficialColors.Hint, fontSize = 14.sp)
-                            inner()
-                        }
-                    )
-                    Spacer(Modifier.width(12.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Row(
-                    Modifier
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(6.dp))
-                        .border(0.5.dp, if (palette.isDark) palette.divider else OfficialColors.Stroke, RoundedCornerShape(6.dp))
-                        .clickable { onPick(EmojiCategories.flatMap { it.items }.random()) }
-                        .padding(horizontal = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("🔀", fontSize = 11.sp)
-                    Spacer(Modifier.width(6.dp))
-                    Text("随机", fontSize = 14.sp, color = ink)
-                }
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+            window.setDimAmount(0f)
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !palette.isDark
+                isAppearanceLightNavigationBars = !palette.isDark
             }
-            val q = query.trim()
-            LazyColumn(
+        }
+        val noRipple = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                // 官方 x0.a(activity, 0.85f)：整个界面（含状态栏）压暗到 85%，立即生效。
+                .background(Color.Black.copy(alpha = 0.15f))
+                .clickable(interactionSource = noRipple, indication = null) { onDismiss() }
+        ) {
+            val sheetH = (maxHeight - statusTop.dp) * 0.56f
+            Column(
                 Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .padding(horizontal = 18.dp),
-                contentPadding = PaddingValues(bottom = 18.dp)
+                    .height(sheetH)
+                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                    .background(if (palette.isDark) palette.surface else OfficialColors.SheetBg)
+                    .clickable(interactionSource = noRipple, indication = null) { }
+                    .padding(top = 18.dp)
+                    .navigationBarsPadding()
             ) {
-                for (cat in EmojiCategories) {
-                    val shown = if (q.isEmpty()) cat.items else cat.items.filter {
-                        it.contains(q) || (EmojiKeywords[it]?.contains(q) == true)
-                    }
-                    if (shown.isEmpty()) continue
-                    item(key = "c_${cat.name}") {
-                        Text(
-                            cat.name, fontSize = 12.sp, color = OfficialColors.Hint,
-                            modifier = Modifier.padding(top = 12.dp, bottom = 12.dp)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "添加图标", fontSize = 16.sp, color = ink, maxLines = 1,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OfficialCloseButton(onDismiss)
+                }
+                val focus = remember { FocusRequester() }
+                val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+                LaunchedEffect(Unit) {
+                    // 官方：搜索框有焦点（显示光标）但不弹键盘。
+                    focus.requestFocus()
+                    delay(60)
+                    keyboard?.hide()
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 18.dp).height(36.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (palette.isDark) palette.capsuleBg else Color(0xFFEFF0F1)),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Spacer(Modifier.width(12.dp))
+                        Icon(
+                            androidx.compose.ui.res.painterResource(com.xiaobu.app.R.drawable.emoji_ic_search),
+                            contentDescription = null,
+                            tint = if (palette.isDark) palette.hint else Color(0xFF646A73),
+                            modifier = Modifier.size(18.dp)
                         )
+                        Spacer(Modifier.width(12.dp))
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = ink, fontSize = 14.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(ink),
+                            modifier = Modifier.weight(1f).focusRequester(focus),
+                            decorationBox = { inner ->
+                                if (query.isEmpty()) Text("搜索图标", color = OfficialColors.Hint, fontSize = 14.sp)
+                                inner()
+                            }
+                        )
+                        Spacer(Modifier.width(12.dp))
                     }
-                    item(key = "g_${cat.name}") {
-                        // 官方为纵向列表每行多个；这里用流式排布等价铺排，表情 20sp、上下留 6dp。
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth()
+                    Spacer(Modifier.width(12.dp))
+                    Row(
+                        Modifier
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(6.dp))
+                            .border(0.5.dp, if (palette.isDark) palette.divider else OfficialColors.Stroke, RoundedCornerShape(6.dp))
+                            .clickable { onPick(EmojiCategories.flatMap { it.items }.random()) }
+                            .padding(horizontal = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            androidx.compose.ui.res.painterResource(com.xiaobu.app.R.drawable.emoji_ic_shuffle),
+                            contentDescription = null,
+                            tint = ink,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("随机", fontSize = 14.sp, color = ink)
+                    }
+                }
+                val q = query.trim()
+                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(8),
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp)
+                ) {
+                    for (cat in EmojiCategories) {
+                        val shown = (if (q.isEmpty()) cat.items else cat.items.filter {
+                            it.contains(q) || (EmojiKeywords[it]?.contains(q) == true)
+                        }).distinct()
+                        if (shown.isEmpty()) continue
+                        item(
+                            key = "c_${cat.name}",
+                            span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }
                         ) {
-                            for (e in shown.distinct()) {
-                                Text(
-                                    e, fontSize = 20.sp, color = ink,
-                                    modifier = Modifier
-                                        .clickable { onPick(e) }
-                                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                                )
+                            Text(
+                                cat.name, fontSize = 12.sp, color = OfficialColors.Hint,
+                                modifier = Modifier.padding(top = 12.dp, bottom = 12.dp)
+                            )
+                        }
+                        // 官方：8 列网格，每格表情 20sp、上下各留 6dp。
+                        items(shown.size, key = { "e_${cat.name}_$it" }) { i ->
+                            val e = shown[i]
+                            Box(
+                                Modifier.fillMaxWidth().clickable { onPick(e) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(e, fontSize = 20.sp, color = ink, modifier = Modifier.padding(vertical = 6.dp))
                             }
                         }
                     }
                 }
-            }
-            if (!current.isNullOrBlank()) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 18.dp, bottom = 38.dp)) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(palette.surface)
-                            .clickable { onClear() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Outlined.Delete, contentDescription = "清除图标",
-                            tint = if (palette.isDark) palette.icon else OfficialColors.Text2,
-                            modifier = Modifier.size(22.dp)
-                        )
+                if (!current.isNullOrBlank()) {
+                    Box(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 18.dp)) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (palette.isDark) palette.capsuleBg else Color.White)
+                                .clickable { onClear() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            androidx.compose.foundation.Image(
+                                androidx.compose.ui.res.painterResource(com.xiaobu.app.R.drawable.emoji_ic_delete),
+                                contentDescription = "清除图标",
+                                modifier = Modifier.size(width = 25.dp, height = 24.dp)
+                            )
+                        }
                     }
                 }
-            } else {
-                Spacer(Modifier.height(38.dp))
             }
         }
     }

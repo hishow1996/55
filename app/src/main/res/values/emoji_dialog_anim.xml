@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- “添加图标”对话框的开关动画，照官方（AppCompat 对话框默认：淡入淡出 150ms）。 -->
+    <style name="EmojiDialogAnim" parent="@android:style/Animation">
+        <item name="android:windowEnterAnimation">@anim/emoji_dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/emoji_dialog_exit</item>
+    </style>
+</resources>
