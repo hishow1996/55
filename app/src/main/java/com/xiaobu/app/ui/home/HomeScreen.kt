@@ -1855,7 +1855,12 @@ private fun HeaderTab(text: String, selected: Boolean, onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .height(46.dp)
-                .clickable(onClick = onClick)
+                // 官方点“全部 / 捷径”没有按下底色，所以关掉默认涟漪。
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick
+                )
                 .padding(bottom = 5.dp),
             contentAlignment = Alignment.BottomCenter
         ) {
