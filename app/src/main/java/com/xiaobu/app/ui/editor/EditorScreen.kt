@@ -2099,33 +2099,27 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                     if (styleKey != null) onStyleKey(styleKey) else onToolbarKey(key)
                                 }
                                 val base = if (itemWidth != null) modifier.width(itemWidth) else modifier
-                                // 点击区域 = 整格（官方每格宽 41～48dp、高 44dp 都能点），按下的灰色药丸仍是 38×28dp。
-                                // 旧版只有中间 38×28dp 的小块能点，点在图标上下 / 左右空白处没反应（右侧缩进按钮最明显）。
-                                Box(
-                                    base
-                                        .fillMaxHeight()
-                                        .pointerInput(key, disabled) {
-                                            detectTapGestures(
-                                                onPress = {
-                                                    if (!disabled) {
-                                                        pressed = true
-                                                        try {
-                                                            tryAwaitRelease()
-                                                        } finally {
-                                                            pressed = false
-                                                        }
-                                                    }
-                                                },
-                                                onTap = { if (!disabled) tapAction() }
-                                            )
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
+                                Box(base.fillMaxHeight(), contentAlignment = Alignment.Center) {
                                     Box(
                                         Modifier
                                             .size(width = 38.dp, height = 28.dp)
                                             .clip(RoundedCornerShape(15.dp))
-                                            .background(if ((pressed && !disabled) || active) tbPress else Color.Transparent),
+                                            .background(if ((pressed && !disabled) || active) tbPress else Color.Transparent)
+                                            .pointerInput(key, disabled) {
+                                                detectTapGestures(
+                                                    onPress = {
+                                                        if (!disabled) {
+                                                            pressed = true
+                                                            try {
+                                                                tryAwaitRelease()
+                                                            } finally {
+                                                                pressed = false
+                                                            }
+                                                        }
+                                                    },
+                                                    onTap = { if (!disabled) tapAction() }
+                                                )
+                                            },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (key in setOf("b", "i", "u", "strike", "highlight", "textcolor", "heading")) {
