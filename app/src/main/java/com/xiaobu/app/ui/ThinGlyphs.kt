@@ -3,6 +3,7 @@ package com.xiaobu.app.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -14,6 +15,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -394,27 +396,32 @@ fun HouseOutlineGlyph(tint: Color, modifier: Modifier = Modifier, glyphSize: Dp 
         )
     }
 }
+
 @Composable
 fun CollapseTriangleGlyph(expanded: Boolean, tint: Color, modifier: Modifier = Modifier, glyphSize: Dp = 18.dp) {
+    // 官方 .sidebar-arrow：transition: transform .2s（默认 ease = cubic-bezier(.25,.1,.25,1)），
+    // 展开 0°、折叠旋转 90°——所以折叠/展开时三角是转过去的，不是瞬间换图。
+    // 这里把“展开（朝下）”的三角画一次，折叠时逆时针转 -90° 变成朝右。
+    val angle by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (expanded) 0f else -90f,
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 200,
+            easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+        ),
+        label = "sidebarArrow"
+    )
     Canvas(modifier.size(glyphSize)) {
         val w = size.width
         val h = size.height
-        val path = if (expanded) {
-            Path().apply {
-                moveTo(w * 0.22f, h * 0.34f)
-                lineTo(w * 0.78f, h * 0.34f)
-                lineTo(w * 0.50f, h * 0.68f)
-                close()
-            }
-        } else {
-            Path().apply {
-                moveTo(w * 0.34f, h * 0.22f)
-                lineTo(w * 0.34f, h * 0.78f)
-                lineTo(w * 0.68f, h * 0.50f)
-                close()
-            }
+        val path = Path().apply {
+            moveTo(w * 0.22f, h * 0.34f)
+            lineTo(w * 0.78f, h * 0.34f)
+            lineTo(w * 0.50f, h * 0.68f)
+            close()
         }
-        drawPath(path, tint)
+        rotate(angle, pivot = Offset(w * 0.5f, h * 0.5f)) {
+            drawPath(path, tint)
+        }
     }
 }
 

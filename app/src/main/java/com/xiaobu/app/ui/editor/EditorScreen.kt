@@ -29,6 +29,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -140,6 +142,7 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -236,6 +239,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 import java.util.Calendar
 
@@ -2401,9 +2405,14 @@ fun EditorScreen(nav: NavActions, docId: String) {
             val onDescDebouncedStable: (Node, String) -> Unit = remember(scope, repo, docId) { { node, text ->
                 scope.launch { repo.updateNode(node.copy(desc = text)) }
             } }
+            val focusRootIdState = rememberUpdatedState(focusRootId)
             val onBulletLongPressStable: (Node) -> Unit = remember(enterMultiSelectRef) { { node ->
-                descEditingNodeId = null
-                enterMultiSelectRef.value(node.id)
+                // 官方 getNodeBySidebarTarget：单独界面里被钻入的那个节点自己的槽栏不响应长按；
+                // 它下面的子节点照常（含带三角的）。
+                if (node.id != focusRootIdState.value) {
+                    descEditingNodeId = null
+                    enterMultiSelectRef.value(node.id)
+                }
             } }
             val onRowSelectToggleStable: (Node) -> Unit = remember(toggleMultiSelectRef) { { node ->
                 descEditingNodeId = null
@@ -3712,9 +3721,32 @@ private fun NodeRow(
                         if (off.x >= size.width - 20.dp.toPx()) onRowSelectToggle(node)
                     }
                 } else if (!readOnly) Modifier.pointerInput(node.id) {
-                    detectTapGestures(onLongPress = { off ->
-                        if (off.x >= size.width - 20.dp.toPx()) onBulletLongPress(node)
-                    })
+                    // 官方 .outliner-node-sidebar 的 press 手势（整条槽栏含三角，约 250ms，抖动 >9dp 取消）。
+                    // 用 Initial 阶段先于子控件拿到事件：三角的点击处理不会再吞掉长按；
+                    // 没按够时间就松手 / 滑动，则一个事件都不消费，三角点按、列表滚动照常。
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        if (down.position.x < size.width - 20.dp.toPx()) return@awaitEachGesture
+                        val slop = 9.dp.toPx()
+                        val pressed = withTimeoutOrNull<Boolean>(250L) {
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                val c = ev.changes.firstOrNull { it.id == down.id }
+                                    ?: return@withTimeoutOrNull false
+                                if (!c.pressed) return@withTimeoutOrNull false
+                                if ((c.position - down.position).getDistance() > slop) return@withTimeoutOrNull false
+                            }
+                            false
+                        }
+                        if (pressed == null) {
+                            // 超时仍按着 = 长按：进入多选，并吞掉本次手势剩余事件（松手不再触发三角点击）。
+                            onBulletLongPress(node)
+                            do {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                ev.changes.forEach { it.consume() }
+                            } while (ev.changes.any { it.pressed })
+                        }
+                    }
                 } else Modifier
             )
             .padding(start = (flat.depth * 26).dp, top = 3.33.dp, bottom = 4.33.dp, end = 20.dp)
