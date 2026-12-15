@@ -3698,11 +3698,25 @@ private fun NodeRow(
                 Spacer(Modifier.width(2.dp))
             }
             // 圆点始终画；待办时在圆点后、正文前再加一个复选框（对照官方 165955）。
+            // 官方 .bullet-wrapper：left:3px、宽 = 18px 的圆点框。所以可点区域是 18dp 宽（左右各缩 3dp）；
+            // 同时关掉 Compose 的“最小 48dp 触摸区”——否则 24dp 的圆点会把点击范围扩到左右各 12dp，
+            // 点正文第一个字旁边也会误进圆点（聚焦）。
+            val baseViewConfig = androidx.compose.ui.platform.LocalViewConfiguration.current
+            val noMinTouch = remember(baseViewConfig) {
+                object : androidx.compose.ui.platform.ViewConfiguration by baseViewConfig {
+                    override val minimumTouchTargetSize: androidx.compose.ui.unit.DpSize =
+                        androidx.compose.ui.unit.DpSize.Zero
+                }
+            }
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalViewConfiguration provides noMinTouch
+            ) {
             Box(
                 Modifier
                     .height(24.dp)
                     // 列表标记文字（如“12.”）比 24dp 宽时按内容撑开。
                     .then(if (node.marker != null) Modifier.widthIn(min = 24.dp) else Modifier.width(24.dp))
+                    .padding(horizontal = 3.dp)
                     .pointerInput(node.id, readOnly) {
                         // 阅读模式：圆点拖拽手柄禁用。
                         if (!readOnly) {
@@ -3765,6 +3779,7 @@ private fun NodeRow(
                         color = if (palette.isDark) palette.text else Color(0xFF636A70)
                     )
                 }
+            }
             }
             if (node.isTodo) {
                 Spacer(Modifier.width(10.dp))
