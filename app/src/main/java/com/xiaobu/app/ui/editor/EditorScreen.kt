@@ -1514,13 +1514,13 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null
-                                        ) { if (!readOnly) searchReplaceMode = !searchReplaceMode }
+                                        ) { searchReplaceMode = !searchReplaceMode }
                                         .padding(start = 13.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text("查找", fontSize = 14.sp, color = palette.hint, maxLines = 1)
                                     Icon(
-                                        if (searchReplaceMode && !readOnly) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                                        if (searchReplaceMode) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
                                         contentDescription = null,
                                         tint = palette.hint, modifier = Modifier.padding(start = 3.dp).size(18.dp)
                                     )
@@ -1566,7 +1566,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 CloseGlyph(tint = palette.icon, glyphSize = 20.dp)
                             }
                         }
-                        if (searchReplaceMode && !readOnly) {
+                        if (searchReplaceMode) {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
