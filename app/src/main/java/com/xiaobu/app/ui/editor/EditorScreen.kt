@@ -327,7 +327,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val allNodes by repo.nodesOf(docId).collectAsState(initial = emptyList())
+    // 第一次数据库结果出来之前是 null：此时显示官方加载页，不要先闪出空白的“点击新增主题”再换成正文。
+    val nodesState by repo.nodesOf(docId).collectAsState(initial = null as List<com.xiaobu.app.data.Node>?)
+    val nodesLoaded = nodesState != null
+    val allNodes: List<com.xiaobu.app.data.Node> = nodesState ?: emptyList()
     val fontSizePref by prefs.fontSize.collectAsState()
     val lineSpacingPref by prefs.lineSpacing.collectAsState()
     val markdownEnabled by prefs.markdownEnabled.collectAsState()
@@ -1415,7 +1418,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
     }
 
     // ---------- 官方加载页（editor_document_loading）----------
-    if (doc == null) {
+    if (doc == null || !nodesLoaded) {
         com.xiaobu.app.ui.widgets.DocLoadingPage(
             failed = docMissing,
             failTip = "无法打开该文档\n文档可能已被删除",
