@@ -1353,33 +1353,27 @@ fun HomeScreen(nav: NavActions) {
         }
     }
 
-    // 更换封面 BottomSheet（对照官方图二/图三）：官方这个弹层顶部有拖动横杠，
-    // 与文档/文件夹菜单（无横杠）不同，这里保留默认 dragHandle。
+    // 更换封面（官方是 Material BottomSheetDialog：半屏、可上拉全屏、下拉关闭，详见 CoverSheet.kt）。
     coverTarget?.let { doc ->
-        ModalBottomSheet(
-            onDismissRequest = { coverTarget = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = palette.bg
-        ) {
-            CoverPickerSheet(
-                doc = doc,
-                onDismiss = { coverTarget = null },
-                onPickSolid = { color ->
-                    scope.launch {
-                        repo.setCover(doc, color)
-                        coverTarget = null
-                        toast(if (color == 0) "已恢复默认封面" else "已更换封面")
-                    }
-                },
-                onPickImage = { key ->
-                    scope.launch {
-                        repo.setCoverImage(doc, key)
-                        coverTarget = null
-                        toast("已更换封面")
-                    }
+        CoverBottomSheet(
+            isSolidSelected = { c -> doc.coverImage == null && doc.coverPreset == 0 && doc.coverColor == c },
+            isImageSelected = { k -> doc.coverImage == k },
+            onDismiss = { coverTarget = null },
+            onPickSolid = { color ->
+                scope.launch {
+                    repo.setCover(doc, color)
+                    coverTarget = null
+                    toast("已更换封面")
                 }
-            )
-        }
+            },
+            onPickImage = { key ->
+                scope.launch {
+                    repo.setCoverImage(doc, key)
+                    coverTarget = null
+                    toast("已更换封面")
+                }
+            }
+        )
     }
 
     // 快速访问卡片长按 BottomSheet（对照官方图 191557）：浅灰底 + 一张白卡（带斜线闪电 + “快速访问”），点后取消快速访问。
@@ -1442,49 +1436,33 @@ fun HomeScreen(nav: NavActions) {
         }
     }
 
-    // 更换封面 BottomSheet（多选）
+    // 更换封面（多选）：官方同一个面板，应用到所有已选文件夹。
     if (showCoverSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showCoverSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = palette.surface
-        ) {
-            Column(modifier = Modifier.padding(bottom = 24.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "更换封面",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.text,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = { showCoverSheet = false }) {
-                        CloseGlyph(tint = palette.hint, glyphSize = 24.dp)
+        CoverBottomSheet(
+            isSolidSelected = { false },
+            isImageSelected = { false },
+            onDismiss = { showCoverSheet = false },
+            onPickSolid = { color ->
+                scope.launch {
+                    selectedIds.forEach { id ->
+                        repo.getDoc(id)?.let { repo.setCover(it, color) }
                     }
+                    showCoverSheet = false
+                    exitSelecting()
+                    toast("已更换封面")
                 }
-                Text(
-                    text = "将应用到已选的 ${selectedIds.size} 项",
-                    fontSize = 13.sp,
-                    color = palette.hint,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-                CoverColorPicker(currentColor = 0) { color ->
-                    scope.launch {
-                        selectedIds.forEach { id ->
-                            repo.getDoc(id)?.let { repo.setCover(it, color) }
-                        }
-                        showCoverSheet = false
-                        exitSelecting()
-                        toast("封面已更换")
+            },
+            onPickImage = { key ->
+                scope.launch {
+                    selectedIds.forEach { id ->
+                        repo.getDoc(id)?.let { repo.setCoverImage(it, key) }
                     }
+                    showCoverSheet = false
+                    exitSelecting()
+                    toast("已更换封面")
                 }
             }
-        }
+        )
     }
 
     // 重命名输入框
@@ -2141,150 +2119,6 @@ private fun FolderMenuSheet(
             MenuGroupRow("加密", MenuIcons.Lock, onEncrypt)
             MenuGroupRow("多选", MenuIcons.MultiSelect, onMultiSelect)
             MenuGroupRow("删除", MenuIcons.Trash, onDelete, danger = true, divider = false)
-        }
-    }
-}
-
-/** 更换封面（对照官方图二/图三 152347/152353）：
- * 底部弹层带拖动横杠、标题“更换封面”居中，内容可滚动，分组：
- * 纯色（8 格实测色）/ 流体渐变（8）/ 自然肌理 / 自然植被 / 抽象色彩 / 地质地貌（各 4）。
- * 每组 4 列圆角竖卡，选中项外圈灰环。纯色写 coverColor，照片写 coverImage。 */
-@Composable
-private fun CoverPickerSheet(
-    doc: Doc,
-    onDismiss: () -> Unit,
-    onPickSolid: (Int) -> Unit,
-    onPickImage: (String) -> Unit
-) {
-    val palette = LocalPalette.current
-    Column(modifier = Modifier.padding(top = 4.dp, bottom = 24.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = "更换封面",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.text
-            )
-            Spacer(Modifier.weight(1f))
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(palette.capsuleBg)
-                    .clickable { onDismiss() },
-                contentAlignment = Alignment.Center
-            ) {
-                CloseGlyph(tint = palette.icon, glyphSize = 20.dp)
-            }
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-        ) {
-            // 纯色。
-            CoverSectionTitle("纯色")
-            CoverGrid(
-                count = CoverPresets.solidColors.size,
-                isSelected = { i -> doc.coverImage == null && doc.coverPreset == 0 && doc.coverColor == CoverPresets.solidColors[i] },
-                onClick = { i -> onPickSolid(CoverPresets.solidColors[i]) }
-            ) { i ->
-                Box(Modifier.fillMaxSize().background(Color(CoverPresets.solidColors[i])))
-            }
-            // 真实照片分组。
-            CoverImages.sections.forEach { section ->
-                CoverSectionTitle(section.title)
-                CoverGrid(
-                    count = section.keys.size,
-                    isSelected = { i -> doc.coverImage == section.keys[i] },
-                    onClick = { i -> onPickImage(section.keys[i]) }
-                ) { i ->
-                    val bmp = CoverImages.rememberBitmap(section.keys[i])
-                    if (bmp != null) {
-                        androidx.compose.foundation.Image(
-                            bitmap = bmp,
-                            contentDescription = null,
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Box(Modifier.fillMaxSize().background(palette.capsuleBg))
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            TextButton(
-                onClick = { onPickSolid(0) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("恢复默认封面", color = palette.hint, fontSize = 15.sp)
-            }
-        }
-    }
-}
-
-/** 封面分组标题。 */
-@Composable
-private fun CoverSectionTitle(title: String) {
-    val palette = LocalPalette.current
-    Text(
-        text = title,
-        fontSize = 16.sp,
-        fontWeight = FontWeight.Bold,
-        color = palette.text,
-        modifier = Modifier.padding(top = 16.dp, bottom = 10.dp)
-    )
-}
-
-/** 封面 4 列网格：每格竖卡（宽:高约 0.83），选中项外圈灰环 + 4dp 白隙。 */
-@Composable
-private fun CoverGrid(
-    count: Int,
-    isSelected: (Int) -> Boolean,
-    onClick: (Int) -> Unit,
-    content: @Composable (Int) -> Unit
-) {
-    val rows = (0 until count).chunked(4)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        rows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { i ->
-                    val selected = isSelected(i)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(0.83f)
-                    ) {
-                        if (selected) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .border(2.dp, Color(0xFF9E9E9E), RoundedCornerShape(12.dp))
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(if (selected) 4.dp else 0.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onClick(i) }
-                        ) {
-                            content(i)
-                        }
-                    }
-                }
-                // 补齐不满 4 个的最后一行，保持列宽一致。
-                repeat(4 - row.size) {
-                    Spacer(Modifier.weight(1f))
-                }
-            }
         }
     }
 }
