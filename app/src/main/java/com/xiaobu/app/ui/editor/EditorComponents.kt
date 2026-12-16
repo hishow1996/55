@@ -94,9 +94,11 @@ fun childrenOf(all: List<Node>, parentId: String?): List<Node> =
 /** 把节点树展平成可见行：折叠节点隐藏其子树；focusRootId 非空时只显示该主题子树。 */
 fun flattenNodes(all: List<Node>, focusRootId: String?): List<FlatNode> {
     val out = mutableListOf<FlatNode>()
+    // 一次按父节点分好组（原来每个节点都要把全部节点过滤 / 扫描一遍，节点一多就是 O(n²)）。
+    val byParent = all.groupBy { it.parentId }.mapValues { (_, v) -> v.sortedBy { it.order } }
     fun walk(parentId: String?, depth: Int) {
-        for (child in childrenOf(all, parentId)) {
-            val hasChildren = all.any { it.parentId == child.id }
+        for (child in byParent[parentId].orEmpty()) {
+            val hasChildren = byParent[child.id]?.isNotEmpty() == true
             out += FlatNode(child, depth, hasChildren)
             if (!child.collapsed) walk(child.id, depth + 1)
         }
@@ -105,7 +107,7 @@ fun flattenNodes(all: List<Node>, focusRootId: String?): List<FlatNode> {
         walk(null, 0)
     } else {
         val root = all.firstOrNull { it.id == focusRootId } ?: return out
-        val hasChildren = all.any { it.parentId == root.id }
+        val hasChildren = byParent[root.id]?.isNotEmpty() == true
         out += FlatNode(root, 0, hasChildren)
         if (!root.collapsed) walk(root.id, 1)
     }

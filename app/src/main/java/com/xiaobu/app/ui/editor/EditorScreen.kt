@@ -151,6 +151,8 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -511,6 +513,10 @@ fun EditorScreen(nav: NavActions, docId: String) {
     val bodySp = bodyFontSizeSp(fontSizePref)
     val lineMult = lineHeightMultiplier(lineSpacingPref)
     val visible = remember(allNodes, focusRootId) { flattenNodes(allNodes, focusRootId) }
+    // 折叠 / 展开动画（官方 collapse / extend，见文件尾 FoldAnim）。
+    var foldAnim by remember { mutableStateOf<FoldAnim?>(null) }
+    val foldAnimRef = rememberUpdatedState(foldAnim)
+    val visibleRef = rememberUpdatedState(visible)
     val selectedNode = allNodes.firstOrNull { it.id == selectedNodeId }
     val breadcrumb = if (focusRootId != null) breadcrumbOf(allNodes, focusRootId!!) else emptyList()
 
@@ -2313,12 +2319,56 @@ fun EditorScreen(nav: NavActions, docId: String) {
                     focusRootId = node.id
                 }
             } }
-            val onCollapseToggleStable: (Node) -> Unit = remember(scope, repo, readOnlyRef, allNodesRef) { { node ->
-                // 行尾三角：折叠/展开子节点（有子节点才有效）。
+            val foldDensity = LocalDensity.current
+            val onCollapseToggleStable: (Node) -> Unit = remember(scope, repo, readOnlyRef, allNodesRef, foldDensity) { { node ->
+                // 行尾三角：折叠/展开子节点（有子节点才有效）。带官方的折叠 / 展开动画：
+                // 折叠：子孙缩到 0.2 倍并淡出（ease），其后的行上移补位，动画结束后才真正写库；
+                // 展开：先写库，新出现的子孙从 0.2 倍放大并淡入（ease-out），其后的行从上方滑下。
                 if (!readOnlyRef.value) {
                     descEditingNodeId = null
-                    if (allNodesRef.value.any { it.parentId == node.id }) {
-                        scope.launch { repo.updateNode(node.copy(collapsed = !node.collapsed)) }
+                    val all = allNodesRef.value
+                    if (all.any { it.parentId == node.id }) {
+                        val vis = visibleRef.value
+                        val i = vis.indexOfFirst { it.node.id == node.id }
+                        val plain = foldAnimRef.value != null || i < 0
+                        if (plain) {
+                            foldAnim = null
+                            scope.launch { repo.updateNode(node.copy(collapsed = !node.collapsed)) }
+                        } else if (!node.collapsed) {
+                            val depth = vis[i].depth
+                            var j = i + 1
+                            while (j < vis.size && vis[j].depth > depth) j++
+                            val ids = vis.subList(i + 1, j).map { it.node.id }
+                            if (ids.isEmpty()) {
+                                scope.launch { repo.updateNode(node.copy(collapsed = true)) }
+                            } else {
+                                val fa = FoldAnim(node.id, true, ids, vis.getOrNull(j)?.node?.id)
+                                fa.prepare(listState.layoutInfo, foldDensity)
+                                foldAnim = fa
+                                scope.launch {
+                                    fa.progress.animateTo(
+                                        1f,
+                                        androidx.compose.animation.core.tween(
+                                            fa.durationMs, easing = androidx.compose.animation.core.LinearEasing
+                                        )
+                                    )
+                                    if (foldAnimRef.value !== fa) return@launch
+                                    repo.nodes.getById(node.id)?.let { repo.updateNode(it.copy(collapsed = true)) }
+                                    delay(1500)
+                                    if (foldAnimRef.value === fa) foldAnim = null
+                                }
+                            }
+                        } else {
+                            val ids = expandedDescendantIds(all, node.id)
+                            val fa = FoldAnim(node.id, false, ids, vis.getOrNull(i + 1)?.node?.id)
+                            fa.prepare(listState.layoutInfo, foldDensity)
+                            foldAnim = fa
+                            scope.launch {
+                                repo.nodes.getById(node.id)?.let { repo.updateNode(it.copy(collapsed = false)) }
+                                delay(1500)
+                                if (foldAnimRef.value === fa) foldAnim = null
+                            }
+                        }
                     }
                 }
             } }
@@ -2420,6 +2470,32 @@ fun EditorScreen(nav: NavActions, docId: String) {
             } }
             // 多选合并相邻选中行（圆角灰底 + 槽栏上的高格子）需要知道上下行是否也被选中。
             val rowPos = remember(visible) { visible.withIndex().associate { it.value.node.id to it.index } }
+            // 动画收尾 / 展开动画起跑：折叠 —— 子孙行从列表里消失（已写库）后清掉动画；
+            // 展开 —— 新行都出现后，等两帧量出真实高度，再开始放大 + 淡入。
+            LaunchedEffect(rowPos, foldAnim) {
+                val fa = foldAnim ?: return@LaunchedEffect
+                if (fa.collapsing) {
+                    if (fa.progress.value >= 1f && fa.ids.none { it in rowPos }) foldAnim = null
+                } else if (!fa.started && fa.ids.all { it in rowPos }) {
+                    fa.started = true
+                    scope.launch {
+                        androidx.compose.runtime.withFrameNanos { }
+                        androidx.compose.runtime.withFrameNanos { }
+                        fa.prepare(listState.layoutInfo, foldDensity)
+                        fa.progress.animateTo(
+                            1f,
+                            androidx.compose.animation.core.tween(
+                                fa.durationMs, easing = androidx.compose.animation.core.LinearEasing
+                            )
+                        )
+                        if (foldAnimRef.value === fa) foldAnim = null
+                    }
+                }
+            }
+            val foldNow = foldAnim
+            val foldFollowIdx = if (foldNow == null) Int.MAX_VALUE
+                else (foldNow.afterId?.let { rowPos[it] } ?: Int.MAX_VALUE)
+            val foldChildrenShown = foldNow != null && foldNow.ids.firstOrNull()?.let { it in rowPos } == true
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -2546,6 +2622,14 @@ fun EditorScreen(nav: NavActions, docId: String) {
                                 (rowPos[flat.node.id] ?: 0).let { it < visible.size - 1 && visible[it + 1].node.id in multiSelected },
                             onBulletLongPress = onBulletLongPressStable,
                             onRowSelectToggle = onRowSelectToggleStable,
+                            foldAnim = foldNow,
+                            foldRole = when {
+                                foldNow == null || !foldChildrenShown -> 0
+                                flat.node.id in foldNow.idSet -> 1
+                                (rowPos[flat.node.id] ?: -1) >= foldFollowIdx -> 2
+                                else -> 0
+                            },
+                            arrowExpandedOverride = foldNow?.takeIf { it.parentId == flat.node.id }?.let { !it.collapsing },
                             focusAtEndNodeId = focusAtEndNodeId,
                             onFocusAtEndChange = onFocusAtEndChangeStable,
                             // v5：列表标记序号（同级同类型连续编号）、@文档标题、附件点击
@@ -3490,6 +3574,11 @@ private fun NodeRow(
     selBottom: Boolean = false,
     onBulletLongPress: (Node) -> Unit = {},
     onRowSelectToggle: (Node) -> Unit = {},
+    // 折叠 / 展开动画：本行角色（0 无、1 被折叠/展开的子孙、2 后面要补位的行）与动画对象；
+    // 箭头方向在动画期间以动画为准（折叠时库里要等动画结束才写，箭头不能晚转）。
+    foldAnim: FoldAnim? = null,
+    foldRole: Int = 0,
+    arrowExpandedOverride: Boolean? = null,
     // 敲字上报：编辑器用它记上次敲字时间，退出时只等防抖真正需要的时间。
     onEdit: () -> Unit = {},
     // 退格接力光标：要把光标落到文字末尾的节点 id，及改它的回调
@@ -3674,6 +3763,34 @@ private fun NodeRow(
     Column(
         Modifier
             .fillMaxWidth()
+            .then(
+                if (foldRole != 0 && foldAnim != null) Modifier.graphicsLayer {
+                    val p = foldAnim.progress.value
+                    if (foldRole == 1) {
+                        // 官方：子孙 scale(.2) + opacity 0（折叠 ease / 展开 ease-out），
+                        // 变换原点在父行底部、缩进左侧 13dp 处。
+                        val a = if (foldAnim.collapsing) 1f - FoldEase.transform(p) else FoldEaseOut.transform(p)
+                        alpha = a
+                        val sc = 0.2f + 0.8f * a
+                        scaleX = sc
+                        scaleY = sc
+                        val cy = foldAnim.childY[node.id] ?: 0f
+                        transformOrigin = TransformOrigin(
+                            ((flat.depth * 26 - 13).dp.toPx()) / size.width.coerceAtLeast(1f),
+                            -cy / size.height.coerceAtLeast(1f)
+                        )
+                    } else {
+                        // 后面的行：折叠时 min(0.8×时长,120ms) ease 上移；展开时整段时长 ease-out 从上方滑下。
+                        val k = if (foldAnim.collapsing) {
+                            val v = minOf(0.8f * foldAnim.durationMs, 120f)
+                            FoldEase.transform((p * foldAnim.durationMs / v).coerceIn(0f, 1f))
+                        } else {
+                            1f - FoldEaseOut.transform(p)
+                        }
+                        translationY = -foldAnim.heightPx * k
+                    }
+                } else Modifier
+            )
             // 多选：选中行的灰底（官方 #EBEDEC、圆角 4dp、相邻选中行合并成一块、右侧留出槽栏 + 12dp）。
             .then(
                 if (multiSelected) Modifier.drawBehind {
@@ -4366,7 +4483,7 @@ private fun NodeRow(
                         .clickable { onCollapseToggle(node) },
                     contentAlignment = Alignment.Center
                 ) {
-                    CollapseTriangleGlyph(expanded = !node.collapsed, tint = palette.hint, glyphSize = 18.dp)
+                    CollapseTriangleGlyph(expanded = arrowExpandedOverride ?: !node.collapsed, tint = palette.hint, glyphSize = 18.dp)
                 }
             }
         }
@@ -5158,6 +5275,62 @@ internal fun rememberOfficialCursor(value: TextFieldValue, fontSizeSp: Float): O
     val brush = if (overflow) androidx.compose.ui.graphics.SolidColor(ink)
     else androidx.compose.ui.graphics.SolidColor(Color.Transparent)
     return OfficialCursorState(cursorModifier, { layout = it }, colors, brush)
+}
+
+/**
+ * 官方折叠 / 展开动画（vendors JS 的 collapse / extend + editor.html 的 outliner-start-collapsing-node 等）：
+ * - 时长 = 100 + 50 × clamp((被动画行总高 dp − 200) / 600, 0, 1.2) ms（100~160ms）；
+ * - 子孙：scale 0.2 + 透明度 0（折叠 ease、展开 ease-out），原点在父行底部；
+ * - 其后的行：折叠时 min(0.8 × 时长, 120ms) ease 上移补位；展开时从上方 ease-out 滑回原位。
+ * progress 只在绘制阶段读取（graphicsLayer），动画期间不触发重组。
+ */
+@androidx.compose.runtime.Stable
+private class FoldAnim(
+    val parentId: String,
+    val collapsing: Boolean,
+    val ids: List<String>,
+    val afterId: String?
+) {
+    val idSet: Set<String> = ids.toHashSet()
+    val progress = androidx.compose.animation.core.Animatable(0f)
+    var heightPx by androidx.compose.runtime.mutableFloatStateOf(0f)
+    var durationMs by androidx.compose.runtime.mutableIntStateOf(100)
+    var childY: Map<String, Float> = emptyMap()
+    var started = false
+
+    /** 用列表里已有的行高量出每个子孙离“父行底”的距离和总高（没量到的按官方行高 31.67dp 估）。 */
+    fun prepare(info: androidx.compose.foundation.lazy.LazyListLayoutInfo, density: androidx.compose.ui.unit.Density) {
+        val sizes = HashMap<Any, Int>()
+        info.visibleItemsInfo.forEach { sizes[it.key] = it.size }
+        val est = with(density) { 31.67.dp.toPx() }
+        var y = 0f
+        val m = HashMap<String, Float>()
+        for (id in ids) {
+            m[id] = y
+            y += sizes[id]?.toFloat() ?: est
+        }
+        childY = m
+        heightPx = y
+        val hDp = y / density.density
+        durationMs = (100f + 50f * ((hDp - 200f) / 600f).coerceIn(0f, 1.2f)).toInt()
+    }
+}
+
+private val FoldEase = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+private val FoldEaseOut = androidx.compose.animation.core.CubicBezierEasing(0f, 0f, 0.58f, 1f)
+
+/** 展开某节点后会新出现的全部子孙（子孙自己折叠的不展开），按显示顺序。 */
+private fun expandedDescendantIds(all: List<Node>, id: String): List<String> {
+    val by = all.groupBy { it.parentId }.mapValues { (_, v) -> v.sortedBy { it.order } }
+    val out = ArrayList<String>()
+    fun walk(pid: String) {
+        for (c in by[pid].orEmpty()) {
+            out += c.id
+            if (!c.collapsed) walk(c.id)
+        }
+    }
+    walk(id)
+    return out
 }
 
 /** 本行 / 描述块的布局坐标，用来算描述引导线的起点（不参与重组，只在布局回调里写）。 */
