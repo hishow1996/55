@@ -16,6 +16,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.xiaobu.app.ui.editor.EditorScreen
 import com.xiaobu.app.ui.editor.HistoryScreen
+import com.xiaobu.app.ui.editor.DocHost
 import com.xiaobu.app.ui.editor.MindMapScreen
 import com.xiaobu.app.ui.home.HomeScreen
 import com.xiaobu.app.ui.home.MovePickerScreen
@@ -24,6 +25,7 @@ import com.xiaobu.app.ui.home.TemplateCenterScreen
 import com.xiaobu.app.ui.home.TemplatePreviewScreen
 import com.xiaobu.app.ui.home.TrashScreen
 import com.xiaobu.app.ui.nav.NavActions
+import com.xiaobu.app.ui.nav.DocNavActions
 import com.xiaobu.app.ui.nav.Routes
 import com.xiaobu.app.ui.settings.AboutScreen
 import com.xiaobu.app.ui.settings.BackupScreen
@@ -68,11 +70,11 @@ class MainActivity : ComponentActivity() {
                         composable(Routes.SEARCH) { SearchScreen(nav) }
                         composable(Routes.EDITOR) { backStack ->
                             val docId = backStack.arguments?.getString("docId") ?: ""
-                            EditorScreen(nav, docId)
+                            DocHost(nav, docId, startMind = false)
                         }
                         composable(Routes.MINDMAP) { backStack ->
                             val docId = backStack.arguments?.getString("docId") ?: ""
-                            MindMapScreen(nav, docId)
+                            DocHost(nav, docId, startMind = true)
                         }
                         composable(Routes.MOVE) { backStack ->
                             val ids = backStack.arguments?.getString("docIds")

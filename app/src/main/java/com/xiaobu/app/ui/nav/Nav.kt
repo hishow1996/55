@@ -29,17 +29,19 @@ object Routes {
 }
 
 /** 各屏共用的导航动作。 */
-class NavActions(private val nav: NavController) {
+open class NavActions(private val nav: NavController) {
+    /** 给 DocNavActions 用：复用同一个 NavController。 */
+    internal val controller: NavController get() = nav
     fun back() = nav.popBackStack()
     fun home() = nav.navigate(Routes.HOME) {
         popUpTo(Routes.HOME) { inclusive = true }
     }
     fun openEditor(docId: String) = nav.navigate(Routes.editor(docId))
-    fun openMindMap(docId: String) = nav.navigate(Routes.mindmap(docId))
+    open fun openMindMap(docId: String) = nav.navigate(Routes.mindmap(docId))
     /** 从导图页回编辑器（对照官方右二切换）：弹掉导图页再进编辑器。
      * 若栈里已有该文档的编辑器（从编辑器切过来），launchSingleTop 复用它；
      * 若从首页直接进导图，栈里没有编辑器，则新建一个。来回切不叠栈。 */
-    fun backToEditor(docId: String) = nav.navigate(Routes.editor(docId)) {
+    open fun backToEditor(docId: String) = nav.navigate(Routes.editor(docId)) {
         popUpTo(Routes.mindmap(docId)) { inclusive = true }
         launchSingleTop = true
     }
@@ -56,4 +58,17 @@ class NavActions(private val nav: NavController) {
     fun openBackup() = nav.navigate(Routes.BACKUP)
     fun openDayStatus() = nav.navigate(Routes.DAY_STATUS)
     fun openImport() = nav.navigate(Routes.IMPORT)
+}
+
+/**
+ * 文档页内的导航：官方的大纲 / 导图是同一个页面里换视图（WebView 内 mind-open / mind-close），
+ * 没有页面跳转。所以“进导图 / 回大纲”只改 DocHost 里的状态，不动导航栈。
+ */
+class DocNavActions(
+    base: NavActions,
+    private val onMind: () -> Unit,
+    private val onOutline: () -> Unit
+) : NavActions(base.controller) {
+    override fun openMindMap(docId: String) { onMind() }
+    override fun backToEditor(docId: String) { onOutline() }
 }
