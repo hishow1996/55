@@ -152,6 +152,7 @@ import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -3633,6 +3634,27 @@ private fun NodeRow(
         }
     }
     val focusRequester = remember { FocusRequester() }
+    // 滑动性能：没获得焦点的行只画一段静态文字（BasicText），点按后才换成真正的输入框——
+    // 内容多时每行一个 BasicTextField（选区管理、输入法、焦点节点……）是滑动卡顿的最大头。
+    // tapEngaged：本行被点按 / 长按“唤醒”了输入框；失去焦点后再切回静态文字。
+    var tapEngaged by remember(node.id) { mutableStateOf(false) }
+    val hadFieldFocus = remember(node.id) { booleanArrayOf(false) }
+    val staticLayout = remember(node.id) { arrayOfNulls<androidx.compose.ui.text.TextLayoutResult>(1) }
+    val keyboardCtl = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    if (tapEngaged) {
+        // 输入框已经挂上去了（同一次组合里），再要焦点并弹键盘。
+        LaunchedEffect(Unit) {
+            runCatching { focusRequester.requestFocus() }
+            keyboardCtl?.show()
+        }
+    }
+    if (flat.node.id == focusAtEndNodeId) {
+        // 退格接力：光标落到末尾。输入框可能刚被唤醒，这里补一次要焦点。
+        LaunchedEffect(Unit) {
+            textValue = textValue.copy(selection = TextRange(textValue.text.length))
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
     // 行内联想：触发符在正文里的位置（-1=没在联想）。工具栏点 @ / # 时在光标处插入触发符，
     // 之后光标与触发符之间打的字就是查询词；触发符被删、光标退到触发符前或换行就取消。
     var mentionAnchor by remember(node.id) { mutableStateOf(-1) }
@@ -3764,31 +3786,16 @@ private fun NodeRow(
         Modifier
             .fillMaxWidth()
             .then(
-                if (foldRole != 0 && foldAnim != null) Modifier.graphicsLayer {
+                if (foldRole == 2 && foldAnim != null) Modifier.graphicsLayer {
+                    // 后面的行：折叠时 min(0.8×时长,120ms) ease 上移；展开时整段时长 ease-out 从上方滑下。
                     val p = foldAnim.progress.value
-                    if (foldRole == 1) {
-                        // 官方：子孙 scale(.2) + opacity 0（折叠 ease / 展开 ease-out），
-                        // 变换原点在父行底部、缩进左侧 13dp 处。
-                        val a = if (foldAnim.collapsing) 1f - FoldEase.transform(p) else FoldEaseOut.transform(p)
-                        alpha = a
-                        val sc = 0.2f + 0.8f * a
-                        scaleX = sc
-                        scaleY = sc
-                        val cy = foldAnim.childY[node.id] ?: 0f
-                        transformOrigin = TransformOrigin(
-                            ((flat.depth * 26 - 13).dp.toPx()) / size.width.coerceAtLeast(1f),
-                            -cy / size.height.coerceAtLeast(1f)
-                        )
+                    val k = if (foldAnim.collapsing) {
+                        val v = minOf(0.8f * foldAnim.durationMs, 120f)
+                        FoldEase.transform((p * foldAnim.durationMs / v).coerceIn(0f, 1f))
                     } else {
-                        // 后面的行：折叠时 min(0.8×时长,120ms) ease 上移；展开时整段时长 ease-out 从上方滑下。
-                        val k = if (foldAnim.collapsing) {
-                            val v = minOf(0.8f * foldAnim.durationMs, 120f)
-                            FoldEase.transform((p * foldAnim.durationMs / v).coerceIn(0f, 1f))
-                        } else {
-                            1f - FoldEaseOut.transform(p)
-                        }
-                        translationY = -foldAnim.heightPx * k
+                        1f - FoldEaseOut.transform(p)
                     }
+                    translationY = -foldAnim.heightPx * k
                 } else Modifier
             )
             // 多选：选中行的灰底（官方 #EBEDEC、圆角 4dp、相邻选中行合并成一块、右侧留出槽栏 + 12dp）。
@@ -3811,7 +3818,7 @@ private fun NodeRow(
             )
             .then(
                 if (multiSelecting) Modifier.multiEndCell(multiSelected, selTop, selBottom, palette.isDark)
-                else Modifier.rowEndStrip(palette.isDark)
+                else Modifier.rowEndStrip(palette.isDark, foldAnim, foldRole, node.id)
             )
             // 只有带描述（要量描述块位置画引导线）的行才需要布局坐标；
             // 其余行不挂这个回调，滑动时每帧少一次回调。
@@ -3820,6 +3827,7 @@ private fun NodeRow(
                 else Modifier
             )
             .drawBehind {
+              withFoldY(foldAnim, foldRole, node.id) {
                 val lineW = 1.dp.toPx()
                 val bulletY = 15.33.dp.toPx()
                 // 每个祖先层级各画一条贯穿本行的竖线：相邻行首尾相接，
@@ -3838,6 +3846,7 @@ private fun NodeRow(
                     } else bulletY
                     drawLine(guideColor, Offset(selfX, startY), Offset(selfX, size.height), strokeWidth = lineW)
                 }
+              }
             }
             // 右侧灰色槽栏（最右 20dp）：多选时点按切换选中；普通模式下长按进入多选（官方行为）。
             .then(
@@ -3881,6 +3890,27 @@ private fun NodeRow(
             var accumulated by remember { mutableStateOf(0f) }
             var dragActive by remember { mutableStateOf(false) }
             var moved by remember { mutableStateOf(false) }
+            // 正文部分（拖拽手柄 / 圆点 / 待办框 / 图标 / 文字）：折叠 / 展开时 scale(.2) + 淡入淡出，
+            // 原点在缩进左侧 13dp、父行底部；行尾三角属于槽栏，不跟着缩放，单独做 scaleY。
+            Row(
+                Modifier
+                    .weight(1f)
+                    .then(
+                        if (foldRole == 1 && foldAnim != null) Modifier.graphicsLayer {
+                            val a = foldAnim.sidebarScale()
+                            alpha = a
+                            val sc = 0.2f + 0.8f * a
+                            scaleX = sc
+                            scaleY = sc
+                            val cy = foldAnim.childY[node.id] ?: 0f
+                            transformOrigin = TransformOrigin(
+                                (-13.dp.toPx()) / size.width.coerceAtLeast(1f),
+                                -cy / size.height.coerceAtLeast(1f)
+                            )
+                        } else Modifier
+                    ),
+                verticalAlignment = Alignment.Top
+            ) {
             if (dragActive) {
                 DragGripGlyph(tint = palette.hint, modifier = Modifier.padding(top = 10.dp), glyphSize = 18.dp)
                 Spacer(Modifier.width(2.dp))
@@ -4013,6 +4043,41 @@ private fun NodeRow(
                         style = textStyle,
                         modifier = Modifier.fillMaxWidth()
                     )
+                } else if (!(tapEngaged || isFocused || mentionReq != null || mentionCommit != null ||
+                        mentionAnchor >= 0 || flat.node.id == focusAtEndNodeId)) {
+                    // 没焦点的行：静态文字，排版与输入框完全一致（同一个 textStyle、无内边距、占满宽度）。
+                    // 点按：把光标放在点按处并唤醒输入框；长按：选中点到的词并唤醒输入框；
+                    // “点主题文字进入该主题”模式下点按直接进入主题（与原来输入框上的 clickable 一致）。
+                    androidx.compose.foundation.text.BasicText(
+                        text = highlightSearchMatches(AnnotatedString(textValue.text), searchQuery),
+                        style = textStyle,
+                        onTextLayout = { staticLayout[0] = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(node.id, enterTopicMode, flat.hasChildren, isSelected) {
+                                detectTapGestures(
+                                    onTap = { pos ->
+                                        if (enterTopicMode == 1 && flat.hasChildren && !isSelected) {
+                                            onTextClickEnterTopic(node)
+                                        } else {
+                                            val len = textValue.text.length
+                                            val off = (staticLayout[0]?.getOffsetForPosition(pos) ?: len).coerceIn(0, len)
+                                            textValue = textValue.copy(selection = TextRange(off))
+                                            tapEngaged = true
+                                        }
+                                    },
+                                    onLongPress = { pos ->
+                                        val l = staticLayout[0]
+                                        val len = textValue.text.length
+                                        if (l != null && len > 0) {
+                                            val off = l.getOffsetForPosition(pos).coerceIn(0, len)
+                                            textValue = textValue.copy(selection = l.getWordBoundary(off))
+                                        }
+                                        tapEngaged = true
+                                    }
+                                )
+                            }
+                    )
                 } else {
                     // 官方光标（对照官方 114324）：1dp 细线、高度 = 1.2 倍字号、500ms 闪烁；
                     // 光标手柄（蓝紫水滴）只在点按后 4 秒内显示，打字时不显示。
@@ -4046,7 +4111,16 @@ private fun NodeRow(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusRequester(focusRequester)
-                                .onFocusChanged { if (it.isFocused) onFocus(node) }
+                                .onFocusChanged {
+                                    if (it.isFocused) {
+                                        hadFieldFocus[0] = true
+                                        onFocus(node)
+                                    } else if (hadFieldFocus[0]) {
+                                        // 失去焦点：切回静态文字，释放这个输入框。
+                                        hadFieldFocus[0] = false
+                                        tapEngaged = false
+                                    }
+                                }
                                 .then(oc.modifier)
                                 .onKeyEvent { event ->
                                     // 回车由 keyboardActions.onNext 统一处理（软键盘与硬件键盘都走 IME），
@@ -4469,6 +4543,7 @@ private fun NodeRow(
                     }
                 }
             }
+            }
             // 行尾：多选模式为复选框；有子节点的行右缘显示折叠三角（对照官方图7–图10），
             // ▾ 已展开 / ▸ 已折叠，点按只切换该节点；无子节点的行不显示。
             if (multiSelecting) {
@@ -4476,6 +4551,13 @@ private fun NodeRow(
             } else if (flat.hasChildren) {
                 Box(
                     Modifier
+                        .then(
+                            if (foldRole == 1 && foldAnim != null) Modifier.graphicsLayer {
+                                scaleY = foldAnim.sidebarScale()
+                                val cy = foldAnim.childY[node.id] ?: 0f
+                                transformOrigin = TransformOrigin(0.5f, -cy / size.height.coerceAtLeast(1f))
+                            } else Modifier
+                        )
                         .layout { measurable, _ ->
                             val p = measurable.measure(Constraints.fixed(20.dp.roundToPx(), 24.dp.roundToPx()))
                             layout(0, p.height) { p.place(0, 0) }
@@ -4491,14 +4573,41 @@ private fun NodeRow(
 }
 
 /** 行尾浅灰竖栏：贴右边 20dp，行与行之间留 1dp 白缝（对照官方图 063323）。 */
-private fun Modifier.rowEndStrip(dark: Boolean): Modifier = drawBehind {
-    val w = 20.dp.toPx()
-    val gap = 0.5.dp.toPx()
-    drawRect(
-        color = if (dark) Color.White.copy(alpha = 0.04f) else Color(0xFFFAFAFA),
-        topLeft = Offset(size.width - w, gap),
-        size = Size(w, size.height - 2 * gap)
-    )
+private fun Modifier.rowEndStrip(
+    dark: Boolean,
+    fold: FoldAnim? = null,
+    foldRole: Int = 0,
+    nodeId: String = ""
+): Modifier = drawBehind {
+    withFoldY(fold, foldRole, nodeId) {
+        val w = 20.dp.toPx()
+        val gap = 0.5.dp.toPx()
+        drawRect(
+            color = if (dark) Color.White.copy(alpha = 0.04f) else Color(0xFFFAFAFA),
+            topLeft = Offset(size.width - w, gap),
+            size = Size(w, size.height - 2 * gap)
+        )
+    }
+}
+
+/**
+ * 官方折叠 / 展开时，缩进引导线（.outliner-indent-container）和右侧槽栏（.outliner-node-sidebar）
+ * 只做垂直缩放 scaleY(0 ↔ 1)，原点在父行底部（x=0, y=-childY）；正文（圆点 + 文字）才是 scale(.2) + 淡入淡出。
+ * 这里在绘制时给这两样东西单独套 scaleY。
+ */
+private fun DrawScope.withFoldY(fa: FoldAnim?, role: Int, id: String, block: DrawScope.() -> Unit) {
+    if (fa == null || role != 1) {
+        block()
+        return
+    }
+    val a = fa.sidebarScale()
+    val cy = fa.childY[id] ?: 0f
+    withTransform({ scale(1f, a, pivot = Offset(0f, -cy)) }) { block() }
+}
+
+private fun FoldAnim.sidebarScale(): Float {
+    val p = progress.value
+    return if (collapsing) 1f - FoldEase.transform(p) else FoldEaseOut.transform(p)
 }
 
 /** 编辑器顶栏：高 56dp，底部一条细分隔线。 */
