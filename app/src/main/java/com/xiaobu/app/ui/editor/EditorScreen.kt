@@ -3591,6 +3591,8 @@ private fun NodeRow(
 
     // 文本防抖 500ms 写库（只看文字本身，选区变化不触发）。
     LaunchedEffect(textValue.text) {
+        // 文字和库里一致（刚进屏幕的行）就不用起计时器；与原来“500ms 后再比较”结果相同。
+        if (textValue.text == node.text) return@LaunchedEffect
         delay(500)
         if (textValue.text != node.text) onTextDebounced(node, textValue.text)
     }
@@ -3627,6 +3629,7 @@ private fun NodeRow(
     val descBlurScope = rememberCoroutineScope()
     var descHasFocus by remember { mutableStateOf(false) }
     LaunchedEffect(descText) {
+        if (descText == node.desc) return@LaunchedEffect
         delay(500)
         if (descText != node.desc) onDescDebounced(node, descText)
     }
@@ -3693,7 +3696,12 @@ private fun NodeRow(
                 if (multiSelecting) Modifier.multiEndCell(multiSelected, selTop, selBottom, palette.isDark)
                 else Modifier.rowEndStrip(palette.isDark)
             )
-            .onGloballyPositioned { descAnchor.row = it; updateDescTop() }
+            // 只有带描述（要量描述块位置画引导线）的行才需要布局坐标；
+            // 其余行不挂这个回调，滑动时每帧少一次回调。
+            .then(
+                if (node.desc.isNotBlank() || isDescEditing) Modifier.onGloballyPositioned { descAnchor.row = it; updateDescTop() }
+                else Modifier
+            )
             .drawBehind {
                 val lineW = 1.dp.toPx()
                 val bulletY = 15.33.dp.toPx()
@@ -5108,13 +5116,17 @@ internal fun rememberOfficialCursor(value: TextFieldValue, fontSizeSp: Float): O
         }
     }
     // 光标手柄：只改了光标位置（点按 / 拖动）→ 显示 4 秒；文字变了（打字 / 删除）→ 立即隐藏。
-    LaunchedEffect(value.text, value.selection) {
+    // 只对获得焦点的输入框有意义：没焦点的行（滑动时成批进入屏幕）不再一进屏就改状态、
+    // 触发第二次重组并挂一个 4 秒计时器——这是内容多时滑动卡顿的主因之一。
+    LaunchedEffect(focused, value.text, value.selection) {
         if (value.text != lastText) {
             lastText = value.text
             handleOn = false
-        } else {
+        } else if (focused) {
             handleOn = true
             delay(4000)
+            handleOn = false
+        } else {
             handleOn = false
         }
     }
