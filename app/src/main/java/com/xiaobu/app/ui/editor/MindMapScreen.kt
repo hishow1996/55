@@ -176,13 +176,17 @@ fun MindMapScreen(nav: NavActions, docId: String) {
     }
 
     // 画布状态（放前面：下面的 setView 会引用 scale/offset）
-    var horizontal by remember { mutableStateOf(true) }
-    var themeIndex by remember { mutableStateOf(0) }
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    var horizontal by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    var themeIndex by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    var scale by androidx.compose.runtime.saveable.rememberSaveable { mutableFloatStateOf(1f) }
+    var offset by androidx.compose.runtime.saveable.rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.listSaver<Offset, Float>(
+            save = { listOf(it.x, it.y) }, restore = { Offset(it[0], it[1]) }
+        )
+    ) { mutableStateOf(Offset.Zero) }
     val theme = MindMapThemes[themeIndex]
     // ---- 演示模式：presentIndex >= 0 时只画“第 presentIndex 个一级分支”及其子孙 ----
-    var presentIndex by remember { mutableStateOf(-1) }
+    var presentIndex by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(-1) }
     val topIds = remember(nodes) { childrenOf(nodes, null).map { it.id } }
     val shownNodes = remember(nodes, presentIndex) {
         val i = presentIndex
@@ -219,11 +223,11 @@ fun MindMapScreen(nav: NavActions, docId: String) {
         offset = Offset.Zero
     }
 
-    var focusId by remember { mutableStateOf<String?>(null) }
-    var searchActive by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
+    var focusId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var searchActive by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var searchQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var showExpandMenu by remember { mutableStateOf(false) }
-    var selectedNodeId by remember { mutableStateOf<String?>(null) }
+    var selectedNodeId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var addParentId by remember { mutableStateOf<String?>(null) }
     var showExportSheet by remember { mutableStateOf(false) }
     var showDisplaySheet by remember { mutableStateOf(false) }

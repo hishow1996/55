@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import com.xiaobu.app.ui.nav.DocNavActions
 import com.xiaobu.app.ui.nav.NavActions
@@ -20,5 +21,10 @@ fun DocHost(nav: NavActions, docId: String, startMind: Boolean) {
     val hostNav = remember(nav) {
         DocNavActions(nav, onMind = { mind = true }, onOutline = { mind = false })
     }
-    if (mind) MindMapScreen(hostNav, docId) else EditorScreen(hostNav, docId)
+    // 官方是同一个页面换视图，大纲的滚动位置、导图的缩放/平移/搜索/选中都不会丢。
+    // SaveableStateProvider 让被换下去的那一边把 rememberSaveable 的状态存起来，换回来时还原。
+    val holder = rememberSaveableStateHolder()
+    holder.SaveableStateProvider(if (mind) "mind" else "outline") {
+        if (mind) MindMapScreen(hostNav, docId) else EditorScreen(hostNav, docId)
+    }
 }

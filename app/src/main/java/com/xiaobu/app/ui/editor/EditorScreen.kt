@@ -366,7 +366,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
     // 没敲过字或超过 600ms 没敲字就立即返回，侧滑/返回键不再有 600ms 的“没反应”。
     var lastEditAt by remember { mutableLongStateOf(0L) }
     var titleLoaded by remember { mutableStateOf(false) }
-    var focusRootId by remember { mutableStateOf<String?>(null) }
+    var focusRootId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var selectedNodeId by remember { mutableStateOf<String?>(null) }
     var focusedNodeId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(focusedNodeId, selectedNodeId) {
@@ -399,8 +399,8 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var showStylePanel by remember { mutableStateOf(false) }
     var fontExpanded by remember { mutableStateOf(false) }
     var showColorRow by remember { mutableStateOf(false) }
-    var showSearch by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
+    var showSearch by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var searchQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var replaceText by remember { mutableStateOf("") }
     // 查找匹配列表与当前匹配下标（对照官方图11/图12：继续/上下切换、替换当前）。
     var searchMatches by remember { mutableStateOf<List<SearchMatch>>(emptyList()) }
@@ -414,7 +414,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
     var expandButtonBounds by remember { mutableStateOf<Rect?>(null) }
     var multiSelecting by remember { mutableStateOf(false) }
     var multiSelected by remember { mutableStateOf(setOf<String>()) }
-    var searchReplaceMode by remember { mutableStateOf(false) }
+    var searchReplaceMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // 键盘可见性：不用 WindowInsets.isImeVisible（未启用 edge-to-edge 时，API 30 以下
     // 设备用系统按钮收键盘后它不会回落为 false，导致光标和编辑工具栏残留）。
     // 改为监听窗口可见区域变化（adjustResize 下键盘弹起/收起都会触发布局）。
