@@ -5,8 +5,15 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -38,11 +45,45 @@ class MBox(
     var out = 0
     var hidden = 0
     var countLayout: TextLayoutResult? = null
+
+    // ---- 富内容（样式 / 待办 / 描述 / 图片 / 表格），坐标均相对主题框左上角 ----
+    var placeholder = false
+    var titleDx = 0f
+    var titleDy = 0f
+    /** 标题区（不含待办框）可用宽度；行内编辑框按它摆放。 */
+    var titleAvailW = 0f
+    /** 标题区左边缘（含待办框占位）。 */
+    var titleAreaDx = 0f
+    var todo = 0            // 0 无 1 未完成 2 已完成
+    var todoSize = 0f
+    var todoDx = 0f
+    var todoDy = 0f
+    var descLayout: TextLayoutResult? = null
+    var descDx = 0f
+    var descDy = 0f
+    var imgPath: String? = null
+    var imgDx = 0f
+    var imgDy = 0f
+    var imgW = 0f
+    var imgH = 0f
+    var table: MTable? = null
+    var tableDx = 0f
+    var tableDy = 0f
     val cx: Float get() = x + w / 2f
     val cy: Float get() = y + h / 2f
     val right: Float get() = x + w
     val bottom: Float get() = y + h
 }
+
+/** 主题里的小表格：每格单行文字，列宽 / 行高取最大值。 */
+class MTable(
+    val colW: List<Float>,
+    val rowH: List<Float>,
+    val cells: List<List<TextLayoutResult>>,
+    val w: Float,
+    val h: Float,
+    val pad: Float
+)
 
 class MSumBox(
     val summary: MSummary,
@@ -114,7 +155,9 @@ fun buildMindLayout(
     docTitle: String,
     all: List<Node>,
     style: MindStyle,
-    extras: MindExtras
+    extras: MindExtras,
+    /** 图片相对路径 → 像素宽高（已解码过的），没有时按 4:3 占位。 */
+    imageSize: (String) -> Pair<Int, Int>? = { null }
 ): MLayout {
     val d = density.density
     val shape = style.shape
@@ -130,28 +173,155 @@ fun buildMindLayout(
         return n
     }
 
-    fun measureBox(text: String, level: Int, forSummary: Boolean = false): Triple<TextLayoutResult, LM, Float> {
-        val m = metricOf(shape, level)
-        val placeholder = if (level == 0) "无标题" else if (forSummary) "概要" else "输入文字"
-        val shown = text.ifEmpty { placeholder }
-        val sp = with(density) { m.font.dp.toSp() }
+    fun measureText(text: AnnotatedString, level: Int, fontDp: Float, maxW: Float, scaleF: Float = 1f): TextLayoutResult {
+        val sp = with(density) { (fontDp * scaleF).dp.toSp() }
         val ts = TextStyle(
             fontSize = sp,
             fontWeight = if (level == 0) FontWeight.Medium else FontWeight.Normal
         )
-        val tl = measurer.measure(
-            text = shown, style = ts,
-            constraints = Constraints(maxWidth = (170f * d).toInt())
+        return measurer.measure(
+            text = text, style = ts,
+            constraints = Constraints(maxWidth = maxW.toInt().coerceAtLeast(1))
         )
-        return Triple(tl, m, m.font * d)
     }
 
-    fun mk(id: String, node: Node?, text: String, level: Int): MBox {
-        val (tl, m, fontPx) = measureBox(text, level)
-        val w = tl.size.width + 2f * m.padX * d
-        val h = tl.size.height + 2f * m.padY * d
-        val radius = if (m.radius == 0f) h / 2f else m.radius * d
-        return MBox(id, node, level, text, tl, fontPx, m.padX * d, m.padY * d, radius, w, h)
+    /** 主题文字：图标前缀 + 带样式正文 + 标签后缀。全空时显示占位文字。 */
+    fun styledTitle(text: String, level: Int, node: Node?, fontDp: Float, forSummary: Boolean): Pair<AnnotatedString, Boolean> {
+        val icon = node?.icon?.takeIf { it.isNotBlank() }
+        val tag = node?.tag?.takeIf { it.isNotBlank() }
+        val needPh = text.isEmpty() && icon == null && tag == null
+        val placeholder = if (level == 0) "无标题" else if (forSummary) "概要" else "输入文字"
+        val shown = if (needPh) placeholder else text
+        val fontSp = with(density) { fontDp.dp.toSp() }
+        val a = buildAnnotatedString {
+            if (icon != null) append("$icon ")
+            val s0 = length
+            append(shown)
+            val e0 = length
+            if (node != null && !needPh && e0 > s0) {
+                val decos = ArrayList<TextDecoration>()
+                if (node.underline) decos.add(TextDecoration.Underline)
+                if (node.strike || node.todoDone && node.isTodo) decos.add(TextDecoration.LineThrough)
+                var color = Color.Unspecified
+                if (node.textColor != 0) color = Color(node.textColor)
+                if (!node.linkUrl.isNullOrBlank()) {
+                    decos.add(TextDecoration.Underline)
+                    if (color == Color.Unspecified) color = Color(0xFF3686FF)
+                }
+                if (node.isTodo && node.todoDone && color == Color.Unspecified) color = Color(0xFF9A9A9F)
+                val f = when (node.sizeLevel) { 1 -> 1.5f; 2 -> 1.25f; 3 -> 1.1f; else -> 1f }
+                addStyle(
+                    SpanStyle(
+                        fontWeight = if (node.bold || node.isTitle || node.sizeLevel in 1..3) FontWeight.Bold else null,
+                        fontStyle = if (node.italic) FontStyle.Italic else null,
+                        textDecoration = if (decos.isEmpty()) null else TextDecoration.combine(decos),
+                        color = color,
+                        background = if (node.highlight) highlightColorOf(node.hlColor) else Color.Unspecified,
+                        fontSize = if (f != 1f) fontSp * f else androidx.compose.ui.unit.TextUnit.Unspecified
+                    ),
+                    s0, e0
+                )
+            }
+            if (tag != null && !needPh) {
+                val st = length
+                append(if (tag.startsWith("#")) " $tag" else " #$tag")
+                addStyle(SpanStyle(color = Color(0xFF3686FF)), st, length)
+            }
+        }
+        return a to needPh
+    }
+
+    fun mk(id: String, node: Node?, text: String, level: Int, forSummary: Boolean = false): MBox {
+        val m = metricOf(shape, level)
+        val fontPx = m.font * d
+        val padX = m.padX * d
+        val padY = m.padY * d
+        val rich = node != null && level >= 1
+        val maxW = 170f * d
+        val (title, ph) = styledTitle(text, level, if (rich) node else null, m.font, forSummary)
+        val tl = measureText(title, level, m.font, maxW)
+        val gap = fontPx * 0.35f
+
+        val todo = if (rich && node!!.isTodo) (if (node.todoDone) 2 else 1) else 0
+        val todoSize = if (todo > 0) fontPx * 1.15f else 0f
+        val lead = if (todo > 0) todoSize + fontPx * 0.4f else 0f
+
+        var descTl: TextLayoutResult? = null
+        if (rich && !node!!.desc.isNullOrBlank()) {
+            descTl = measureText(AnnotatedString(node.desc!!.trim()), 1, m.font, maxW, 0.8f)
+        }
+        var imgW = 0f
+        var imgH = 0f
+        var imgPath: String? = null
+        if (rich && !node!!.imagePath.isNullOrBlank()) {
+            imgPath = node.imagePath
+            val sz = imageSize(imgPath!!)
+            val iw = (sz?.first ?: 4).toFloat().coerceAtLeast(1f)
+            val ih = (sz?.second ?: 3).toFloat().coerceAtLeast(1f)
+            val k = min(42f * d / iw, 42f * d / ih)
+            imgW = iw * k
+            imgH = ih * k
+        }
+        var tbl: MTable? = null
+        if (rich && !node!!.tableJson.isNullOrBlank()) {
+            val data = parseTable(node.tableJson)
+            val rows = data.rows.take(6)
+            val cols = rows.maxOfOrNull { it.size.coerceAtMost(4) } ?: 0
+            if (rows.isNotEmpty() && cols > 0) {
+                val tp = fontPx * 0.35f
+                val cellLayouts = rows.map { r ->
+                    List(cols) { c ->
+                        measureText(AnnotatedString(r.getOrElse(c) { "" }.ifEmpty { " " }), 1, m.font, 40f * d, 0.8f)
+                    }
+                }
+                val colW = List(cols) { c -> cellLayouts.maxOf { it[c].size.width } + 2 * tp }
+                val rowH = cellLayouts.map { r -> r.maxOf { it.size.height } + tp }
+                tbl = MTable(colW, rowH, cellLayouts, colW.sum(), rowH.sum(), tp)
+            }
+        }
+
+        val titleBlockW = lead + tl.size.width
+        val innerW = max(max(titleBlockW, descTl?.size?.width?.toFloat() ?: 0f), max(imgW, tbl?.w ?: 0f))
+        var cursor = padY
+        // 先算高度再建对象（radius 依赖 h）
+        var imgDy = 0f
+        if (imgPath != null) { imgDy = cursor; cursor += imgH + gap }
+        val titleDy = cursor
+        cursor += tl.size.height
+        var descDy = 0f
+        if (descTl != null) { cursor += gap; descDy = cursor; cursor += descTl.size.height }
+        var tblDy = 0f
+        if (tbl != null) { cursor += gap; tblDy = cursor; cursor += tbl.h }
+        cursor += padY
+        val w = innerW + 2f * padX
+        val h = cursor
+        val radius = if (m.radius == 0f) min(h, tl.size.height + 2f * padY) / 2f else m.radius * d
+        val b = MBox(id, node, level, text, tl, fontPx, padX, padY, radius, w, h)
+        b.placeholder = ph
+        b.titleAreaDx = padX + lead
+        b.titleAvailW = innerW - lead
+        b.titleDy = titleDy
+        b.titleDx = padX + lead + (innerW - titleBlockW) / 2f
+        if (todo > 0) {
+            b.todo = todo
+            b.todoSize = todoSize
+            b.todoDx = padX + (innerW - titleBlockW) / 2f
+            b.todoDy = titleDy + (tl.getLineBottom(0) - todoSize) / 2f
+        }
+        if (descTl != null) {
+            b.descLayout = descTl
+            b.descDy = descDy
+            b.descDx = padX + (innerW - descTl.size.width) / 2f
+        }
+        if (imgPath != null) {
+            b.imgPath = imgPath; b.imgW = imgW; b.imgH = imgH
+            b.imgDy = imgDy; b.imgDx = padX + (innerW - imgW) / 2f
+        }
+        if (tbl != null) {
+            b.table = tbl
+            b.tableDy = tblDy; b.tableDx = padX + (innerW - tbl.w) / 2f
+        }
+        return b
     }
 
     val root = mk(MIND_ROOT_ID, null, docTitle, 0)
@@ -449,7 +619,9 @@ fun buildMindLayout(
         val l2 = pt(a1 - rr, d1); bp.lineTo(l2.x, l2.y)
         val c3 = pt(a1, d1); val e3 = pt(a1, 0f); bp.quadraticBezierTo(c3.x, c3.y, e3.x, e3.y)
         sumPaths.add(bp)
-        val (tl, mm, fontPx) = measureBox(s.text, 1, true)
+        val mm = metricOf(shape, 1)
+        val fontPx = mm.font * d
+        val tl = measureText(styledTitle(s.text, 1, null, mm.font, true).first, 1, mm.font, 170f * d)
         val sw = tl.size.width + 2f * mm.padX * d
         val sh = tl.size.height + 2f * mm.padY * d
         val away = 2f * d1 + 5f * d
@@ -497,4 +669,20 @@ fun buildMindLayout(
     for (b in boxes) { l = min(l, b.x); t = min(t, b.y); r = max(r, b.right); bt = max(bt, b.bottom) }
     for (s in sums) { l = min(l, s.x); t = min(t, s.y); r = max(r, s.x + s.w); bt = max(bt, s.y + s.h) }
     return MLayout(boxes, lines, sums, sumPaths, links, Rect(l, t, r, bt))
+}
+
+/** 解码导图里用的图片（长边缩到 ≤600px），失败返回 null。 */
+internal fun decodeMindImage(context: android.content.Context, rel: String): androidx.compose.ui.graphics.ImageBitmap? {
+    return try {
+        val f = com.xiaobu.app.util.privateImageFile(context, rel)
+        if (!f.exists()) return null
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(f.path, o)
+        var ss = 1
+        while (max(o.outWidth, o.outHeight) / ss > 600) ss *= 2
+        val o2 = android.graphics.BitmapFactory.Options().apply { inSampleSize = ss }
+        android.graphics.BitmapFactory.decodeFile(f.path, o2)?.asImageBitmap()
+    } catch (e: Throwable) {
+        null
+    }
 }

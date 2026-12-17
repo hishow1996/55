@@ -244,6 +244,18 @@ fun MindMapScreen(
     var editingId by remember { mutableStateOf<String?>(null) }
     var linkFrom by remember { mutableStateOf<String?>(null) }
     var moreNodeId by remember { mutableStateOf<String?>(null) }
+    // 键盘栏左排（字体 / 描述 / 图片 / 待办 / 表格 / 标签 / 链接 / 图标）用到的状态
+    var showFontBar by remember { mutableStateOf(false) }
+    var showHlBar by remember { mutableStateOf(false) }
+    var showColorBar by remember { mutableStateOf(false) }
+    var showSizeBar by remember { mutableStateOf(false) }
+    var descNodeId by remember { mutableStateOf<String?>(null) }
+    var linkNodeId by remember { mutableStateOf<String?>(null) }
+    var tagNodeId by remember { mutableStateOf<String?>(null) }
+    var iconNodeId by remember { mutableStateOf<String?>(null) }
+    var tableNodeId by remember { mutableStateOf<String?>(null) }
+    var pendingImageNodeId by remember { mutableStateOf<String?>(null) }
+    var showImagePicker by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Pair<String, Boolean>?>(null) } // id, 是否连同下级
     var rootH by remember { mutableStateOf(0) }
     val textMeasurer = rememberTextMeasurer()
@@ -403,6 +415,13 @@ fun MindMapScreen(
         }
     }
 
+    /** 改一个主题的字段：每次从库里取最新的再改，避免拿到旧快照把刚改的样式 / 文字盖回去。 */
+    fun editNode(id: String, change: (Node) -> Node) {
+        scope.launch {
+            repo.nodesOfNow(docId).firstOrNull { it.id == id }?.let { repo.updateNode(change(it)) }
+        }
+    }
+
     /** 行内编辑提交：中心主题改文档标题，概要改概要文字，其余改主题文字。 */
     fun commitText(id: String, text: String) {
         scope.launch {
@@ -422,7 +441,7 @@ fun MindMapScreen(
                         if ("s:" + it.id == id) it.copy(text = text) else it
                     })
                 )
-                else -> nodes.firstOrNull { it.id == id }?.let {
+                else -> repo.nodesOfNow(docId).firstOrNull { it.id == id }?.let {
                     repo.updateNode(it.copy(text = text))
                     repo.refreshDocStats(docId)
                 }
@@ -763,6 +782,7 @@ fun MindMapScreen(
                     },
                     drilled = drillNode != null,
                     onDrill = { id -> focusId = id; selectedNodeId = null; editingId = null; presentIndex = -1 },
+                    onToggleTodo = { n -> editNode(n.id) { it.copy(todoDone = !it.todoDone) } },
                     onAddChild = { addChildNode(it) },
                     onCommit = { id, text -> commitText(id, text) },
                     onMore = { moreNodeId = it },
@@ -927,18 +947,182 @@ fun MindMapScreen(
             // 编辑主题时键盘上方的官方工具栏（图三）。点这些键先提交正在编辑的文字（输入框销毁时提交）。
             val eid = editingId!!
             val isRootEdit = eid == MIND_ROOT_ID
+            val eNode = if (isRootEdit) null else nodes.firstOrNull { it.id == eid }
+            /** 点左排键：除“字体”外都先收起键盘（提交正在编辑的文字），再做事。 */
+            fun leftKey(key: String) {
+                if (key == "font") {
+                    if (eNode == null) { toast("中心主题不能设置字体样式"); return }
+                    showFontBar = !showFontBar
+                    showHlBar = false; showColorBar = false; showSizeBar = false
+                    return
+                }
+                if (eNode == null) { toast("中心主题不支持该功能"); return }
+                showFontBar = false
+                editingId = null
+                selectedNodeId = eid
+                when (key) {
+                    "todo" -> editNode(eid) { it.copy(isTodo = !it.isTodo, todoDone = false) }
+                    "desc" -> descNodeId = eid
+                    "image" -> { pendingImageNodeId = eid; showImagePicker = true }
+                    "table" -> {
+                        if (eNode.tableJson.isNullOrBlank()) {
+                            editNode(eid) { it.copy(tableJson = tableToJson(TableData(List(3) { List(3) { "" } }))) }
+                        }
+                        tableNodeId = eid
+                    }
+                    "tag" -> tagNodeId = eid
+                    "link" -> linkNodeId = eid
+                    "icon" -> iconNodeId = eid
+                }
+            }
             Box(Modifier.align(Alignment.BottomCenter).background(if (palette.isDark) Color(0xFF26282A) else Color(0xFFF5F5F5))) {
-                MindKeyboardBar(
-                    isRoot = isRootEdit,
-                    onUnsupported = { toast("导图里暂不支持「$it」，请在大纲中使用") },
-                    onConnection = { editingId = null; linkFrom = eid; toast("请点击要连接的主题") },
-                    onSummary = { if (!isRootEdit) { editingId = null; addSummary(eid) } },
-                    onSiblingAfter = { if (!isRootEdit) nodes.firstOrNull { it.id == eid }?.let { addSiblingAfter(it) } },
-                    onChild = { addChildNode(eid) }
-                )
+                Column {
+                    if (showFontBar && eNode != null) {
+                        // 官方字体样式栏（同大纲）：粗体 / 斜体 / 下划线 / 删除线 / 荧光笔 / 文字颜色 / 标题字号
+                        val order = remember { listOf("b", "i", "u", "strike", "highlight", "textcolor", "heading") }
+                        Box(Modifier.fillMaxWidth()) {
+                            FontBarRow(
+                                order = order,
+                                hidden = emptyList(),
+                                bold = eNode.bold, italic = eNode.italic,
+                                underline = eNode.underline, strike = eNode.strike,
+                                highlight = eNode.highlight, hlColor = eNode.hlColor,
+                                textColor = eNode.textColor, sizeLevel = eNode.sizeLevel,
+                                onBold = { editNode(eid) { it.copy(bold = !it.bold) } },
+                                onItalic = { editNode(eid) { it.copy(italic = !it.italic) } },
+                                onUnderline = { editNode(eid) { it.copy(underline = !it.underline) } },
+                                onStrike = { editNode(eid) { it.copy(strike = !it.strike) } },
+                                onHighlight = {
+                                    val on = eNode.highlight
+                                    editNode(eid) { it.copy(highlight = !on) }
+                                    showHlBar = !on; showColorBar = false; showSizeBar = false
+                                },
+                                onHighlightLong = { showHlBar = !showHlBar; showColorBar = false; showSizeBar = false },
+                                onColor = {
+                                    val on = eNode.textColor != 0
+                                    editNode(eid) { it.copy(textColor = if (on) 0 else 0xFFDC2D1E.toInt()) }
+                                    showColorBar = !on; showHlBar = false; showSizeBar = false
+                                },
+                                onColorLong = { showColorBar = !showColorBar; showHlBar = false; showSizeBar = false },
+                                onSize = { showSizeBar = !showSizeBar; showHlBar = false; showColorBar = false },
+                                highlightOpen = showHlBar, colorOpen = showColorBar, sizeOpen = showSizeBar
+                            )
+                            if (showHlBar || showColorBar || showSizeBar) {
+                                FloatingAbove {
+                                    Column {
+                                        if (showHlBar) {
+                                            HighlightPopupRow(order.indexOf("highlight"), eNode.highlight, eNode.hlColor) { idx ->
+                                                editNode(eid) {
+                                                    it.copy(
+                                                        hlColor = idx.coerceAtMost(HighlightStyles.size - 2),
+                                                        highlight = idx != HighlightStyles.size - 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (showColorBar) {
+                                            ColorPopupRow(order.indexOf("textcolor"), eNode.textColor) { argb ->
+                                                editNode(eid) { it.copy(textColor = argb) }
+                                            }
+                                        }
+                                        if (showSizeBar) {
+                                            SizePopupRow(order.indexOf("heading"), eNode.sizeLevel) { lvl ->
+                                                editNode(eid) { it.copy(sizeLevel = lvl) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    MindKeyboardBar(
+                        isRoot = isRootEdit,
+                        onKey = { leftKey(it) },
+                        onConnection = { editingId = null; linkFrom = eid; toast("请点击要连接的主题") },
+                        onSummary = { if (!isRootEdit) { editingId = null; addSummary(eid) } },
+                        onSiblingAfter = { if (!isRootEdit) nodes.firstOrNull { it.id == eid }?.let { addSiblingAfter(it) } },
+                        onChild = { addChildNode(eid) }
+                    )
+                }
             }
         }
     }
+    }
+
+    // 编辑结束就收起字体栏
+    LaunchedEffect(editingId) {
+        if (editingId == null) { showFontBar = false; showHlBar = false; showColorBar = false; showSizeBar = false }
+    }
+
+    // ---- 键盘栏左排弹出的面板 / 对话框 ----
+    descNodeId?.let { id ->
+        val n = nodes.firstOrNull { it.id == id }
+        if (n == null) descNodeId = null else MindDescDialog(
+            initial = n.desc ?: "",
+            onDismiss = { descNodeId = null },
+            onConfirm = { t -> editNode(id) { it.copy(desc = t.ifBlank { null }) }; descNodeId = null }
+        )
+    }
+    linkNodeId?.let { id ->
+        val n = nodes.firstOrNull { it.id == id }
+        if (n == null) linkNodeId = null else LinkInputDialog(
+            initial = n.linkUrl ?: "",
+            onDismiss = { linkNodeId = null },
+            onConfirm = { url -> editNode(id) { it.copy(linkUrl = url.ifBlank { null }) }; linkNodeId = null }
+        )
+    }
+    tagNodeId?.let { id ->
+        val n = nodes.firstOrNull { it.id == id }
+        if (n == null) tagNodeId = null else TagPickerSheet(
+            current = n.tag,
+            onDismiss = { tagNodeId = null },
+            onPick = { t -> editNode(id) { it.copy(tag = t) }; tagNodeId = null }
+        )
+    }
+    iconNodeId?.let { id ->
+        val n = nodes.firstOrNull { it.id == id }
+        if (n == null) iconNodeId = null else EmojiIconSheet(
+            current = n.icon,
+            onDismiss = { iconNodeId = null },
+            onPick = { e -> editNode(id) { it.copy(icon = e) }; iconNodeId = null },
+            onClear = { editNode(id) { it.copy(icon = null) }; iconNodeId = null }
+        )
+    }
+    tableNodeId?.let { id ->
+        val n = nodes.firstOrNull { it.id == id }
+        if (n == null) tableNodeId = null else MindTableDialog(
+            initial = parseTable(n.tableJson ?: tableToJson(TableData(List(3) { List(3) { "" } }))),
+            onDismiss = { tableNodeId = null },
+            onSave = { t -> editNode(id) { it.copy(tableJson = tableToJson(t)) }; tableNodeId = null },
+            onDeleteTable = { editNode(id) { it.copy(tableJson = null) }; tableNodeId = null }
+        )
+    }
+    if (showImagePicker) {
+        ImagePickerFlow(
+            onDismiss = { showImagePicker = false; pendingImageNodeId = null },
+            onDone = { paths ->
+                showImagePicker = false
+                val nid = pendingImageNodeId
+                pendingImageNodeId = null
+                if (nid != null && paths.isNotEmpty()) {
+                    scope.launch {
+                        val all = repo.nodesOfNow(docId)
+                        val n = all.firstOrNull { it.id == nid }
+                        if (n != null) {
+                            repo.updateNode(n.copy(imagePath = paths.first()))
+                            // 多选的图：其余依次在它后面建同级主题，各挂一张（同大纲）。
+                            var index = childrenOf(all, n.parentId).indexOfFirst { it.id == n.id } + 1
+                            for (extra in paths.drop(1)) {
+                                val created = repo.addNode(docId, n.parentId, index, "")
+                                repo.updateNode(created.copy(imagePath = extra))
+                                index++
+                            }
+                            repo.refreshDocStats(docId)
+                        }
+                    }
+                }
+            }
+        )
     }
 
     // 更多操作（气泡里的 ⋯ / 长按主题）：官方底部面板（图四）+ 官方删除确认框

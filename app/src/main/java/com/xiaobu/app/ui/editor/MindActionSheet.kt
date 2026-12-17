@@ -163,12 +163,12 @@ internal fun MindDeleteConfirmDialog(tree: Boolean, onConfirm: () -> Unit, onDis
  * 顶部 0.5dp 细线、条高 44dp、底 #F5F5F5 / 深 #26282A；左侧可横向滚动（左内边距 6、右 8，
  * 每项宽 41～48dp 自适应、放不下时最后一项露出约半个），右侧固定区：竖线 + [连接线][概要][后插同级][子主题]，
  * 每项 43.5dp（编辑器是升降级各占 87dp 的一半）；图标 20dp，按下时底下一块 38×28dp 圆角块（#CFCFD0 / 深 #47494B）。
- * 左侧的 Aa / 描述 / 图片 / 待办 … 导图画布不画这些富文本，点了只提示（onUnsupported）。
+ * 左侧的 Aa / 描述 / 图片 / 待办 / 表格 / 标签 / 链接 / 图标与大纲键盘栏同一套功能，点击回调 onKey(key)。
  */
 @Composable
 internal fun MindKeyboardBar(
     isRoot: Boolean,
-    onUnsupported: (String) -> Unit,
+    onKey: (String) -> Unit,
     onConnection: () -> Unit,
     onSummary: () -> Unit,
     onSiblingAfter: () -> Unit,
@@ -236,7 +236,7 @@ internal fun MindKeyboardBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     left.forEach { k ->
-                        Item(k.res, k.label, false, itemW.dp, Modifier) { onUnsupported(k.label) }
+                        Item(k.res, k.label, false, itemW.dp, Modifier) { onKey(k.key) }
                     }
                 }
             }

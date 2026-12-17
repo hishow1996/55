@@ -134,16 +134,31 @@ fun MindCanvas(
     onBlankTap: () -> Unit,
     /** 已进入某个主题：画布的中心主题就是它，气泡里不再给“进入此主题”。 */
     drilled: Boolean = false,
-    onDrill: (String) -> Unit = {}
+    onDrill: (String) -> Unit = {},
+    onToggleTodo: (Node) -> Unit = {}
 ) {
     val palette = LocalPalette.current
     val density = LocalDensity.current
     val d = density.density
     val measurer = rememberTextMeasurer()
-    val layout = remember(nodes, docTitle, style.struct, style.shape, style.line, extras, density) {
-        buildMindLayout(density, measurer, docTitle, nodes, style, extras)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // 主题里的图片：异步解码，解码好后触发重新布局（主题框按图片比例撑高）。
+    val images = remember { androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.graphics.ImageBitmap>() }
+    LaunchedEffect(nodes) {
+        val need = nodes.mapNotNull { it.imagePath }.distinct().filter { it !in images }
+        for (pth in need) {
+            val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { decodeMindImage(context, pth) }
+            if (bmp != null) images[pth] = bmp
+        }
+    }
+    val imageCount = images.size
+    val layout = remember(nodes, docTitle, style.struct, style.shape, style.line, extras, density, imageCount) {
+        buildMindLayout(density, measurer, docTitle, nodes, style, extras) { pth ->
+            images[pth]?.let { it.width to it.height }
+        }
     }
     val layoutRef = rememberUpdatedState(layout)
+    val onToggleTodoState = rememberUpdatedState(onToggleTodo)
 
     val sc0 = mindScheme(style.scheme)
     val sc = if (palette.isDark && sc0.name == "default") darkDefault(sc0, palette.bg) else sc0
@@ -255,7 +270,14 @@ fun MindCanvas(
                                     h.startsWith("s:") -> if (c.selected == h) c.onEdit(h) else c.onSelect(h)
                                     h.startsWith("n:") -> {
                                         val id = h.substring(2)
-                                        if (c.linkPending) c.onLinkTarget(id)
+                                        val tb = layoutRef.value.boxes.firstOrNull { it.id == id }
+                                        val lx = (sp.x - offset.x) / scale
+                                        val ly = (sp.y - offset.y) / scale
+                                        val onTodo = tb != null && tb.todo > 0 && tb.node != null &&
+                                            lx >= tb.x + tb.todoDx - 4f * d && lx <= tb.x + tb.todoDx + tb.todoSize + 4f * d &&
+                                            ly >= tb.y + tb.todoDy - 4f * d && ly <= tb.y + tb.todoDy + tb.todoSize + 4f * d
+                                        if (onTodo) { c.onSelect(id); bubbleId = null; onToggleTodoState.value(tb!!.node!!) }
+                                        else if (c.linkPending) c.onLinkTarget(id)
                                         else if (c.selected == id) { bubbleId = null; c.onEdit(id) }
                                         else { c.onSelect(id); bubbleId = id }
                                     }
@@ -291,7 +313,7 @@ fun MindCanvas(
                 translate(offset.x, offset.y)
                 scale(scale, scale, Offset.Zero)
             }) {
-                drawMindContent(layout, sc, canvasBg, d, selected, editingId, readOnly)
+                drawMindContent(layout, sc, canvasBg, d, selected, editingId, readOnly, images)
             }
         }
 
@@ -344,12 +366,13 @@ fun MindCanvas(
                 val bw = eb?.w ?: es!!.w
                 val bh = eb?.h ?: es!!.h
                 val fontPx = eb?.fontPx ?: es!!.fontPx
-                val fg = when {
+                val fg0 = when {
                     eb == null -> sc.mainFg
                     eb.level == 0 -> sc.rootFg
                     eb.level == 1 -> sc.mainFg
                     else -> sc.subFg
                 }
+                val fg = if (eb?.node != null && eb.node.textColor != 0) Color(eb.node.textColor) else fg0
                 val initial = when {
                     eid == MIND_ROOT_ID -> docTitle
                     eb != null -> eb.node?.text ?: ""
@@ -368,10 +391,16 @@ fun MindCanvas(
                     // 官方光标：1dp 细线、高 1.2 倍字号、500ms 闪烁，色随文字（中心主题是白）；
                     // 光标手柄只在点按后 4 秒内显示，打字时不显示。
                     val oc = rememberOfficialCursor(tfv, with(density) { (fontPx * scale).toSp() }.value, fg)
+                    // 输入框只盖在标题区（待办框 / 图片 / 描述 / 表格留在原处）。
+                    val tx = if (eb != null) bx + eb.titleAreaDx else bx
+                    val ty = if (eb != null) by + eb.titleDy else by
+                    val tw = if (eb != null) eb.titleAvailW else bw
+                    val th = if (eb != null) eb.textLayout.size.height.toFloat() else bh
+                    val nd = eb?.node
                     Box(
                         Modifier
-                            .offset { IntOffset((bx * scale + offset.x).roundToInt(), (by * scale + offset.y).roundToInt()) }
-                            .size(wDp, hDp),
+                            .offset { IntOffset((tx * scale + offset.x).roundToInt(), (ty * scale + offset.y).roundToInt()) }
+                            .size(with(density) { (tw * scale).toDp() }, with(density) { (th * scale).toDp() }),
                         contentAlignment = Alignment.Center
                     ) {
                         androidx.compose.runtime.CompositionLocalProvider(
@@ -385,7 +414,19 @@ fun MindCanvas(
                                 color = fg,
                                 fontSize = with(density) { (fontPx * scale).toSp() },
                                 textAlign = TextAlign.Center,
-                                fontWeight = if (eb != null && eb.level == 0) FontWeight.Medium else FontWeight.Normal
+                                fontWeight = when {
+                                    eb != null && eb.level == 0 -> FontWeight.Medium
+                                    nd != null && (nd.bold || nd.isTitle || nd.sizeLevel in 1..3) -> FontWeight.Bold
+                                    else -> FontWeight.Normal
+                                },
+                                fontStyle = if (nd?.italic == true) androidx.compose.ui.text.font.FontStyle.Italic else null,
+                                textDecoration = run {
+                                    val ds = ArrayList<androidx.compose.ui.text.style.TextDecoration>()
+                                    if (nd?.underline == true || !nd?.linkUrl.isNullOrBlank()) ds.add(androidx.compose.ui.text.style.TextDecoration.Underline)
+                                    if (nd?.strike == true) ds.add(androidx.compose.ui.text.style.TextDecoration.LineThrough)
+                                    if (ds.isEmpty()) null else androidx.compose.ui.text.style.TextDecoration.combine(ds)
+                                },
+                                background = if (nd?.highlight == true) highlightColorOf(nd.hlColor) else Color.Unspecified
                             ),
                             cursorBrush = oc.brush,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -396,6 +437,77 @@ fun MindCanvas(
                     }
                 }
             }
+        }
+    }
+}
+
+/** 主题框里的待办框 / 描述 / 图片 / 表格（标题文字之外的内容）。 */
+private fun DrawScope.drawMindRich(
+    b: MBox,
+    fg: Color,
+    images: Map<String, androidx.compose.ui.graphics.ImageBitmap>
+) {
+    val u = b.fontPx
+    if (b.todo > 0) {
+        val sz = b.todoSize
+        val tl = Offset(b.x + b.todoDx, b.y + b.todoDy)
+        val r = CornerRadius(sz * 0.22f)
+        if (b.todo == 2) {
+            drawRoundRect(Color(0xFF7B5CFF), tl, Size(sz, sz), r)
+            val p = Path()
+            p.moveTo(tl.x + sz * 0.24f, tl.y + sz * 0.52f)
+            p.lineTo(tl.x + sz * 0.43f, tl.y + sz * 0.72f)
+            p.lineTo(tl.x + sz * 0.78f, tl.y + sz * 0.30f)
+            drawPath(p, Color.White, style = Stroke(width = sz * 0.13f, cap = StrokeCap.Round))
+        } else {
+            val sw = sz * 0.10f
+            drawRoundRect(
+                fg.copy(alpha = 0.75f), Offset(tl.x + sw / 2f, tl.y + sw / 2f),
+                Size(sz - sw, sz - sw), r, style = Stroke(width = sw)
+            )
+        }
+    }
+    b.descLayout?.let { dl ->
+        drawText(dl, color = fg.copy(alpha = 0.6f), topLeft = Offset(b.x + b.descDx, b.y + b.descDy))
+    }
+    val ip = b.imgPath
+    if (ip != null) {
+        val ox = b.x + b.imgDx
+        val oy = b.y + b.imgDy
+        val bmp = images[ip]
+        val clip = Path().apply {
+            addRoundRect(androidx.compose.ui.geometry.RoundRect(ox, oy, ox + b.imgW, oy + b.imgH, CornerRadius(u * 0.25f)))
+        }
+        androidx.compose.ui.graphics.drawscope.clipPath(clip) {
+            if (bmp != null) {
+                drawImage(
+                    bmp,
+                    srcOffset = IntOffset.Zero,
+                    srcSize = IntSize(bmp.width, bmp.height),
+                    dstOffset = IntOffset(ox.roundToInt(), oy.roundToInt()),
+                    dstSize = IntSize(b.imgW.roundToInt().coerceAtLeast(1), b.imgH.roundToInt().coerceAtLeast(1))
+                )
+            } else {
+                drawRect(fg.copy(alpha = 0.12f), Offset(ox, oy), Size(b.imgW, b.imgH))
+            }
+        }
+    }
+    b.table?.let { t ->
+        val ox = b.x + b.tableDx
+        val oy = b.y + b.tableDy
+        val lc = fg.copy(alpha = 0.45f)
+        val lw = (u * 0.06f).coerceAtLeast(0.6f)
+        drawRect(lc, Offset(ox, oy), Size(t.w, t.h), style = Stroke(width = lw))
+        var yy = oy
+        for ((ri, row) in t.cells.withIndex()) {
+            var xx = ox
+            for ((ci, cl) in row.withIndex()) {
+                drawText(cl, color = fg, topLeft = Offset(xx + t.pad, yy + t.pad / 2f))
+                xx += t.colW[ci]
+                if (ci < t.colW.size - 1) drawLine(lc, Offset(xx, oy), Offset(xx, oy + t.h), lw)
+            }
+            yy += t.rowH[ri]
+            if (ri < t.rowH.size - 1) drawLine(lc, Offset(ox, yy), Offset(ox + t.w, yy), lw)
         }
     }
 }
@@ -422,7 +534,8 @@ internal fun DrawScope.drawMindContent(
     d: Float,
     selected: String?,
     editingId: String?,
-    readOnly: Boolean
+    readOnly: Boolean,
+    images: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap()
 ) {
     val br = 5f * d
     val lineW = 1f * d
@@ -459,12 +572,12 @@ internal fun DrawScope.drawMindContent(
             )
         }
         if (b.id != editingId) {
-            val empty = b.text.isEmpty()
-            val tc = if (empty) {
+            val tc = if (b.placeholder) {
                 if (b.level == 0) sc.rootPh else fg.copy(alpha = 0.35f)
             } else fg
-            drawText(b.textLayout, color = tc, topLeft = Offset(b.x + b.padX, b.y + b.padY))
+            drawText(b.textLayout, color = tc, topLeft = Offset(b.x + b.titleDx, b.y + b.titleDy))
         }
+        drawMindRich(b, fg, images)
     }
 
     // ---- 概要框 ----

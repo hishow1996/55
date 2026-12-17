@@ -37,7 +37,13 @@ object MindExport {
         val density = Density(context)
         val d = density.density
         val measurer = TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr)
-        val layout = buildMindLayout(density, measurer, docTitle, nodes, style, extras)
+        val imgs = HashMap<String, androidx.compose.ui.graphics.ImageBitmap>()
+        nodes.mapNotNull { it.imagePath }.distinct().forEach { pth ->
+            decodeMindImage(context, pth)?.let { imgs[pth] = it }
+        }
+        val layout = buildMindLayout(density, measurer, docTitle, nodes, style, extras) { pth ->
+            imgs[pth]?.let { it.width to it.height }
+        }
         val sc = mindScheme(style.scheme)
         val bg = if (style.canvasBg != 0) Color(style.canvasBg) else sc.canvasBg
         val b = layout.bounds
@@ -56,7 +62,7 @@ object MindExport {
                 scale(s, s, Offset.Zero)
                 translate(-b.left + pad, -b.top + pad)
             }) {
-                drawMindContent(layout, sc, bg, d, null, null, true)
+                drawMindContent(layout, sc, bg, d, null, null, true, imgs)
             }
             if (!hideWatermark) {
                 val wm = measurer.measure(
