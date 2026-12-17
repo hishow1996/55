@@ -11,6 +11,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -65,7 +70,29 @@ class MainActivity : ComponentActivity() {
                 } else {
                     val navController = rememberNavController()
                     val nav = remember(navController) { NavActions(navController) }
-                    NavHost(navController = navController, startDestination = Routes.HOME) {
+                    // 官方打开 / 退出文档没有转场动画：白色加载页立即盖上来，首页不会被淡出成半透明再透出转圈。
+                    // 文档页（大纲 / 导图）相关的进出一律无动画，其它页面保持默认淡入淡出。
+                    fun isDoc(route: String?) = route == Routes.EDITOR || route == Routes.MINDMAP
+                    NavHost(
+                        navController = navController,
+                        startDestination = Routes.HOME,
+                        enterTransition = {
+                            if (isDoc(targetState.destination.route)) EnterTransition.None
+                            else fadeIn(tween(700))
+                        },
+                        exitTransition = {
+                            if (isDoc(targetState.destination.route) || isDoc(initialState.destination.route)) ExitTransition.None
+                            else fadeOut(tween(700))
+                        },
+                        popEnterTransition = {
+                            if (isDoc(initialState.destination.route)) EnterTransition.None
+                            else fadeIn(tween(700))
+                        },
+                        popExitTransition = {
+                            if (isDoc(initialState.destination.route)) ExitTransition.None
+                            else fadeOut(tween(700))
+                        }
+                    ) {
                         composable(Routes.HOME) { HomeScreen(nav) }
                         composable(Routes.SEARCH) { SearchScreen(nav) }
                         composable(Routes.EDITOR) { backStack ->
