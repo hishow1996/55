@@ -249,11 +249,14 @@ fun MindMapScreen(
     var showHlBar by remember { mutableStateOf(false) }
     var showColorBar by remember { mutableStateOf(false) }
     var showSizeBar by remember { mutableStateOf(false) }
-    var descNodeId by remember { mutableStateOf<String?>(null) }
+    // 描述 / 表格在主题里直接改（官方行为）
+    var descEditId by remember { mutableStateOf<String?>(null) }
+    var tableEditId by remember { mutableStateOf<String?>(null) }
+    var tableVersion by remember { mutableStateOf(0) }
+    var tableOp by remember { mutableStateOf<Triple<String, Boolean, Int>?>(null) }
     var linkNodeId by remember { mutableStateOf<String?>(null) }
     var tagNodeId by remember { mutableStateOf<String?>(null) }
     var iconNodeId by remember { mutableStateOf<String?>(null) }
-    var tableNodeId by remember { mutableStateOf<String?>(null) }
     var pendingImageNodeId by remember { mutableStateOf<String?>(null) }
     var showImagePicker by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Pair<String, Boolean>?>(null) } // id, 是否连同下级
@@ -783,6 +786,20 @@ fun MindMapScreen(
                     drilled = drillNode != null,
                     onDrill = { id -> focusId = id; selectedNodeId = null; editingId = null; presentIndex = -1 },
                     onToggleTodo = { n -> editNode(n.id) { it.copy(todoDone = !it.todoDone) } },
+                    descEditId = descEditId,
+                    tableEditId = tableEditId,
+                    tableVersion = tableVersion,
+                    onDescEdit = { id ->
+                        descEditId = id
+                        if (id != null) { tableEditId = null; editingId = null; selectedNodeId = id }
+                    },
+                    onTableEdit = { id ->
+                        tableEditId = id
+                        if (id != null) { descEditId = null; editingId = null; selectedNodeId = id }
+                    },
+                    onDescCommit = { id, t -> editNode(id) { it.copy(desc = t.trim().ifBlank { null }) } },
+                    onTableChange = { id, data -> editNode(id) { it.copy(tableJson = tableToJson(data)) } },
+                    onTableOp = { id, isRow, idx -> tableOp = Triple(id, isRow, idx) },
                     onAddChild = { addChildNode(it) },
                     onCommit = { id, text -> commitText(id, text) },
                     onMore = { moreNodeId = it },
@@ -943,9 +960,9 @@ fun MindMapScreen(
                     }
                 }
             }
-        } else if (imeVisible && editingId != null && !editingId!!.startsWith("s:")) {
+        } else if (imeVisible && ((editingId != null && !editingId!!.startsWith("s:")) || descEditId != null || tableEditId != null)) {
             // 编辑主题时键盘上方的官方工具栏（图三）。点这些键先提交正在编辑的文字（输入框销毁时提交）。
-            val eid = editingId!!
+            val eid = editingId ?: descEditId ?: tableEditId!!
             val isRootEdit = eid == MIND_ROOT_ID
             val eNode = if (isRootEdit) null else nodes.firstOrNull { it.id == eid }
             /** 点左排键：除“字体”外都先收起键盘（提交正在编辑的文字），再做事。 */
@@ -959,16 +976,18 @@ fun MindMapScreen(
                 if (eNode == null) { toast("中心主题不支持该功能"); return }
                 showFontBar = false
                 editingId = null
+                descEditId = null
+                tableEditId = null
                 selectedNodeId = eid
                 when (key) {
                     "todo" -> editNode(eid) { it.copy(isTodo = !it.isTodo, todoDone = false) }
-                    "desc" -> descNodeId = eid
+                    "desc" -> descEditId = eid
                     "image" -> { pendingImageNodeId = eid; showImagePicker = true }
                     "table" -> {
                         if (eNode.tableJson.isNullOrBlank()) {
                             editNode(eid) { it.copy(tableJson = tableToJson(TableData(List(3) { List(3) { "" } }))) }
                         }
-                        tableNodeId = eid
+                        tableEditId = eid
                     }
                     "tag" -> tagNodeId = eid
                     "link" -> linkNodeId = eid
@@ -1038,10 +1057,10 @@ fun MindMapScreen(
                     MindKeyboardBar(
                         isRoot = isRootEdit,
                         onKey = { leftKey(it) },
-                        onConnection = { editingId = null; linkFrom = eid; toast("请点击要连接的主题") },
-                        onSummary = { if (!isRootEdit) { editingId = null; addSummary(eid) } },
-                        onSiblingAfter = { if (!isRootEdit) nodes.firstOrNull { it.id == eid }?.let { addSiblingAfter(it) } },
-                        onChild = { addChildNode(eid) }
+                        onConnection = { editingId = null; descEditId = null; tableEditId = null; linkFrom = eid; toast("请点击要连接的主题") },
+                        onSummary = { if (!isRootEdit) { editingId = null; descEditId = null; tableEditId = null; addSummary(eid) } },
+                        onSiblingAfter = { if (!isRootEdit) { descEditId = null; tableEditId = null; nodes.firstOrNull { it.id == eid }?.let { addSiblingAfter(it) } } },
+                        onChild = { descEditId = null; tableEditId = null; addChildNode(eid) }
                     )
                 }
             }
@@ -1050,19 +1069,14 @@ fun MindMapScreen(
     }
 
     // 编辑结束就收起字体栏
-    LaunchedEffect(editingId) {
-        if (editingId == null) { showFontBar = false; showHlBar = false; showColorBar = false; showSizeBar = false }
+    LaunchedEffect(editingId, descEditId, tableEditId) {
+        if (editingId != null) { descEditId = null; tableEditId = null }
+        if (editingId == null && descEditId == null && tableEditId == null) {
+            showFontBar = false; showHlBar = false; showColorBar = false; showSizeBar = false
+        }
     }
 
     // ---- 键盘栏左排弹出的面板 / 对话框 ----
-    descNodeId?.let { id ->
-        val n = nodes.firstOrNull { it.id == id }
-        if (n == null) descNodeId = null else MindDescDialog(
-            initial = n.desc ?: "",
-            onDismiss = { descNodeId = null },
-            onConfirm = { t -> editNode(id) { it.copy(desc = t.ifBlank { null }) }; descNodeId = null }
-        )
-    }
     linkNodeId?.let { id ->
         val n = nodes.firstOrNull { it.id == id }
         if (n == null) linkNodeId = null else LinkInputDialog(
@@ -1088,14 +1102,28 @@ fun MindMapScreen(
             onClear = { editNode(id) { it.copy(icon = null) }; iconNodeId = null }
         )
     }
-    tableNodeId?.let { id ->
-        val n = nodes.firstOrNull { it.id == id }
-        if (n == null) tableNodeId = null else MindTableDialog(
-            initial = parseTable(n.tableJson ?: tableToJson(TableData(List(3) { List(3) { "" } }))),
-            onDismiss = { tableNodeId = null },
-            onSave = { t -> editNode(id) { it.copy(tableJson = tableToJson(t)) }; tableNodeId = null },
-            onDeleteTable = { editNode(id) { it.copy(tableJson = null) }; tableNodeId = null }
-        )
+    tableOp?.let { req ->
+        val target = nodes.firstOrNull { it.id == req.first }
+        if (target == null) tableOp = null else {
+            val base = parseTable(target.tableJson)
+            fun apply(next: TableData?) {
+                editNode(target.id) { it.copy(tableJson = next?.let { n -> tableToJson(n) }) }
+                tableOp = null
+                if (next == null) tableEditId = null
+                tableVersion++
+            }
+            TableOpSheet(
+                isRow = req.second,
+                onDismiss = { tableOp = null },
+                onAddBefore = { apply(if (req.second) base.addRowAt(req.third) else base.addColAt(req.third)) },
+                onAddAfter = { apply(if (req.second) base.addRowAt(req.third + 1) else base.addColAt(req.third + 1)) },
+                onDeleteTable = { apply(null) },
+                onDelete = {
+                    val next = if (req.second) base.deleteRowAt(req.third) else base.deleteColAt(req.third)
+                    apply(if (next === base) null else next)
+                }
+            )
+        }
     }
     if (showImagePicker) {
         ImagePickerFlow(

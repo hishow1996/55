@@ -157,7 +157,9 @@ fun buildMindLayout(
     style: MindStyle,
     extras: MindExtras,
     /** 图片相对路径 → 像素宽高（已解码过的），没有时按 4:3 占位。 */
-    imageSize: (String) -> Pair<Int, Int>? = { null }
+    imageSize: (String) -> Pair<Int, Int>? = { null },
+    /** 正在行内编辑描述的主题：即使还没有描述也给它留出一行（显示“添加描述”）。 */
+    descEditId: String? = null
 ): MLayout {
     val d = density.density
     val shape = style.shape
@@ -247,8 +249,11 @@ fun buildMindLayout(
         val lead = if (todo > 0) todoSize + fontPx * 0.4f else 0f
 
         var descTl: TextLayoutResult? = null
-        if (rich && !node!!.desc.isNullOrBlank()) {
-            descTl = measureText(AnnotatedString(node.desc!!.trim()), 1, m.font, maxW, 0.8f)
+        if (rich) {
+            val ds = if (node!!.id == descEditId) (node.desc ?: "").ifEmpty { "添加描述" } else node.desc
+            if (!ds.isNullOrBlank()) {
+                descTl = measureText(AnnotatedString(if (node.id == descEditId) ds else ds.trim()), 1, m.font, maxW, 0.8f)
+            }
         }
         var imgW = 0f
         var imgH = 0f
@@ -265,8 +270,8 @@ fun buildMindLayout(
         var tbl: MTable? = null
         if (rich && !node!!.tableJson.isNullOrBlank()) {
             val data = parseTable(node.tableJson)
-            val rows = data.rows.take(6)
-            val cols = rows.maxOfOrNull { it.size.coerceAtMost(4) } ?: 0
+            val rows = data.rows
+            val cols = rows.maxOfOrNull { it.size } ?: 0
             if (rows.isNotEmpty() && cols > 0) {
                 val tp = fontPx * 0.35f
                 val cellLayouts = rows.map { r ->

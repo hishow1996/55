@@ -37,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -135,7 +137,16 @@ fun MindCanvas(
     /** 已进入某个主题：画布的中心主题就是它，气泡里不再给“进入此主题”。 */
     drilled: Boolean = false,
     onDrill: (String) -> Unit = {},
-    onToggleTodo: (Node) -> Unit = {}
+    onToggleTodo: (Node) -> Unit = {},
+    /** 行内编辑描述 / 表格（官方直接在主题里改）：id 非空表示正在编辑。 */
+    descEditId: String? = null,
+    tableEditId: String? = null,
+    tableVersion: Int = 0,
+    onDescEdit: (String?) -> Unit = {},
+    onTableEdit: (String?) -> Unit = {},
+    onDescCommit: (String, String) -> Unit = { _, _ -> },
+    onTableChange: (String, TableData) -> Unit = { _, _ -> },
+    onTableOp: (String, Boolean, Int) -> Unit = { _, _, _ -> }
 ) {
     val palette = LocalPalette.current
     val density = LocalDensity.current
@@ -152,11 +163,15 @@ fun MindCanvas(
         }
     }
     val imageCount = images.size
-    val layout = remember(nodes, docTitle, style.struct, style.shape, style.line, extras, density, imageCount) {
-        buildMindLayout(density, measurer, docTitle, nodes, style, extras) { pth ->
+    val layout = remember(nodes, docTitle, style.struct, style.shape, style.line, extras, density, imageCount, descEditId) {
+        buildMindLayout(density, measurer, docTitle, nodes, style, extras, { pth ->
             images[pth]?.let { it.width to it.height }
-        }
+        }, descEditId)
     }
+    val auxState = rememberUpdatedState(Triple(descEditId, tableEditId, Pair(onDescEdit, onTableEdit)))
+    val onDescCommitState = rememberUpdatedState(onDescCommit)
+    val onTableChangeState = rememberUpdatedState(onTableChange)
+    val onTableOpState = rememberUpdatedState(onTableOp)
     val layoutRef = rememberUpdatedState(layout)
     val onToggleTodoState = rememberUpdatedState(onToggleTodo)
 
@@ -251,8 +266,13 @@ fun MindCanvas(
                     detectTapGestures(
                         onTap = { sp ->
                             val c = cbs.value
+                            val aux = auxState.value
                             if (c.editingId != null) {
                                 c.onEdit(null)
+                            } else if (aux.first != null || aux.second != null) {
+                                // 正在行内改描述 / 表格：点别处先结束它
+                                aux.third.first(null)
+                                aux.third.second(null)
                             } else {
                                 val h = hitAt(sp)
                                 if (h == null || !h.startsWith("n:")) bubbleId = null
@@ -276,7 +296,16 @@ fun MindCanvas(
                                         val onTodo = tb != null && tb.todo > 0 && tb.node != null &&
                                             lx >= tb.x + tb.todoDx - 4f * d && lx <= tb.x + tb.todoDx + tb.todoSize + 4f * d &&
                                             ly >= tb.y + tb.todoDy - 4f * d && ly <= tb.y + tb.todoDy + tb.todoSize + 4f * d
+                                        val inDesc = tb != null && tb.descLayout != null && c.selected == id &&
+                                            lx >= tb.x && lx <= tb.right && ly >= tb.y + tb.descDy - 3f * d &&
+                                            ly <= tb.y + tb.descDy + tb.descLayout!!.size.height + 3f * d
+                                        val tbt = tb?.table
+                                        val inTable = tb != null && tbt != null && c.selected == id &&
+                                            lx >= tb.x + tb.tableDx && lx <= tb.x + tb.tableDx + tbt.w &&
+                                            ly >= tb.y + tb.tableDy && ly <= tb.y + tb.tableDy + tbt.h
                                         if (onTodo) { c.onSelect(id); bubbleId = null; onToggleTodoState.value(tb!!.node!!) }
+                                        else if (inDesc) { bubbleId = null; auxState.value.third.first(id) }
+                                        else if (inTable) { bubbleId = null; auxState.value.third.second(id) }
                                         else if (c.linkPending) c.onLinkTarget(id)
                                         else if (c.selected == id) { bubbleId = null; c.onEdit(id) }
                                         else { c.onSelect(id); bubbleId = id }
@@ -313,7 +342,7 @@ fun MindCanvas(
                 translate(offset.x, offset.y)
                 scale(scale, scale, Offset.Zero)
             }) {
-                drawMindContent(layout, sc, canvasBg, d, selected, editingId, readOnly, images)
+                drawMindContent(layout, sc, canvasBg, d, selected, editingId, readOnly, images, descEditId, tableEditId)
             }
         }
 
@@ -438,6 +467,164 @@ fun MindCanvas(
                 }
             }
         }
+
+        // ---- 行内编辑描述：输入框盖在主题的描述行上（官方直接在主题里改）----
+        val did = descEditId
+        if (did != null && editingId == null) {
+            val db = layout.boxes.firstOrNull { it.id == did }
+            val dl = db?.descLayout
+            if (db != null && dl != null) {
+                key(did) {
+                    val initial = db.node?.desc ?: ""
+                    var tfv by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+                    val latest by rememberUpdatedState(tfv.text)
+                    val fr = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { fr.requestFocus() }
+                    DisposableEffect(Unit) {
+                        onDispose { if (latest != initial) onDescCommitState.value(did, latest) }
+                    }
+                    val fg0 = when (db.level) { 0 -> sc.rootFg; 1 -> sc.mainFg; else -> sc.subFg }
+                    val fg = fg0.copy(alpha = 0.75f)
+                    val fontSp = with(density) { (db.fontPx * 0.8f * scale).toSp() }
+                    val oc = rememberOfficialCursor(tfv, fontSp.value, fg)
+                    Box(
+                        Modifier
+                            .offset {
+                                IntOffset(
+                                    ((db.x + db.padX) * scale + offset.x).roundToInt(),
+                                    ((db.y + db.descDy) * scale + offset.y).roundToInt()
+                                )
+                            }
+                            .size(
+                                with(density) { ((db.w - 2f * db.padX) * scale).toDp() },
+                                with(density) { (dl.size.height * scale).toDp() }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            androidx.compose.foundation.text.selection.LocalTextSelectionColors provides oc.colors
+                        ) {
+                            BasicTextField(
+                                value = tfv,
+                                onValueChange = { tfv = it },
+                                onTextLayout = oc.onLayout,
+                                textStyle = TextStyle(color = fg, fontSize = fontSp, textAlign = TextAlign.Center),
+                                cursorBrush = oc.brush,
+                                modifier = Modifier.fillMaxWidth().focusRequester(fr).then(oc.modifier),
+                                decorationBox = { inner ->
+                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                        if (tfv.text.isEmpty()) {
+                                            androidx.compose.material3.Text(
+                                                "添加描述", color = fg.copy(alpha = 0.5f), fontSize = fontSp,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                        inner()
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- 行内编辑表格：每个格子一个输入框；焦点格的行 / 列各有一个小把手，点它弹出官方“操作”菜单 ----
+        val tid = tableEditId
+        if (tid != null && editingId == null) {
+            val tb = layout.boxes.firstOrNull { it.id == tid }
+            val t = tb?.table
+            if (tb != null && t != null) {
+                key(tid, tableVersion) {
+                    var data by remember { mutableStateOf(parseTable(tb.node?.tableJson)) }
+                    var fRow by remember { mutableIntStateOf(0) }
+                    var fCol by remember { mutableIntStateOf(0) }
+                    val first = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { first.requestFocus() }
+                    val ox = tb.x + tb.tableDx
+                    val oy = tb.y + tb.tableDy
+                    val fontSp = with(density) { (tb.fontPx * 0.8f * scale).toSp() }
+                    val fg = when (tb.level) { 0 -> sc.rootFg; 1 -> sc.mainFg; else -> sc.subFg }
+                    var yy = 0f
+                    for (r in t.rowH.indices) {
+                        var xx = 0f
+                        for (c in t.colW.indices) {
+                            val cw = t.colW[c]
+                            val rh = t.rowH[r]
+                            val cx0 = xx
+                            val cy0 = yy
+                            Box(
+                                Modifier
+                                    .offset {
+                                        IntOffset(
+                                            ((ox + cx0) * scale + offset.x).roundToInt(),
+                                            ((oy + cy0) * scale + offset.y).roundToInt()
+                                        )
+                                    }
+                                    .size(with(density) { (cw * scale).toDp() }, with(density) { (rh * scale).toDp() })
+                                    .padding(horizontal = with(density) { (t.pad * scale).toDp() }),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                BasicTextField(
+                                    value = data.rows.getOrNull(r)?.getOrNull(c) ?: "",
+                                    onValueChange = { v ->
+                                        val cols = t.colW.size
+                                        val next = TableData(data.rows.mapIndexed { ri, row ->
+                                            if (ri != r) row
+                                            else List(cols) { ci -> if (ci == c) v else row.getOrElse(ci) { "" } }
+                                        })
+                                        data = next
+                                        onTableChangeState.value(tid, next)
+                                    },
+                                    textStyle = TextStyle(color = fg, fontSize = fontSp),
+                                    cursorBrush = SolidColor(fg),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(if (r == 0 && c == 0) Modifier.focusRequester(first) else Modifier)
+                                        .onFocusChanged { st ->
+                                            if (st.isFocused) { fRow = r; fCol = c }
+                                        }
+                                )
+                            }
+                            xx += cw
+                        }
+                        yy += t.rowH[r]
+                    }
+                    // 把手：行把手在表格左外侧，列把手在表格上外侧
+                    val hRow = fRow.coerceIn(0, t.rowH.size - 1)
+                    val hCol = fCol.coerceIn(0, t.colW.size - 1)
+                    val rowTop = t.rowH.take(hRow).sum()
+                    val colLeft = t.colW.take(hCol).sum()
+                    val handleBg = Color(0xFFB4B4B4)
+                    Box(
+                        Modifier
+                            .offset {
+                                IntOffset(
+                                    ((ox) * scale + offset.x - 9.dp.toPx()).roundToInt(),
+                                    ((oy + rowTop) * scale + offset.y).roundToInt()
+                                )
+                            }
+                            .size(width = 6.dp, height = with(density) { (t.rowH[hRow] * scale).toDp() })
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(handleBg)
+                            .clickable { onTableOpState.value(tid, true, hRow) }
+                    )
+                    Box(
+                        Modifier
+                            .offset {
+                                IntOffset(
+                                    ((ox + colLeft) * scale + offset.x).roundToInt(),
+                                    ((oy) * scale + offset.y - 9.dp.toPx()).roundToInt()
+                                )
+                            }
+                            .size(width = with(density) { (t.colW[hCol] * scale).toDp() }, height = 6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(handleBg)
+                            .clickable { onTableOpState.value(tid, false, hCol) }
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -445,7 +632,9 @@ fun MindCanvas(
 private fun DrawScope.drawMindRich(
     b: MBox,
     fg: Color,
-    images: Map<String, androidx.compose.ui.graphics.ImageBitmap>
+    images: Map<String, androidx.compose.ui.graphics.ImageBitmap>,
+    skipDesc: Boolean,
+    skipTableText: Boolean
 ) {
     val u = b.fontPx
     if (b.todo > 0) {
@@ -467,7 +656,7 @@ private fun DrawScope.drawMindRich(
             )
         }
     }
-    b.descLayout?.let { dl ->
+    b.descLayout?.takeIf { !skipDesc }?.let { dl ->
         drawText(dl, color = fg.copy(alpha = 0.6f), topLeft = Offset(b.x + b.descDx, b.y + b.descDy))
     }
     val ip = b.imgPath
@@ -502,7 +691,7 @@ private fun DrawScope.drawMindRich(
         for ((ri, row) in t.cells.withIndex()) {
             var xx = ox
             for ((ci, cl) in row.withIndex()) {
-                drawText(cl, color = fg, topLeft = Offset(xx + t.pad, yy + t.pad / 2f))
+                if (!skipTableText) drawText(cl, color = fg, topLeft = Offset(xx + t.pad, yy + t.pad / 2f))
                 xx += t.colW[ci]
                 if (ci < t.colW.size - 1) drawLine(lc, Offset(xx, oy), Offset(xx, oy + t.h), lw)
             }
@@ -535,7 +724,9 @@ internal fun DrawScope.drawMindContent(
     selected: String?,
     editingId: String?,
     readOnly: Boolean,
-    images: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap()
+    images: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap(),
+    descEditId: String? = null,
+    tableEditId: String? = null
 ) {
     val br = 5f * d
     val lineW = 1f * d
@@ -577,7 +768,7 @@ internal fun DrawScope.drawMindContent(
             } else fg
             drawText(b.textLayout, color = tc, topLeft = Offset(b.x + b.titleDx, b.y + b.titleDy))
         }
-        drawMindRich(b, fg, images)
+        drawMindRich(b, fg, images, b.id == descEditId, b.id == tableEditId)
     }
 
     // ---- 概要框 ----
