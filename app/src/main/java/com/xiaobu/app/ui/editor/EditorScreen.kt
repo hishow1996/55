@@ -325,7 +325,13 @@ private fun highlightSearchMatches(text: AnnotatedString, query: String): Annota
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun EditorScreen(nav: NavActions, docId: String) {
+fun EditorScreen(
+    nav: NavActions,
+    docId: String,
+    // 官方大纲 / 导图是同一个页面，进入的主题（drilledNodeId）共用：由 DocHost 提供。
+    drillState: androidx.compose.runtime.MutableState<String?> =
+        androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+) {
     val repo = App.repo
     val prefs = repo.prefs
     val palette = LocalPalette.current
@@ -366,7 +372,7 @@ fun EditorScreen(nav: NavActions, docId: String) {
     // 没敲过字或超过 600ms 没敲字就立即返回，侧滑/返回键不再有 600ms 的“没反应”。
     var lastEditAt by remember { mutableLongStateOf(0L) }
     var titleLoaded by remember { mutableStateOf(false) }
-    var focusRootId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var focusRootId by drillState
     var selectedNodeId by remember { mutableStateOf<String?>(null) }
     var focusedNodeId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(focusedNodeId, selectedNodeId) {
@@ -4612,7 +4618,7 @@ private fun FoldAnim.sidebarScale(): Float {
 
 /** 编辑器顶栏：高 56dp，底部一条细分隔线。 */
 @Composable
-private fun EditorTopBar(
+internal fun EditorTopBar(
     title: @Composable () -> Unit,
     navigationIcon: @Composable () -> Unit,
     actions: @Composable RowScope.() -> Unit
@@ -4636,7 +4642,7 @@ private fun EditorTopBar(
 
 /** 顶栏按钮：宽度按官方图标间距给定，高 48dp。 */
 @Composable
-private fun BarButton(width: Dp, label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+internal fun BarButton(width: Dp, label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
         Modifier
             .size(width = width, height = 48.dp)
@@ -5325,7 +5331,11 @@ internal class OfficialCursorState(
 )
 
 @Composable
-internal fun rememberOfficialCursor(value: TextFieldValue, fontSizeSp: Float): OfficialCursorState {
+internal fun rememberOfficialCursor(
+    value: TextFieldValue,
+    fontSizeSp: Float,
+    inkOverride: Color? = null
+): OfficialCursorState {
     val palette = LocalPalette.current
     var focused by remember { mutableStateOf(false) }
     var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
@@ -5362,7 +5372,8 @@ internal fun rememberOfficialCursor(value: TextFieldValue, fontSizeSp: Float): O
         handleColor = if (showHandle) base.handleColor else Color.Transparent,
         backgroundColor = base.backgroundColor
     )
-    val ink = if (palette.isDark) palette.text else Color(0xFF17181A)
+    // inkOverride：导图里中心主题是黑底白字，光标要跟着文字色。
+    val ink = inkOverride ?: if (palette.isDark) palette.text else Color(0xFF17181A)
     // 单行输入框里文字比框宽（会横向滚动）时，自绘光标位置不准，回退到系统光标。
     val overflow = fieldW > 0 && (layout?.size?.width ?: 0) > fieldW
     val cursorModifier = Modifier

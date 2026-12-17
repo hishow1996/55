@@ -75,6 +75,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -119,6 +120,8 @@ import com.xiaobu.app.R
 import com.xiaobu.app.data.Doc
 import com.xiaobu.app.data.Node
 import com.xiaobu.app.ui.ArrowBackGlyph
+import com.xiaobu.app.ui.MenuGlyph
+import com.xiaobu.app.ui.OutlineGlyph
 import com.xiaobu.app.ui.ExpandCollapseGlyph
 import com.xiaobu.app.ui.LockClosedGlyph
 import com.xiaobu.app.ui.LockOpenGlyph
@@ -147,7 +150,13 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MindMapScreen(nav: NavActions, docId: String) {
+fun MindMapScreen(
+    nav: NavActions,
+    docId: String,
+    // 官方：进入的主题（drilledNodeId）在大纲和导图里是同一个，由 DocHost 共用。
+    drillState: androidx.compose.runtime.MutableState<String?> =
+        androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+) {
     val repo = App.repo
     val palette = LocalPalette.current
     val context = LocalContext.current
@@ -187,13 +196,43 @@ fun MindMapScreen(nav: NavActions, docId: String) {
     val theme = MindMapThemes[themeIndex]
     // ---- 演示模式：presentIndex >= 0 时只画“第 presentIndex 个一级分支”及其子孙 ----
     var presentIndex by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(-1) }
-    val topIds = remember(nodes) { childrenOf(nodes, null).map { it.id } }
-    val shownNodes = remember(nodes, presentIndex) {
-        val i = presentIndex
-        if (i < 0 || i >= topIds.size) nodes
+    // 进入某个主题后，导图只画这个主题的子树，它自己当中心主题（官方图二：面包屑 首页 / 你好 / 真好）。
+    var focusId by drillState
+    // 键盘是否弹出（adjustResize 下监听窗口可见区域，和编辑器同一做法）：键盘上方才显示官方工具栏。
+    val imeView = androidx.compose.ui.platform.LocalView.current
+    var imeVisible by remember { mutableStateOf(false) }
+    DisposableEffect(imeView) {
+        val rect = android.graphics.Rect()
+        val listener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            imeView.getWindowVisibleDisplayFrame(rect)
+            val h = imeView.rootView.height
+            imeVisible = h - rect.bottom > h * 0.15f
+        }
+        imeView.viewTreeObserver.addOnGlobalLayoutListener(listener)
+        onDispose { imeView.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
+    }
+    val drillNode = remember(nodes, focusId) { focusId?.let { fid -> nodes.firstOrNull { it.id == fid } } }
+    LaunchedEffect(nodes, focusId) {
+        // 进入的主题被删掉了：回到首页
+        if (focusId != null && nodes.isNotEmpty() && drillNode == null) focusId = null
+    }
+    // 画布用的节点：进入主题时只留子孙，并把它的直接子主题当作一级主题（parentId 置空）。
+    // 注意：这些是“视图副本”，写库一律按 id 回到 nodes 里取原节点。
+    val scopedNodes = remember(nodes, drillNode) {
+        val dn = drillNode
+        if (dn == null) nodes
         else {
-            val keep = (listOf(topIds[i]) + descendantsOf(nodes, topIds[i]).map { it.id }).toSet()
-            nodes.filter { it.id in keep }
+            val keep = descendantsOf(nodes, dn.id).map { it.id }.toSet()
+            nodes.filter { it.id in keep }.map { if (it.parentId == dn.id) it.copy(parentId = null) else it }
+        }
+    }
+    val topIds = remember(scopedNodes) { childrenOf(scopedNodes, null).map { it.id } }
+    val shownNodes = remember(scopedNodes, presentIndex) {
+        val i = presentIndex
+        if (i < 0 || i >= topIds.size) scopedNodes
+        else {
+            val keep = (listOf(topIds[i]) + descendantsOf(scopedNodes, topIds[i]).map { it.id }).toSet()
+            scopedNodes.filter { it.id in keep }
         }
     }
     // 官方导图样式（结构 / 配色）与概要、连接线，按文档保存
@@ -223,7 +262,6 @@ fun MindMapScreen(nav: NavActions, docId: String) {
         offset = Offset.Zero
     }
 
-    var focusId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var searchActive by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var searchQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var showExpandMenu by remember { mutableStateOf(false) }
@@ -327,7 +365,8 @@ fun MindMapScreen(nav: NavActions, docId: String) {
     /** 新建一个空主题并进入行内编辑。pid=null 表示挂在中心主题下。 */
     fun addChildNode(parentKey: String) {
         scope.launch {
-            val pid = if (parentKey == MIND_ROOT_ID) null else parentKey
+            // 进入了某个主题时，它就是画布的中心主题：新子主题挂在它下面。
+            val pid = if (parentKey == MIND_ROOT_ID) focusId else parentKey
             val order = (nodes.filter { it.parentId == pid }.maxOfOrNull { it.order } ?: -1) + 1
             val parent = nodes.firstOrNull { it.id == pid }
             if (parent != null && parent.collapsed) repo.updateNode(parent.copy(collapsed = false))
@@ -368,6 +407,10 @@ fun MindMapScreen(nav: NavActions, docId: String) {
     fun commitText(id: String, text: String) {
         scope.launch {
             when {
+                id == MIND_ROOT_ID && focusId != null -> drillNode?.let {
+                    repo.updateNode(it.copy(text = text))
+                    repo.refreshDocStats(docId)
+                }
                 id == MIND_ROOT_ID -> doc?.let { d ->
                     val nd = d.copy(title = text)
                     repo.updateDoc(nd)
@@ -511,75 +554,63 @@ fun MindMapScreen(nav: NavActions, docId: String) {
             .onSizeChanged { rootH = it.height }
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // ---- 顶栏：≡ 目录 / ← 返回 … 大纲-导图切换 / ⋯（对照 G11/G14） ----
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (effectiveView == 0 && focusId != null) {
-                    // 聚焦时顶栏内为 ← + 面包屑（对照 G32）：首页（下划线）/ 祖先 / 当前。
-                    IconButton(onClick = { focusId = null }) {
-                        ArrowBackGlyph(tint = palette.icon, glyphSize = 24.dp)
-                    }
-                    Row(
-                        Modifier
-                            .weight(1f)
-                            .horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "首页", color = palette.text, fontSize = 15.sp,
-                            textDecoration = TextDecoration.Underline,
-                            modifier = Modifier.clickable { focusId = null }
-                        )
-                        focusChain.forEach { node ->
-                            Text(" / ", color = palette.hint, fontSize = 16.sp)
+            // ---- 顶栏：与编辑器同一个顶栏（官方是同一个页面里换视图，顶栏不变） ----
+            val barInk = if (palette.isDark) palette.icon else Color(0xFF1C1C1E)
+            EditorTopBar(
+                title = {
+                    if (focusId != null) {
+                        // 进入主题后：← + 面包屑（官方图二）：首页（下划线）/ 祖先 / 当前。
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = if (node.text.isBlank()) "无标题" else node.text,
-                                fontSize = 15.sp,
-                                color = if (node.id == focusId) palette.text else palette.textSecond,
-                                fontWeight = if (node.id == focusId) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1,
-                                modifier = Modifier.clickable { focusId = node.id }
+                                "首页", color = palette.text, fontSize = 16.sp,
+                                textDecoration = TextDecoration.Underline,
+                                modifier = Modifier.clickable { focusId = null }
                             )
+                            focusChain.forEach { node ->
+                                Text(" / ", color = palette.hint, fontSize = 16.sp)
+                                Text(
+                                    text = if (node.text.isBlank()) "无标题" else node.text,
+                                    fontSize = 16.sp,
+                                    color = if (node.id == focusId) palette.text else palette.textSecond,
+                                    fontWeight = if (node.id == focusId) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    modifier = Modifier.clickable { focusId = node.id }
+                                )
+                            }
                         }
                     }
-                } else {
-                    // 汉堡（目录）：官方只有编辑器与导图两个页面，没有第三个页面；
-                    // 旧版点开导图页内部的大纲视图，现改成回编辑器（在编辑器里点汉堡开目录抽屉）。
-                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Menu,
-                            contentDescription = "目录",
-                            tint = palette.icon
-                        )
+                },
+                navigationIcon = {
+                    if (focusId != null) {
+                        BarButton(39.dp, "返回", { focusId = null }) {
+                            ArrowBackGlyph(tint = barInk, glyphSize = 22.dp)
+                        }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BarButton(39.dp, "目录", { scope.launch { drawerState.open() } }) {
+                                MenuGlyph(tint = barInk, glyphSize = 22.dp)
+                            }
+                            BarButton(39.dp, "返回", { nav.back() }) {
+                                ArrowBackGlyph(tint = barInk, glyphSize = 22.dp)
+                            }
+                        }
                     }
-                    IconButton(onClick = { nav.back() }) {
-                        ArrowBackGlyph(tint = palette.icon, glyphSize = 24.dp)
+                },
+                actions = {
+                    // 右二切换：导图里是“大纲”图标（点了原地回大纲）。
+                    BarButton(36.dp, if (effectiveView == 0) "切换到导图" else "切换到大纲", {
+                        if (effectiveView == 1) nav.backToEditor(docId) else setView(1)
+                    }) {
+                        if (effectiveView == 1) OutlineGlyph(tint = barInk, glyphSize = 24.dp)
+                        else Icon(Icons.Outlined.AccountTree, contentDescription = null, tint = barInk)
                     }
-                    Spacer(Modifier.weight(1f))
-                }
-                // 右二切换（对照官方图一/图二）：只在编辑器与导图之间来回切，没有其他页面。
-                // 导图视图时点列表图标回编辑器（弹掉导图页，不叠栈）；大纲视图时点导图图标进导图。
-                IconButton(onClick = {
-                    if (effectiveView == 1) nav.backToEditor(docId) else setView(1)
-                }) {
-                    Icon(
-                        imageVector = if (effectiveView == 0) Icons.Outlined.AccountTree else Icons.Outlined.List,
-                        contentDescription = if (effectiveView == 0) "切换到导图" else "切换到大纲",
-                        tint = palette.icon
-                    )
-                }
-                Box {
-                    IconButton(onClick = { showMoreMenu = true }) {
-                        Icon(
-                            imageVector = Icons.Outlined.MoreHoriz,
-                            contentDescription = "更多",
-                            tint = palette.icon
-                        )
-                    }
+                    Box {
+                        BarButton(36.dp, "更多", { showMoreMenu = true }) {
+                            com.xiaobu.app.ui.home.DotsGlyph(color = barInk, radius = 1.65.dp, spacing = 7.35.dp)
+                        }
                     // 官方 ⋯ 菜单：顶行 撤销 / 回退 / 历史版本，分享 / 导出 / 上传，目录 / 设置 / 桌面，删除，统计。
                     // 导图页没有撤销栈，所以撤销 / 回退常灰；“保存为模板”“演示模式”“文档统计”不在官方这张菜单里，已移出。
                     if (showMoreMenu) {
@@ -606,13 +637,8 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                             onDelete = { showMoreMenu = false; showDeleteConfirm = true }
                         )
                     }
+                    }
                 }
-            }
-            Spacer(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(palette.divider)
             )
 
             // ---- 文档内搜索框（胶囊 🔍 打开） ----
@@ -715,7 +741,7 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    docTitle = docTitle,
+                    docTitle = drillNode?.text ?: docTitle,
                     nodes = shownNodes,
                     style = mindStyle,
                     extras = extras,
@@ -726,13 +752,17 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                     reservePx = reservePx,
                     fitKey = listOf(
                         mindStyle.struct, mindStyle.shape, mindStyle.line, showStylePanel,
-                        nodes.isNotEmpty(), docTitle.isNotBlank(), presentIndex
+                        nodes.isNotEmpty(), docTitle.isNotBlank(), presentIndex, focusId
                     ),
                     onSelect = { selectedNodeId = it },
                     onEdit = { editingId = it },
                     onToggleCollapse = { n ->
-                        scope.launch { repo.updateNode(n.copy(collapsed = !n.collapsed)) }
+                        // 画布里的节点是视图副本（进入主题时 parentId 被置空），按 id 取原节点再写库
+                        val orig = nodes.firstOrNull { it.id == n.id } ?: return@MindCanvas
+                        scope.launch { repo.updateNode(orig.copy(collapsed = !orig.collapsed)) }
                     },
+                    drilled = drillNode != null,
+                    onDrill = { id -> focusId = id; selectedNodeId = null; editingId = null; presentIndex = -1 },
                     onAddChild = { addChildNode(it) },
                     onCommit = { id, text -> commitText(id, text) },
                     onMore = { moreNodeId = it },
@@ -823,27 +853,31 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                     }
                 }
             } else if (!readOnly && sel != null) {
-                // 图十二：选中主题的 5 键工具条 [前插][后插][子主题] | [连接线][概要]
+                // 官方图一 / 图二：选中主题的工具条 [前插][后插][子主题] | [连接线][概要]。
+                // 官方是“不能执行的键直接不显示”（MinderToolbarState.groups 按可执行性过滤），不是灰显：
+                // 中心主题 / 进入主题后的当前主题没有同级，所以只剩 [子主题] | [连接线][概要]（图二）。
                 val isRoot = sel == MIND_ROOT_ID
                 val selNode = nodes.firstOrNull { it.id == sel }
                 Row(
                     modifier = pillMod.padding(horizontal = 16.dp, vertical = 0.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = { selNode?.let { addSiblingBefore(it) } },
-                        enabled = !isRoot, modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(painterResource(R.drawable.mm_tb_before), "前插同级主题", tint = palette.icon.copy(alpha = if (isRoot) 0.3f else 1f), modifier = Modifier.size(24.dp))
+                    if (!isRoot) {
+                        IconButton(
+                            onClick = { selNode?.let { addSiblingBefore(it) } },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(painterResource(R.drawable.mm_tb_before), "前插同级主题", tint = palette.icon, modifier = Modifier.size(24.dp))
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        IconButton(
+                            onClick = { selNode?.let { addSiblingAfter(it) } },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(painterResource(R.drawable.mm_tb_after), "后插同级主题", tint = palette.icon, modifier = Modifier.size(24.dp))
+                        }
+                        Spacer(Modifier.width(11.dp))
                     }
-                    Spacer(Modifier.width(11.dp))
-                    IconButton(
-                        onClick = { selNode?.let { addSiblingAfter(it) } },
-                        enabled = !isRoot, modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(painterResource(R.drawable.mm_tb_after), "后插同级主题", tint = palette.icon.copy(alpha = if (isRoot) 0.3f else 1f), modifier = Modifier.size(24.dp))
-                    }
-                    Spacer(Modifier.width(11.dp))
                     IconButton(onClick = { addChildNode(sel) }, modifier = Modifier.size(48.dp)) {
                         Icon(painterResource(R.drawable.mm_tb_child), "添加子主题", tint = palette.icon, modifier = Modifier.size(24.dp))
                     }
@@ -889,85 +923,71 @@ fun MindMapScreen(nav: NavActions, docId: String) {
                     }
                 }
             }
+        } else if (imeVisible && editingId != null && !editingId!!.startsWith("s:")) {
+            // 编辑主题时键盘上方的官方工具栏（图三）。点这些键先提交正在编辑的文字（输入框销毁时提交）。
+            val eid = editingId!!
+            val isRootEdit = eid == MIND_ROOT_ID
+            Box(Modifier.align(Alignment.BottomCenter).background(if (palette.isDark) Color(0xFF26282A) else Color(0xFFF5F5F5))) {
+                MindKeyboardBar(
+                    isRoot = isRootEdit,
+                    onUnsupported = { toast("导图里暂不支持「$it」，请在大纲中使用") },
+                    onConnection = { editingId = null; linkFrom = eid; toast("请点击要连接的主题") },
+                    onSummary = { if (!isRootEdit) { editingId = null; addSummary(eid) } },
+                    onSiblingAfter = { if (!isRootEdit) nodes.firstOrNull { it.id == eid }?.let { addSiblingAfter(it) } },
+                    onChild = { addChildNode(eid) }
+                )
+            }
         }
     }
     }
 
-    // 长按主题：更多操作
+    // 更多操作（气泡里的 ⋯ / 长按主题）：官方底部面板（图四）+ 官方删除确认框
     val moreId = moreNodeId
     if (moreId != null) {
-        val mNode = nodes.firstOrNull { it.id == moreId }
-        if (mNode == null) {
+        val isRootMore = moreId == MIND_ROOT_ID
+        val mNode = if (isRootMore) null else nodes.firstOrNull { it.id == moreId }
+        if (!isRootMore && mNode == null) {
             moreNodeId = null
         } else {
-            AlertDialog(
-                onDismissRequest = { moreNodeId = null },
-                containerColor = palette.surface,
-                title = { Text("更多操作", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
-                text = {
-                    Column {
-                        val items = listOf(
-                            "复制" to {
-                                moreNodeId = null
-                                val sb = StringBuilder()
-                                outlineText(mNode, 0, sb)
-                                val cm = context.getSystemService(ClipboardManager::class.java)
-                                cm?.setPrimaryClip(ClipData.newPlainText("xiaobu", sb.toString().trimEnd()))
-                                toast("已复制")
-                            },
-                            "创建副本" to {
-                                moreNodeId = null
-                                scope.launch {
-                                    childrenOf(nodes, mNode.parentId).filter { it.order > mNode.order }
-                                        .forEach { repo.updateNode(it.copy(order = it.order + 1)) }
-                                    val copy = repo.duplicateNode(docId, mNode, mNode.parentId, mNode.order + 1)
-                                    repo.refreshDocStats(docId)
-                                    selectedNodeId = copy.id
-                                }
-                                Unit
-                            },
-                            "仅删除当前主题，保留所有下级主题" to { moreNodeId = null; pendingDelete = mNode.id to false },
-                            "删除当前主题及所包含的所有下级主题" to { moreNodeId = null; pendingDelete = mNode.id to true }
-                        )
-                        items.forEach { (label, act) ->
-                            Text(
-                                label,
-                                color = if (label.contains("删除")) Color(0xFFE5484D) else palette.text,
-                                fontSize = 16.sp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { act() }
-                                    .padding(vertical = 12.dp)
-                            )
-                        }
+            fun copyText() {
+                val sb = StringBuilder()
+                if (mNode != null) outlineText(mNode, 0, sb)
+                else childrenOf(nodes, focusId).forEach { outlineText(it, 0, sb) }
+                val cm = context.getSystemService(ClipboardManager::class.java)
+                cm?.setPrimaryClip(ClipData.newPlainText("xiaobu", sb.toString().trimEnd()))
+            }
+            MindMoreSheet(
+                canEdit = !readOnly && mNode != null,
+                onDismiss = { moreNodeId = null },
+                onCopy = { moreNodeId = null; copyText(); toast("已复制") },
+                onCut = {
+                    moreNodeId = null
+                    copyText()
+                    mNode?.let { deleteNodeAction(it.id, true) }
+                    toast("已剪切")
+                },
+                onDuplicate = {
+                    moreNodeId = null
+                    val m = mNode ?: return@MindMoreSheet
+                    scope.launch {
+                        childrenOf(nodes, m.parentId).filter { it.order > m.order }
+                            .forEach { repo.updateNode(it.copy(order = it.order + 1)) }
+                        val copy = repo.duplicateNode(docId, m, m.parentId, m.order + 1)
+                        repo.refreshDocStats(docId)
+                        selectedNodeId = copy.id
                     }
                 },
-                confirmButton = {
-                    TextButton(onClick = { moreNodeId = null }) { Text("关闭更多操作", color = palette.textSecond) }
-                }
+                onDeleteSingle = { moreNodeId = null; mNode?.let { pendingDelete = it.id to false } },
+                onDeleteTree = { moreNodeId = null; mNode?.let { pendingDelete = it.id to true } }
             )
         }
     }
     val pd = pendingDelete
     if (pd != null) {
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            containerColor = palette.surface,
-            title = { Text("确认删除", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    if (pd.second) "删除当前主题及所包含的所有下级主题" else "仅删除当前主题，保留所有下级主题",
-                    color = palette.textSecond, fontSize = 15.sp
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { pendingDelete = null; deleteNodeAction(pd.first, pd.second) }) {
-                    Text("确认删除", color = Color(0xFFE5484D))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("取消", color = palette.textSecond) }
-            }
+        MindDeleteConfirmDialog(
+            tree = pd.second,
+            onConfirm = { pendingDelete = null; deleteNodeAction(pd.first, pd.second) },
+            onDismiss = { pendingDelete = null }
         )
     }
 

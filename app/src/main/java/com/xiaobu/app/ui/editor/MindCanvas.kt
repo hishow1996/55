@@ -5,6 +5,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -121,7 +131,10 @@ fun MindCanvas(
     onCommit: (String, String) -> Unit,
     onMore: (String) -> Unit,
     onLinkTarget: (String) -> Unit,
-    onBlankTap: () -> Unit
+    onBlankTap: () -> Unit,
+    /** 已进入某个主题：画布的中心主题就是它，气泡里不再给“进入此主题”。 */
+    drilled: Boolean = false,
+    onDrill: (String) -> Unit = {}
 ) {
     val palette = LocalPalette.current
     val density = LocalDensity.current
@@ -139,6 +152,8 @@ fun MindCanvas(
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
+    // 官方点主题弹出的气泡（进入此主题 / 编辑 / ⋯）：点选时出现，换选中 / 点空白 / 平移缩放 / 开始编辑时消失。
+    var bubbleId by remember { mutableStateOf<String?>(null) }
 
     // 初始视图：内容包围盒居中到（视口去掉底部面板占用后的）中心；内容太大时缩小到放得下。
     LaunchedEffect(fitKey, size) {
@@ -210,6 +225,7 @@ fun MindCanvas(
                 .fillMaxSize()
                 .pointerInput(Unit) {
                     detectTransformGestures { centroid, pan, zoom, _ ->
+                        if (bubbleId != null) bubbleId = null
                         val ns = (scale * zoom).coerceIn(0.3f, 3f)
                         val f = ns / scale
                         offset = centroid - (centroid - offset) * f + pan
@@ -224,6 +240,7 @@ fun MindCanvas(
                                 c.onEdit(null)
                             } else {
                                 val h = hitAt(sp)
+                                if (h == null || !h.startsWith("n:")) bubbleId = null
                                 when {
                                     h == null -> { c.onSelect(null); c.onBlankTap() }
                                     h.startsWith("m:") -> {
@@ -231,15 +248,16 @@ fun MindCanvas(
                                         layoutRef.value.boxes.firstOrNull { it.id == id }?.node
                                             ?.let { c.onToggleCollapse(it) }
                                     }
-                                    c.readOnly -> c.onBlankTap()
+                                    // 阅读模式：点主题也只选中并弹气泡（收缩 / 进入此主题 / ⋯），不能编辑。
+                                    c.readOnly -> if (h.startsWith("n:")) { c.onSelect(h.substring(2)); bubbleId = h.substring(2) } else c.onBlankTap()
                                     h.startsWith("b:") -> c.onAddChild(h.substring(2))
                                     h.startsWith("l:") -> c.onSelect(h)
                                     h.startsWith("s:") -> if (c.selected == h) c.onEdit(h) else c.onSelect(h)
                                     h.startsWith("n:") -> {
                                         val id = h.substring(2)
                                         if (c.linkPending) c.onLinkTarget(id)
-                                        else if (c.selected == id) c.onEdit(id)
-                                        else c.onSelect(id)
+                                        else if (c.selected == id) { bubbleId = null; c.onEdit(id) }
+                                        else { c.onSelect(id); bubbleId = id }
                                     }
                                 }
                             }
@@ -277,6 +295,44 @@ fun MindCanvas(
             }
         }
 
+        // ---- 官方气泡：点主题后在它上方浮出 [收缩/展开] 进入此主题 | 编辑 | ⋯（300ms 淡入淡出） ----
+        val bubbleShown = bubbleId != null && editingId == null && selected == bubbleId && !linkPending
+        var lastBubble by remember { mutableStateOf<String?>(null) }
+        if (bubbleShown) lastBubble = bubbleId
+        val lb = lastBubble
+        val lbBox = if (lb != null) layout.boxes.firstOrNull { it.id == lb } else null
+        if (lb != null && lbBox != null) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = bubbleShown,
+                enter = androidx.compose.animation.fadeIn(
+                    androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f))
+                ),
+                exit = androidx.compose.animation.fadeOut(
+                    androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f))
+                )
+            ) {
+                val topY = lbBox.y * scale + offset.y
+                val bottomY = (lbBox.y + lbBox.h) * scale + offset.y
+                val centerX = (lbBox.x + lbBox.w / 2f) * scale + offset.x
+                val isRootBox = lb == MIND_ROOT_ID
+                MindTopicBubble(
+                    topY = topY, bottomY = bottomY, centerX = centerX,
+                    collapseLabel = when {
+                        isRootBox || lbBox.node == null -> null
+                        lbBox.hidden > 0 -> "展开"
+                        lbBox.kids.isNotEmpty() -> "收缩"
+                        else -> null
+                    },
+                    canDrill = !isRootBox,
+                    canEdit = !readOnly,
+                    onCollapse = { bubbleId = null; lbBox.node?.let { cbs.value.onToggleCollapse(it) } },
+                    onDrill = { bubbleId = null; onDrill(lb) },
+                    onEdit = { bubbleId = null; cbs.value.onEdit(lb) },
+                    onMore = { bubbleId = null; cbs.value.onMore(lb) }
+                )
+            }
+        }
+
         // ---- 行内编辑：把输入框盖在主题框上 ----
         val eid = editingId
         if (eid != null) {
@@ -309,26 +365,34 @@ fun MindCanvas(
                     }
                     val wDp = with(density) { (bw * scale).toDp() }
                     val hDp = with(density) { (bh * scale).toDp() }
+                    // 官方光标：1dp 细线、高 1.2 倍字号、500ms 闪烁，色随文字（中心主题是白）；
+                    // 光标手柄只在点按后 4 秒内显示，打字时不显示。
+                    val oc = rememberOfficialCursor(tfv, with(density) { (fontPx * scale).toSp() }.value, fg)
                     Box(
                         Modifier
                             .offset { IntOffset((bx * scale + offset.x).roundToInt(), (by * scale + offset.y).roundToInt()) }
                             .size(wDp, hDp),
                         contentAlignment = Alignment.Center
                     ) {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            androidx.compose.foundation.text.selection.LocalTextSelectionColors provides oc.colors
+                        ) {
                         BasicTextField(
                             value = tfv,
                             onValueChange = { tfv = it },
+                            onTextLayout = oc.onLayout,
                             textStyle = TextStyle(
                                 color = fg,
                                 fontSize = with(density) { (fontPx * scale).toSp() },
                                 textAlign = TextAlign.Center,
                                 fontWeight = if (eb != null && eb.level == 0) FontWeight.Medium else FontWeight.Normal
                             ),
-                            cursorBrush = SolidColor(fg),
+                            cursorBrush = oc.brush,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { cbs.value.onEdit(null) }),
-                            modifier = Modifier.fillMaxWidth().focusRequester(fr)
+                            modifier = Modifier.fillMaxWidth().focusRequester(fr).then(oc.modifier)
                         )
+                        }
                     }
                 }
             }
@@ -474,6 +538,106 @@ internal fun DrawScope.drawMindContent(
                 Size(s.w + 2f * o, s.h + 2f * o), CornerRadius(s.radius + o),
                 style = Stroke(width = 1.5f * d)
             )
+        }
+    }
+}
+
+
+/**
+ * 官方主题气泡（editor-ee7f6439.js 的 rh 组件 + editor.html 样式）：
+ * 底 #51565D、圆角 4、字 12 #F4F4F5；项与项之间 0.5×16 的白 20% 分隔线，项间距 9，上下内边距 6（总高约 31dp）；
+ * 离主题 10dp，上方放不下翻到下方；水平居中于主题并夹在画布内；三角在气泡中线上，指向主题。
+ * 项：收缩/展开（有下级时）、进入此主题、编辑（可编辑时）、⋯（更多操作，常驻）。
+ */
+@Composable
+private fun MindTopicBubble(
+    topY: Float,
+    bottomY: Float,
+    centerX: Float,
+    collapseLabel: String?,
+    canDrill: Boolean,
+    canEdit: Boolean,
+    onCollapse: () -> Unit,
+    onDrill: () -> Unit,
+    onEdit: () -> Unit,
+    onMore: () -> Unit
+) {
+    val density = LocalDensity.current
+    val bg = Color(0xFF51565D)
+    val fgc = Color(0xFFF4F4F5)
+    val gapPx = with(density) { 10.dp.toPx() }
+    var below = false
+    androidx.compose.foundation.layout.Box(
+        Modifier.layout { measurable, constraints ->
+            val p = measurable.measure(androidx.compose.ui.unit.Constraints())
+            val x = (centerX - p.width / 2f).roundToInt()
+                .coerceIn(0, (constraints.maxWidth - p.width).coerceAtLeast(0))
+            var y = (topY - gapPx - p.height).roundToInt()
+            below = y < 0
+            if (below) y = (bottomY + gapPx).roundToInt()
+            layout(constraints.maxWidth, constraints.maxHeight) { p.place(x, y) }
+        }
+    ) {
+        Row(
+            Modifier
+                .drawBehind {
+                    // 三角：宽 8.5 高 5，在气泡水平中线（官方 left:50%），朝向主题
+                    val w = 8.5.dp.toPx()
+                    val h = 5.dp.toPx()
+                    val cx = size.width / 2f
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        if (!below) {
+                            moveTo(cx - w / 2f, size.height - 0.5f); lineTo(cx + w / 2f, size.height - 0.5f); lineTo(cx, size.height + h)
+                        } else {
+                            moveTo(cx - w / 2f, 0.5f); lineTo(cx + w / 2f, 0.5f); lineTo(cx, -h)
+                        }
+                        close()
+                    }
+                    drawPath(path, bg)
+                }
+                .clip(RoundedCornerShape(4.dp))
+                .background(bg)
+                .padding(horizontal = 4.5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val entries = buildList<Pair<String?, () -> Unit>> {
+                if (collapseLabel != null) add(collapseLabel to onCollapse)
+                if (canDrill) add("进入此主题" to onDrill)
+                if (canEdit) add("编辑" to onEdit)
+                add(null to onMore)
+            }
+            entries.forEachIndexed { i, (label, act) ->
+                if (i > 0) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier
+                            .width(0.5.dp)
+                            .height(16.dp)
+                            .background(Color.White.copy(alpha = 0.2f))
+                    )
+                }
+                androidx.compose.foundation.layout.Box(
+                    Modifier
+                        .height(31.dp)
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                            onClick = act
+                        )
+                        .padding(horizontal = 4.5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (label != null) {
+                        androidx.compose.material3.Text(label, color = fgc, fontSize = 12.sp, maxLines = 1)
+                    } else {
+                        androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+                            val k = size.width / 16f
+                            listOf(3.5f, 8f, 12.5f).forEach { x ->
+                                drawCircle(fgc, 1.17f * k, Offset(x * k, 8f * k))
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

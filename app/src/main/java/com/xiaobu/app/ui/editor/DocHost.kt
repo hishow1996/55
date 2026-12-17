@@ -23,8 +23,10 @@ fun DocHost(nav: NavActions, docId: String, startMind: Boolean) {
     }
     // 官方是同一个页面换视图，大纲的滚动位置、导图的缩放/平移/搜索/选中都不会丢。
     // SaveableStateProvider 让被换下去的那一边把 rememberSaveable 的状态存起来，换回来时还原。
+    // 进入的主题（官方 drilledNodeId）：大纲和导图共用同一个，切视图时保持。
+    val drill = rememberSaveable(docId) { mutableStateOf<String?>(null) }
     val holder = rememberSaveableStateHolder()
     holder.SaveableStateProvider(if (mind) "mind" else "outline") {
-        if (mind) MindMapScreen(hostNav, docId) else EditorScreen(hostNav, docId)
+        if (mind) MindMapScreen(hostNav, docId, drill) else EditorScreen(hostNav, docId, drill)
     }
 }
