@@ -855,6 +855,13 @@ fun EditorScreen(
             val i = tops.indexOfFirst { it.id == node.id }
             if (i > 0) tops[i - 1] else tops.getOrNull(i + 1)
         } else null
+        // 先把焦点交给上一个节点（上一行此刻就换成输入框并拿到焦点），再删库：
+        // 旧顺序是先删库，被删行的输入框先消失，焦点和键盘会掉一下，接力赶不上就没光标了。
+        if (!isFocusRoot && prev != null) {
+            selectedNodeId = prev.id
+            focusedNodeId = prev.id
+            focusAtEndNodeId = prev.id
+        }
         scope.launch {
             pushSnapshot()
             repo.deleteNode(node)
@@ -865,10 +872,6 @@ fun EditorScreen(
                 selectedNodeId = topPrev?.id ?: parentId
                 focusedNodeId = topPrev?.id ?: parentId
                 focusAtEndNodeId = topPrev?.id ?: parentId
-            } else if (prev != null) {
-                selectedNodeId = prev.id
-                focusedNodeId = prev.id
-                focusAtEndNodeId = prev.id
             }
         }
     }
@@ -3550,9 +3553,18 @@ private fun NodeRow(
     }
     if (flat.node.id == focusAtEndNodeId) {
         // 退格接力：光标落到末尾。输入框可能刚被唤醒，这里补一次要焦点。
+        // 输入框刚挂上 / 旧输入框刚被删掉时焦点系统可能还没就绪，一次请求会落空 → 光标消失、
+        // 没法继续删。所以一直重试到输入框真的拿到焦点（最多约 1 秒），再清掉接力标记。
         LaunchedEffect(Unit) {
             textValue = textValue.copy(selection = TextRange(textValue.text.length))
-            runCatching { focusRequester.requestFocus() }
+            var tries = 0
+            while (!hadFieldFocus[0] && tries < 20) {
+                runCatching { focusRequester.requestFocus() }
+                keyboardCtl?.show()
+                delay(50)
+                tries++
+            }
+            onFocusAtEndChange(null)
         }
     }
     // 行内联想：触发符在正文里的位置（-1=没在联想）。工具栏点 @ / # 时在光标处插入触发符，
@@ -3622,7 +3634,6 @@ private fun NodeRow(
             // 点按获得的焦点不走这里，光标留在点按位置。
             if (flat.node.id == focusAtEndNodeId) {
                 textValue = textValue.copy(selection = TextRange(textValue.text.length))
-                onFocusAtEndChange(null)
             }
             runCatching { focusRequester.requestFocus() }
         }
