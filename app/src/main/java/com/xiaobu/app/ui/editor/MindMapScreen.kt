@@ -798,7 +798,7 @@ fun MindMapScreen(
                         tableEditId = id
                         if (id != null) { descEditId = null; editingId = null; selectedNodeId = id }
                     },
-                    onDescCommit = { id, t -> editNode(id) { it.copy(desc = t.trim().ifBlank { null }) } },
+                    onDescCommit = { id, t -> editNode(id) { it.copy(desc = t.trim()) } },
                     onTableChange = { id, data -> editNode(id) { it.copy(tableJson = tableToJson(data)) } },
                     onTableOp = { id, isRow, idx -> tableOp = Triple(id, isRow, idx) },
                     onAddChild = { addChildNode(it) },

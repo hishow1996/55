@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -671,7 +672,7 @@ private fun DrawScope.drawMindRich(
         val clip = Path().apply {
             addRoundRect(androidx.compose.ui.geometry.RoundRect(ox, oy, ox + b.imgW, oy + b.imgH, CornerRadius(u * 0.25f)))
         }
-        androidx.compose.ui.graphics.drawscope.clipPath(clip) {
+        clipPath(clip) {
             if (bmp != null) {
                 drawImage(
                     bmp,

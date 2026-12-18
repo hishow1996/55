@@ -41,9 +41,9 @@ object MindExport {
         nodes.mapNotNull { it.imagePath }.distinct().forEach { pth ->
             decodeMindImage(context, pth)?.let { imgs[pth] = it }
         }
-        val layout = buildMindLayout(density, measurer, docTitle, nodes, style, extras) { pth ->
+        val layout = buildMindLayout(density, measurer, docTitle, nodes, style, extras, { pth ->
             imgs[pth]?.let { it.width to it.height }
-        }
+        })
         val sc = mindScheme(style.scheme)
         val bg = if (style.canvasBg != 0) Color(style.canvasBg) else sc.canvasBg
         val b = layout.bounds
