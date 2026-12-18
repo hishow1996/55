@@ -455,15 +455,9 @@ fun EditorScreen(
         if (imeVisible) {
             hadIme = true
         } else if (hadIme) {
-            // 键盘闪一下（换行 / 删节点时旧输入框被换掉）不是用户收键盘：先等 350ms，
-            // 键盘回来了这个协程会被取消（key 变成 true），什么都不用做；
-            // 一直没回来、又正好在刚换行 / 刚删节点之后（800ms 内）→ 是焦点交接把键盘带掉了，
-            // 不清焦点，把键盘叫回来，光标留在新节点上，接着打字 / 接着删。
-            delay(350)
-            if (System.currentTimeMillis() - lastDeleteAt < 800) {
-                keyboardController?.show()
-                return@LaunchedEffect
-            }
+            // 刚删过节点（800ms 内）：被删的输入框消失会让键盘闪一下，
+            // 不是用户收键盘，不清焦点，光标留在上一个节点，删除才能继续。
+            if (System.currentTimeMillis() - lastDeleteAt < 800) return@LaunchedEffect
             hadIme = false
             focusManager.clearFocus(force = true)
             focusedNodeId = null
@@ -746,7 +740,6 @@ fun EditorScreen(
             siblings.drop(idx + 1).forEach { repo.updateNode(it.copy(order = it.order + 1)) }
             val created = repo.addNode(docId, node.parentId, idx + 1, text)
             repo.refreshDocStats(docId)
-            lastDeleteAt = System.currentTimeMillis()
             selectedNodeId = created.id
             focusedNodeId = created.id
             focusAtEndNodeId = created.id
@@ -759,7 +752,6 @@ fun EditorScreen(
             val created = repo.addNode(docId, node.id, childrenOf(allNodes, node.id).size, "")
             if (node.collapsed) repo.updateNode(node.copy(collapsed = false))
             repo.refreshDocStats(docId)
-            lastDeleteAt = System.currentTimeMillis()
             selectedNodeId = created.id
             focusedNodeId = created.id
             focusAtEndNodeId = created.id
@@ -770,7 +762,6 @@ fun EditorScreen(
         scope.launch {
             val created = repo.addNode(docId, null, childrenOf(allNodes, null).size, "")
             repo.refreshDocStats(docId)
-            lastDeleteAt = System.currentTimeMillis()
             selectedNodeId = created.id
             focusedNodeId = created.id
             focusAtEndNodeId = created.id
@@ -3646,18 +3637,9 @@ private fun NodeRow(
     }
     if (flat.node.id == focusAtEndNodeId) {
         // 退格接力：光标落到末尾。输入框可能刚被唤醒，这里补一次要焦点。
-        // 输入框刚挂上 / 旧输入框刚被删掉时焦点系统可能还没就绪，一次请求会落空 → 光标消失、
-        // 没法继续删。所以一直重试到输入框真的拿到焦点（最多约 1 秒），再清掉接力标记。
         LaunchedEffect(Unit) {
             textValue = textValue.copy(selection = TextRange(textValue.text.length))
-            var tries = 0
-            while (!hadFieldFocus[0] && tries < 20) {
-                runCatching { focusRequester.requestFocus() }
-                keyboardCtl?.show()
-                delay(50)
-                tries++
-            }
-            onFocusAtEndChange(null)
+            runCatching { focusRequester.requestFocus() }
         }
     }
     // 行内联想：触发符在正文里的位置（-1=没在联想）。工具栏点 @ / # 时在光标处插入触发符，
@@ -3727,6 +3709,7 @@ private fun NodeRow(
             // 点按获得的焦点不走这里，光标留在点按位置。
             if (flat.node.id == focusAtEndNodeId) {
                 textValue = textValue.copy(selection = TextRange(textValue.text.length))
+                onFocusAtEndChange(null)
             }
             runCatching { focusRequester.requestFocus() }
         }
