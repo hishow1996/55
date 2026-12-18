@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
                 window.setBackgroundDrawableResource(android.R.color.white)
             }
             XiaobuTheme(appearance = appearance) {
+                com.xiaobu.app.util.CrashReportDialog()
                 if (!unlocked) {
                     LockScreen(onUnlocked = { unlocked = true })
                 } else {

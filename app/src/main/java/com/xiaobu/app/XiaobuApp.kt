@@ -10,6 +10,7 @@ class XiaobuApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.xiaobu.app.util.CrashLog.install(this)
         repo = Repo(this)
         // 本地自动备份：每天首次打开应用时在本机留一份（对照官方备份列表；失败不影响使用）。
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
