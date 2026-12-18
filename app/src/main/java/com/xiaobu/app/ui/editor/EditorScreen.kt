@@ -835,43 +835,98 @@ fun EditorScreen(
         }
     }
 
-    /** 空节点按退格删除，并回到上一可见节点。
-     * 官方：删到只剩第一行（唯一可见节点），这一级的圆心不能再删；
-     * 否则文档会剩 0 个节点、没地方打字。直接留住该节点，焦点不动。
-     * 但“只剩一个”要按整个文档算，不能按当前聚焦页算：
-     * 聚焦子页里 visible 含焦点根节点本身，删光子节点后 visible 只剩根节点，
-     * 旧的 visible.size<=1 会卡住、根节点的圆心删不掉，用户就删不回上一级。
-     * 改成全文档只剩 1 个节点时才不删；删焦点根节点后回到上一级。 */
+    /** 节点开头按退格（光标在最前面）。对照官方 mergeToPrevNode / mergeNodeToOther：
+     *  - 有上一个兄弟：本节点有子节点 / 描述 / 图片 / 表格 → 什么都不做（不会连子节点一起删）；
+     *    否则本节点没字 → 直接删，光标回到“上一个可见节点”末尾；有字 → 并到上一个兄弟末尾，
+     *    光标停在接缝处。
+     *  - 没有上一个兄弟：只有“完全空”的节点（没字、没子节点、没描述、没图片、没表格）才删，
+     *    光标回到父节点末尾，顶级节点回到标题；其余什么都不做。
+     *  - 全文档只剩 1 个节点时不删。
+     *  node.text 传入的是输入框里的实时文字（防抖还没写库）。 */
     fun backspaceEmpty(node: Node) {
         if (allNodes.size <= 1) return
-        lastDeleteAt = System.currentTimeMillis()
-        val idx = visible.indexOfFirst { it.node.id == node.id }
-        val prev = if (idx > 0) visible[idx - 1].node else null
+        val cur = allNodes.firstOrNull { it.id == node.id } ?: return
+        val live = node.text
+        val hasChildren = allNodes.any { it.parentId == cur.id }
+        val hasExtra = cur.desc.isNotBlank() || !cur.tableJson.isNullOrBlank() || !cur.imagePath.isNullOrBlank()
         val isFocusRoot = node.id == focusRootId
-        val parentId = node.parentId
-        // 顶级聚焦根节点没有父级时，接力给上一个顶级兄弟（没有则下一个），不然光标消失。
-        val topPrev = if (isFocusRoot && parentId == null) {
+        val siblings = childrenOf(allNodes, cur.parentId)
+        val sibIdx = siblings.indexOfFirst { it.id == cur.id }
+        val prevSib = siblings.getOrNull(sibIdx - 1)
+        val idx = visible.indexOfFirst { it.node.id == cur.id }
+        val prev = if (idx > 0) visible[idx - 1].node else null
+        val parentId = cur.parentId
+
+        if (isFocusRoot) {
+            // 聚焦页的根节点（本页标题行）：只有完全空才删，删后回到上一级（顶级则回全部）。
+            if (hasChildren || hasExtra || live.isNotEmpty()) return
+            lastDeleteAt = System.currentTimeMillis()
             val tops = allNodes.filter { it.parentId == null }.sortedBy { it.order }
-            val i = tops.indexOfFirst { it.id == node.id }
-            if (i > 0) tops[i - 1] else tops.getOrNull(i + 1)
-        } else null
-        // 先把焦点交给上一个节点（上一行此刻就换成输入框并拿到焦点），再删库：
-        // 旧顺序是先删库，被删行的输入框先消失，焦点和键盘会掉一下，接力赶不上就没光标了。
-        if (!isFocusRoot && prev != null) {
+            val i = tops.indexOfFirst { it.id == cur.id }
+            val topPrev = if (parentId == null) (if (i > 0) tops[i - 1] else tops.getOrNull(i + 1)) else null
+            scope.launch {
+                pushSnapshot()
+                repo.deleteNode(cur)
+                repo.refreshDocStats(docId)
+                focusRootId = parentId
+                selectedNodeId = topPrev?.id ?: parentId
+                focusedNodeId = topPrev?.id ?: parentId
+                focusAtEndNodeId = topPrev?.id ?: parentId
+            }
+            return
+        }
+
+        if (prevSib != null) {
+            if (hasChildren || hasExtra) return
+            lastDeleteAt = System.currentTimeMillis()
+            if (live.isEmpty()) {
+                // 空节点：删掉，光标到上一个可见节点末尾。先交焦点、再删库。
+                if (prev != null) {
+                    selectedNodeId = prev.id
+                    focusedNodeId = prev.id
+                    focusAtEndNodeId = prev.id
+                }
+                scope.launch {
+                    pushSnapshot()
+                    repo.deleteNode(cur)
+                    repo.refreshDocStats(docId)
+                }
+            } else {
+                // 有字：并到上一个兄弟末尾，光标停在接缝（= 原来上一个兄弟文字末尾）。
+                selectedNodeId = prevSib.id
+                focusedNodeId = prevSib.id
+                focusAtEndNodeId = prevSib.id
+                scope.launch {
+                    pushSnapshot()
+                    repo.updateNode(prevSib.copy(text = prevSib.text + live))
+                    repo.deleteNode(cur)
+                    repo.refreshDocStats(docId)
+                }
+            }
+            return
+        }
+
+        // 没有上一个兄弟：只有完全空的节点才删。
+        if (hasChildren || hasExtra || live.isNotEmpty()) return
+        lastDeleteAt = System.currentTimeMillis()
+        if (parentId != null && prev != null) {
             selectedNodeId = prev.id
             focusedNodeId = prev.id
             focusAtEndNodeId = prev.id
         }
         scope.launch {
             pushSnapshot()
-            repo.deleteNode(node)
+            repo.deleteNode(cur)
             repo.refreshDocStats(docId)
-            if (isFocusRoot) {
-                // 删的是当前聚焦的根节点：回到上一级（顶级则回全部）。
-                focusRootId = parentId
-                selectedNodeId = topPrev?.id ?: parentId
-                focusedNodeId = topPrev?.id ?: parentId
-                focusAtEndNodeId = topPrev?.id ?: parentId
+            if (parentId == null) {
+                // 顶级第一个节点：光标回到标题（官方 titleEditor.focus）。
+                selectedNodeId = null
+                focusedNodeId = null
+                var n = 0
+                while (n < 10 && runCatching { titleFocus.requestFocus() }.isFailure) {
+                    delay(50)
+                    n++
+                }
             }
         }
     }
@@ -3997,8 +4052,8 @@ private fun NodeRow(
                     // 软键盘删除键拦截：空文本时删节点（硬件键盘走 onKeyEvent；
                     // 软键盘删除不走 KeyEvent，见文件尾 BackspaceInterceptInput）。
                     BackspaceInterceptInput(
-                        isEmpty = { textValue.text.isEmpty() },
-                        onEmptyBackspace = { if (!readOnly) onBackspaceEmpty(node) }
+                        isEmpty = { textValue.text.isEmpty() || (textValue.selection.collapsed && textValue.selection.start == 0) },
+                        onEmptyBackspace = { if (!readOnly) onBackspaceEmpty(node.copy(text = textValue.text)) }
                     ) {
                         androidx.compose.runtime.CompositionLocalProvider(
                             androidx.compose.foundation.text.selection.LocalTextSelectionColors provides oc.colors
@@ -4040,8 +4095,9 @@ private fun NodeRow(
                                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                                     val ctrl = event.isCtrlPressed || event.isMetaPressed
                                     when {
-                                        event.key == Key.Backspace && textValue.text.isEmpty() -> {
-                                            onBackspaceEmpty(node)
+                                        event.key == Key.Backspace && !readOnly &&
+                                            (textValue.text.isEmpty() || (textValue.selection.collapsed && textValue.selection.start == 0)) -> {
+                                            onBackspaceEmpty(node.copy(text = textValue.text))
                                             true
                                         }
                                         // ---- 硬件键盘快捷键（与“快捷键列表”一致）：撤销/重做/粗斜下划线/查找/升降级 ----
