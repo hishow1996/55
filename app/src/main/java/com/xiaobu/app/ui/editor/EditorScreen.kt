@@ -1478,6 +1478,16 @@ fun EditorScreen(
     }
 
     // ---------- 主界面 ----------
+    // 官方：文档内容在加载层下面先画好，加载层（LoadingLayout.a() = setVisibility(GONE)）无动画直接消失，
+    // 露出的就是完整文档，没有渐显 / 逐行出现。这里同样先在加载页下面把整页排好，
+    // 排完（连续两帧绘制后）再一次性撤掉加载页。
+    var revealed by androidx.compose.runtime.saveable.rememberSaveable(docId) { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        revealed = true
+    }
+    Box(Modifier.fillMaxSize()) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         // 官方左侧面板无遮罩（右侧编辑区不变暗），面板自带阴影。
@@ -2702,6 +2712,15 @@ fun EditorScreen(
             }
         }
     }
+    if (!revealed) {
+        com.xiaobu.app.ui.widgets.DocLoadingPage(
+            failed = false,
+            failTip = "",
+            onBack = { exitEditor() }
+        )
+    }
+    }
+
 
     // ---------- 弹窗 ----------
     // ⋯ 菜单：右侧浮动白卡（对照 G10/083203），非系统 DropdownMenu。
