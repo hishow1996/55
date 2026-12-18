@@ -528,6 +528,32 @@ fun EditorScreen(
     val bodySp = bodyFontSizeSp(fontSizePref)
     val lineMult = lineHeightMultiplier(lineSpacingPref)
     val visible = remember(allNodes, focusRootId) { flattenNodes(allNodes, focusRootId) }
+    // 官方 focusWithoutScroll：焦点交接前先看目标节点在不在可见区，不在就先滚过去再聚焦。
+    // 这边列表是懒加载，目标行不在屏幕上就根本没有输入框，焦点交接会落空（光标消失、键盘收起）。
+    val visibleLatest = rememberUpdatedState(visible)
+    LaunchedEffect(focusAtEndNodeId) {
+        val id = focusAtEndNodeId ?: return@LaunchedEffect
+        repeat(10) {
+            val vi = visibleLatest.value.indexOfFirst { it.node.id == id }
+            if (vi >= 0) {
+                val info = listState.layoutInfo
+                val item = info.visibleItemsInfo.firstOrNull { it.key == id }
+                if (item == null) {
+                    // 第 0 项是标题块，节点从第 1 项开始；目标放在视口上方约 1/4 处。
+                    runCatching { listState.scrollToItem(vi + 1, -(info.viewportSize.height / 4)) }
+                } else {
+                    val bottom = info.viewportEndOffset - info.afterContentPadding
+                    val over = item.offset + item.size - bottom
+                    if (over > 0) listState.dispatchRawDelta(over.toFloat())
+                    else if (item.offset < info.viewportStartOffset) {
+                        listState.dispatchRawDelta((item.offset - info.viewportStartOffset).toFloat())
+                    }
+                }
+                return@LaunchedEffect
+            }
+            delay(50)
+        }
+    }
     // 折叠 / 展开动画（官方 collapse / extend，见文件尾 FoldAnim）。
     var foldAnim by remember { mutableStateOf<FoldAnim?>(null) }
     val foldAnimRef = rememberUpdatedState(foldAnim)
