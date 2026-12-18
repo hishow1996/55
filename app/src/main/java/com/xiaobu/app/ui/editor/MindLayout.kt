@@ -159,7 +159,11 @@ fun buildMindLayout(
     /** 图片相对路径 → 像素宽高（已解码过的），没有时按 4:3 占位。 */
     imageSize: (String) -> Pair<Int, Int>? = { null },
     /** 正在行内编辑描述的主题：即使还没有描述也给它留出一行（显示“添加描述”）。 */
-    descEditId: String? = null
+    descEditId: String? = null,
+    /** 显示设置：描述显示样式 0 第一行 / 1 全显示 / 2 全隐藏；图片显示 大图 / 缩略图；字体样式。 */
+    descMode: Int = 1,
+    bigImage: Boolean = true,
+    family: androidx.compose.ui.text.font.FontFamily? = null
 ): MLayout {
     val d = density.density
     val shape = style.shape
@@ -179,7 +183,8 @@ fun buildMindLayout(
         val sp = with(density) { (fontDp * scaleF).dp.toSp() }
         val ts = TextStyle(
             fontSize = sp,
-            fontWeight = if (level == 0) FontWeight.Medium else FontWeight.Normal
+            fontWeight = if (level == 0) FontWeight.Medium else FontWeight.Normal,
+            fontFamily = family
         )
         return measurer.measure(
             text = text, style = ts,
@@ -250,7 +255,13 @@ fun buildMindLayout(
 
         var descTl: TextLayoutResult? = null
         if (rich) {
-            val ds = if (node!!.id == descEditId) (node.desc ?: "").ifEmpty { "添加描述" } else node.desc
+            val editing = node!!.id == descEditId
+            val ds = when {
+                editing -> (node.desc ?: "").ifEmpty { "添加描述" }
+                descMode == 2 -> null
+                descMode == 0 -> node.desc?.lineSequence()?.firstOrNull { it.isNotBlank() }
+                else -> node.desc
+            }
             if (!ds.isNullOrBlank()) {
                 descTl = measureText(AnnotatedString(if (node.id == descEditId) ds else ds.trim()), 1, m.font, maxW, 0.8f)
             }
@@ -263,7 +274,8 @@ fun buildMindLayout(
             val sz = imageSize(imgPath!!)
             val iw = (sz?.first ?: 4).toFloat().coerceAtLeast(1f)
             val ih = (sz?.second ?: 3).toFloat().coerceAtLeast(1f)
-            val k = min(42f * d / iw, 42f * d / ih)
+            val lim = (if (bigImage) 42f else 28f) * d
+            val k = min(lim / iw, lim / ih)
             imgW = iw * k
             imgH = ih * k
         }

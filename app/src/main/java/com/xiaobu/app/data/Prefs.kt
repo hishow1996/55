@@ -8,12 +8,24 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * 本地设置（SharedPreferences + StateFlow，便于 Compose 订阅）。
- * 外观：0=跟随系统 1=浅色 2=深色。字体大小：0=小 1=默认 2=大。
- * 图片显示：0=小图 1=大图。描述显示：0=第一行 1=全部。进入主题方式：0=点圆点 1=点文字。
+ * 外观：0=跟随系统 1=浅色 2=深色。字体大小：0=默认(16) 1=中号(18) 2=大号(20)。行间距：0=默认 1=宽松。
+ * 图片显示：0=缩略图 1=大图。描述显示：0=仅第一行 1=全显示 2=全隐藏。字体样式：0=跟随系统 1=衬线 2=等宽 3=手写。
+ * 进入主题方式：0=点圆点 1=点文字。
  */
 class Prefs(context: Context) {
     private val sp: SharedPreferences =
         context.getSharedPreferences("xiaobu_prefs", Context.MODE_PRIVATE)
+
+    init {
+        // 官方显示设置的取值与旧版不同（字号 默认/中号/大号，行距 默认/宽松），一次性迁移旧值。
+        if (!sp.contains("display_v2")) {
+            val e = sp.edit()
+            e.putInt("font_size", if (sp.getInt("font_size", 1) == 2) 1 else 0)
+            e.putInt("line_spacing", if (sp.getInt("line_spacing", 1) == 2) 1 else 0)
+            e.putBoolean("display_v2", true)
+            e.apply()
+        }
+    }
 
     private fun boolFlow(key: String, def: Boolean): MutableStateFlow<Boolean> =
         MutableStateFlow(sp.getBoolean(key, def))
@@ -37,8 +49,9 @@ class Prefs(context: Context) {
     }
 
     val appearance = intFlow("appearance", 0)
-    val fontSize = intFlow("font_size", 1)
-    val lineSpacing = intFlow("line_spacing", 1) // 0=紧凑 1=默认 2=宽松
+    val fontSize = intFlow("font_size", 0)
+    val lineSpacing = intFlow("line_spacing", 0) // 0=默认 1=宽松
+    val fontFamily = intFlow("font_family", 0)
     val markdownEnabled = boolFlow("markdown", true)
     val imageSize = intFlow("image_size", 1)
     val descStyle = intFlow("desc_style", 0)
@@ -60,6 +73,7 @@ class Prefs(context: Context) {
 
     fun setAppearance(v: Int) = setInt("appearance", appearance, v)
     fun setFontSize(v: Int) = setInt("font_size", fontSize, v)
+    fun setFontFamily(v: Int) = setInt("font_family", fontFamily, v)
     fun setLineSpacing(v: Int) = setInt("line_spacing", lineSpacing, v)
     fun setMarkdown(v: Boolean) = setBool("markdown", markdownEnabled, v)
     fun setImageSize(v: Int) = setInt("image_size", imageSize, v)

@@ -353,6 +353,8 @@ fun EditorScreen(
     val markdownEnabled by prefs.markdownEnabled.collectAsState()
     val imageSizePref by prefs.imageSize.collectAsState()
     val descStylePref by prefs.descStyle.collectAsState()
+    val fontFamilyPref by prefs.fontFamily.collectAsState()
+    val outlineFamily = fontFamilyOf(fontFamilyPref)
     val enterTopicMode by prefs.enterTopicMode.collectAsState()
     val rememberPositionPref by prefs.rememberPosition.collectAsState()
     val toolbarOrderPref by prefs.toolbarOrder.collectAsState()
@@ -2544,7 +2546,8 @@ fun EditorScreen(
                             fontSize = titleFontSizeSp(fontSizePref).sp,
                             // 官方光标高 30dp（24sp x 1.25），旧版 28dp。
                             lineHeight = (titleFontSizeSp(fontSizePref) * 1.25f).sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = outlineFamily
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2557,7 +2560,8 @@ fun EditorScreen(
                                     "无标题",
                                     color = Color(0xFF909398),
                                     fontSize = titleFontSizeSp(fontSizePref).sp,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = outlineFamily
                                 )
                             }
                             inner()
@@ -2588,6 +2592,7 @@ fun EditorScreen(
                             bodySp = bodySp,
                             lineMult = lineMult,
                             descStylePref = descStylePref,
+                            fontFamily = outlineFamily,
                             imageSizePref = imageSizePref,
                             markdownEnabled = markdownEnabled,
                             enterTopicMode = enterTopicMode,
@@ -2977,89 +2982,8 @@ fun EditorScreen(
     }
 
     if (showSettings) {
-        // 显示/功能设置：底部弹层（对照 G15/090303），白卡 + ⌃⌄ 步进器。
-        val appearance by prefs.appearance.collectAsState()
-        ModalBottomSheet(
-            onDismissRequest = { showSettings = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = palette.bg
-        ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp)
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "显示/功能设置", color = palette.text, fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = { showSettings = false },
-                        modifier = Modifier
-                            .size(32.dp)
-                            .background(palette.capsuleBg, CircleShape)
-                    ) {
-                        CloseGlyph(tint = palette.hint, glyphSize = 18.dp)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(palette.surface, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                ) {
-                    SettingStepperRow(
-                        label = "图片显示",
-                        value = if (imageSizePref == 1) "大图" else "小图",
-                        onUp = { prefs.setImageSize(if (imageSizePref == 1) 0 else 1) },
-                        onDown = { prefs.setImageSize(if (imageSizePref == 1) 0 else 1) }
-                    )
-                    Divider(color = palette.divider)
-                    SettingStepperRow(
-                        label = "字体大小",
-                        value = when (fontSizePref) { 0 -> "小"; 2 -> "大"; else -> "默认" },
-                        onUp = { prefs.setFontSize((fontSizePref + 1) % 3) },
-                        onDown = { prefs.setFontSize((fontSizePref + 2) % 3) }
-                    )
-                    Divider(color = palette.divider)
-                    // 原图“字体样式 | 跟随系统”：本地无字体族偏好，映射为外观（跟随系统/浅色/深色）。
-                    SettingStepperRow(
-                        label = "字体样式",
-                        value = when (appearance) { 0 -> "跟随系统"; 1 -> "浅色"; else -> "深色" },
-                        onUp = { prefs.setAppearance((appearance + 1) % 3) },
-                        onDown = { prefs.setAppearance((appearance + 2) % 3) }
-                    )
-                    Divider(color = palette.divider)
-                    SettingStepperRow(
-                        label = "行间距",
-                        value = when (lineSpacingPref) { 0 -> "紧凑"; 2 -> "宽松"; else -> "默认" },
-                        onUp = { prefs.setLineSpacing((lineSpacingPref + 1) % 3) },
-                        onDown = { prefs.setLineSpacing((lineSpacingPref + 2) % 3) }
-                    )
-                    Divider(color = palette.divider)
-                    SettingStepperRow(
-                        label = "描述显示样式",
-                        value = if (descStylePref == 0) "第一行" else "全部",
-                        onUp = { prefs.setDescStyle(if (descStylePref == 0) 1 else 0) },
-                        onDown = { prefs.setDescStyle(if (descStylePref == 0) 1 else 0) }
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(palette.surface, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Markdown", color = palette.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    Switch(checked = markdownEnabled, onCheckedChange = { prefs.setMarkdown(it) })
-                }
-            }
-        }
+        // 显示/功能设置（官方面板，大纲与导图共用）
+        DisplaySettingsSheet(onDismiss = { showSettings = false })
     }
 
     if (showStats) {
@@ -3500,37 +3424,6 @@ fun EditorScreen(
     }
 }
 
-/** 显示/功能设置行：标签 | 值 + 上下小 chevron 步进器（对照 G15）。 */
-@Composable
-private fun SettingStepperRow(
-    label: String,
-    value: String,
-    onUp: () -> Unit,
-    onDown: () -> Unit
-) {
-    val palette = LocalPalette.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, color = palette.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
-        Text(value, color = palette.textSecond, fontSize = 15.sp)
-        Spacer(Modifier.width(8.dp))
-        Column {
-            ChevronUpGlyph(tint = palette.hint, modifier = Modifier.clickable { onUp() })
-            Icon(
-                Icons.Outlined.KeyboardArrowDown, contentDescription = "下一项",
-                tint = palette.hint,
-                modifier = Modifier
-                    .size(20.dp)
-                    .clickable { onDown() }
-            )
-        }
-    }
-}
-
 // ---------- 节点行 ----------
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -3540,6 +3433,7 @@ private fun NodeRow(
     bodySp: Float,
     lineMult: Float,
     descStylePref: Int,
+    fontFamily: androidx.compose.ui.text.font.FontFamily?,
     imageSizePref: Int,
     markdownEnabled: Boolean,
     enterTopicMode: Int,
@@ -3773,6 +3667,7 @@ private fun NodeRow(
         color = if (node.textColor != 0) Color(node.textColor)
             else if (node.todoDone) palette.hint else palette.text,
         fontSize = fontSize.sp,
+        fontFamily = fontFamily,
         fontWeight = if (node.bold || isTitleStyle || sizeLevel > 0) FontWeight.Bold else FontWeight.Normal,
         fontStyle = if (node.italic) FontStyle.Italic else FontStyle.Normal,
         textDecoration = if (decorations.isEmpty()) TextDecoration.None else TextDecoration.combine(decorations),
@@ -4224,6 +4119,7 @@ private fun NodeRow(
                             textStyle = TextStyle(
                                 color = palette.hint,
                                 fontSize = (bodySp - 2f).sp,
+                                fontFamily = fontFamily,
                                 lineHeight = ((bodySp - 2f) * lineMult).sp
                             ),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
@@ -4262,11 +4158,13 @@ private fun NodeRow(
                         )
                         }
                     }
-                } else if (node.desc.isNotBlank()) {
+                } else if (node.desc.isNotBlank() && descStylePref != 2) {
+                    // 描述显示样式：0 仅第一行 / 1 全显示 / 2 全隐藏（隐藏时整块不画，点主题进入描述仍可编辑）
                     val descTextShown = if (descStylePref == 0) node.desc.lineSequence().first() else node.desc
                     Text(
                         text = highlightSearchMatches(AnnotatedString(descTextShown), searchQuery),
                         color = palette.hint,
+                        fontFamily = fontFamily,
                         fontSize = (bodySp - 2f).sp,
                         lineHeight = ((bodySp - 2f) * lineMult).sp,
                         modifier = Modifier
@@ -4490,13 +4388,15 @@ private fun NodeRow(
                         LaunchedEffect(imageSizePref) {
                             if (node.imageWidthDp == null) dragWidthDp = defaultWidthDp
                         }
-                        val widthDp = dragWidthDp.coerceIn(minWidthDp, maxWidthDp)
-                        val selected = isImageResizing
+                        // 官方缩略图模式：每张图固定 120x120 方块（居中裁切），不能调宽度；大图按原比例。
+                        val thumb = imageSizePref == 0
+                        val widthDp = if (thumb) 120f else dragWidthDp.coerceIn(minWidthDp, maxWidthDp)
+                        val selected = isImageResizing && !thumb
                         Box {
                             Box(
                                 Modifier
                                     .width(widthDp.dp)
-                                    .aspectRatio(imageRatio)
+                                    .aspectRatio(if (thumb) 1f else imageRatio)
                                     .then(
                                         // 官方选中框：2dp 蓝 #3370FF 直角，画在图片范围内。
                                         if (selected) Modifier.border(2.dp, Color(0xFF3370FF)) else Modifier
@@ -4509,6 +4409,8 @@ private fun NodeRow(
                                 AsyncImage(
                                     model = privateImageFile(context, node.imagePath!!),
                                     contentDescription = "节点图片",
+                                    contentScale = if (thumb) androidx.compose.ui.layout.ContentScale.Crop
+                                        else androidx.compose.ui.layout.ContentScale.Fit,
                                     onSuccess = { state ->
                                         val drawable = state.result.drawable
                                         val w = drawable.intrinsicWidth

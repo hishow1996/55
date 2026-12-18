@@ -278,8 +278,9 @@ fun AppearanceScreen(onBack: () -> Unit) {
     val lineSpacing by prefs.lineSpacing.collectAsState()
     val imageSize by prefs.imageSize.collectAsState()
     val descStyle by prefs.descStyle.collectAsState()
+    val fontFamily by prefs.fontFamily.collectAsState()
     val markdown by prefs.markdownEnabled.collectAsState()
-    var dialog by remember { mutableStateOf(0) } // 1=外观 2=字号 3=行距 4=图片 5=描述
+    var dialog by remember { mutableStateOf(0) } // 1=外观 2=字号 3=行距 4=图片 5=描述 6=字体样式
     Column(
         Modifier
             .fillMaxSize()
@@ -295,14 +296,18 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 ) { dialog = 1 }
                 SettingsNavRow(
                     title = "字体大小",
-                    value = when (fontSize) { 0 -> "小"; 2 -> "大"; else -> "默认" }
+                    value = when (fontSize) { 1 -> "中号"; 2 -> "大号"; else -> "默认" }
                 ) { dialog = 2 }
                 SettingsNavRow(
+                    title = "字体样式",
+                    value = when (fontFamily) { 1 -> "衬线体"; 2 -> "等宽体"; 3 -> "手写体"; else -> "跟随系统" }
+                ) { dialog = 6 }
+                SettingsNavRow(
                     title = "行间距",
-                    value = when (lineSpacing) { 0 -> "紧凑"; 2 -> "宽松"; else -> "标准" }
+                    value = if (lineSpacing == 1) "宽松" else "默认"
                 ) { dialog = 3 }
-                SettingsNavRow(title = "图片显示", value = if (imageSize == 1) "大图" else "小图") { dialog = 4 }
-                SettingsNavRow(title = "描述显示样式", value = if (descStyle == 1) "全部" else "第一行") { dialog = 5 }
+                SettingsNavRow(title = "图片显示", value = if (imageSize == 1) "大图" else "缩略图") { dialog = 4 }
+                SettingsNavRow(title = "描述显示样式", value = when (descStyle) { 1 -> "全显示"; 2 -> "全隐藏"; else -> "第一行" }) { dialog = 5 }
                 SettingsSwitchRow("Markdown 语法", markdown, divider = false) { prefs.setMarkdown(it) }
             }
             Spacer(Modifier.height(24.dp))
@@ -312,16 +317,19 @@ fun AppearanceScreen(onBack: () -> Unit) {
         "外观选择", listOf(0 to "跟随系统", 1 to "浅色模式", 2 to "深色模式"), appearance, { prefs.setAppearance(it) }
     ) { dialog = 0 }
     if (dialog == 2) SettingChoiceDialog(
-        "字体大小", listOf(0 to "小", 1 to "默认", 2 to "大"), fontSize, { prefs.setFontSize(it) }
+        "字体大小", listOf(0 to "默认", 1 to "中号", 2 to "大号"), fontSize, { prefs.setFontSize(it) }
+    ) { dialog = 0 }
+    if (dialog == 6) SettingChoiceDialog(
+        "字体样式", listOf(0 to "跟随系统", 1 to "衬线体", 2 to "等宽体", 3 to "手写体"), fontFamily, { prefs.setFontFamily(it) }
     ) { dialog = 0 }
     if (dialog == 3) SettingChoiceDialog(
-        "行间距", listOf(0 to "紧凑", 1 to "标准", 2 to "宽松"), lineSpacing, { prefs.setLineSpacing(it) }
+        "行间距", listOf(0 to "默认", 1 to "宽松"), lineSpacing, { prefs.setLineSpacing(it) }
     ) { dialog = 0 }
     if (dialog == 4) SettingChoiceDialog(
-        "图片显示", listOf(0 to "小图", 1 to "大图"), imageSize, { prefs.setImageSize(it) }
+        "图片显示", listOf(0 to "缩略图", 1 to "大图"), imageSize, { prefs.setImageSize(it) }
     ) { dialog = 0 }
     if (dialog == 5) SettingChoiceDialog(
-        "描述显示样式", listOf(0 to "第一行", 1 to "全部"), descStyle, { prefs.setDescStyle(it) }
+        "描述显示样式", listOf(0 to "第一行", 1 to "全显示", 2 to "全隐藏"), descStyle, { prefs.setDescStyle(it) }
     ) { dialog = 0 }
 }
 

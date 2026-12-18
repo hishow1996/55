@@ -53,31 +53,38 @@ import java.util.Locale
 // ---------- 字体 / 行距映射（CONTRACT.md） ----------
 
 /**
- * fontSize 偏好 0/1/2 -> 节点正文 14/16/18sp（CONTRACT.md 原值）。
- * 同机同密度截图实测：官方默认正文字距约 47.5px（16sp），小布旧版 17sp 约 51px，偏大。
+ * 官方字体大小（editor.html 的 outliner / outliner_medium / outliner_big）：
+ * 默认 / 中号 / 大号 -> 节点正文 16 / 18 / 20sp。
  */
 fun bodyFontSizeSp(fontSizePref: Int): Float = when (fontSizePref) {
-    0 -> 14f
-    2 -> 18f
+    1 -> 18f
+    2 -> 20f
     else -> 16f
 }
 
-/**
- * fontSize 偏好 0/1/2 -> 文档标题 22/24/26sp。
- * 同机截图实测：官方默认标题字距约 72px（24sp），小布当前 28sp 约 84px，偏大一圈。
- */
+/** 文档标题：默认 / 中号 / 大号 -> 24 / 26 / 28sp。 */
 fun titleFontSizeSp(fontSizePref: Int): Float = when (fontSizePref) {
-    0 -> 22f
-    2 -> 26f
+    1 -> 26f
+    2 -> 28f
     else -> 24f
 }
 
-/** lineSpacing 偏好 0/1/2 -> 1.0/1.25/1.5 倍行高。 */
+/** 行间距：默认 / 宽松（官方 spacing_normal 1.6em / spacing_large 1.8em，同比例换算到本地行高）。 */
 fun lineHeightMultiplier(lineSpacingPref: Int): Float = when (lineSpacingPref) {
-    0 -> 1.0f
-    2 -> 1.5f
+    1 -> 1.4f
     else -> 1.25f
 }
+
+/** 字体样式：0 跟随系统 1 衬线 2 等宽 3 手写。 */
+fun fontFamilyOf(pref: Int): androidx.compose.ui.text.font.FontFamily? = when (pref) {
+    1 -> androidx.compose.ui.text.font.FontFamily.Serif
+    2 -> androidx.compose.ui.text.font.FontFamily.Monospace
+    3 -> androidx.compose.ui.text.font.FontFamily.Cursive
+    else -> null
+}
+
+/** 当前文档用的字体族（由「显示/功能设置」的字体样式决定）；null = 系统默认。 */
+val LocalOutlineFontFamily = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.text.font.FontFamily?> { null }
 
 fun formatRemindTime(ts: Long): String =
     SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(ts))

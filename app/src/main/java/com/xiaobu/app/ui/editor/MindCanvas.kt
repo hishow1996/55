@@ -146,7 +146,11 @@ fun MindCanvas(
     onTableEdit: (String?) -> Unit = {},
     onDescCommit: (String, String) -> Unit = { _, _ -> },
     onTableChange: (String, TableData) -> Unit = { _, _ -> },
-    onTableOp: (String, Boolean, Int) -> Unit = { _, _, _ -> }
+    onTableOp: (String, Boolean, Int) -> Unit = { _, _, _ -> },
+    /** 显示/功能设置：描述显示样式、图片显示（大图）、字体样式。 */
+    descMode: Int = 1,
+    bigImage: Boolean = true,
+    fontFamily: androidx.compose.ui.text.font.FontFamily? = null
 ) {
     val palette = LocalPalette.current
     val density = LocalDensity.current
@@ -163,10 +167,10 @@ fun MindCanvas(
         }
     }
     val imageCount = images.size
-    val layout = remember(nodes, docTitle, style.struct, style.shape, style.line, extras, density, imageCount, descEditId) {
+    val layout = remember(nodes, docTitle, style.struct, style.shape, style.line, extras, density, imageCount, descEditId, descMode, bigImage, fontFamily) {
         buildMindLayout(density, measurer, docTitle, nodes, style, extras, { pth ->
             images[pth]?.let { it.width to it.height }
-        }, descEditId)
+        }, descEditId, descMode, bigImage, fontFamily)
     }
     val auxState = rememberUpdatedState(Triple(descEditId, tableEditId, Pair(onDescEdit, onTableEdit)))
     val onDescCommitState = rememberUpdatedState(onDescCommit)

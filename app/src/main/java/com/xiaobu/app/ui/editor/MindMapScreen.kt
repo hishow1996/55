@@ -174,15 +174,13 @@ fun MindMapScreen(
     val fontSizePref by prefs.fontSize.collectAsState()
     val lineSpacingPref by prefs.lineSpacing.collectAsState()
     val descStyle by prefs.descStyle.collectAsState()
+    val fontFamilyPref by prefs.fontFamily.collectAsState()
     val markdownOn by prefs.markdownEnabled.collectAsState()
     val hideWatermark by prefs.hideWatermark.collectAsState()
-    val nodeFontSize = 14f + (fontSizePref - 1) * 2f
-    val outlineFontSize = (15 + (fontSizePref - 1) * 2).sp
-    val rowPadding = when (lineSpacingPref) {
-        0 -> 4.dp
-        2 -> 12.dp
-        else -> 8.dp
-    }
+    // 官方字体大小：默认 / 中号 / 大号（+2sp 一档）；行间距：默认 / 宽松
+    val nodeFontSize = 14f + fontSizePref * 2f
+    val outlineFontSize = (15 + fontSizePref * 2).sp
+    val rowPadding = if (lineSpacingPref == 1) 12.dp else 8.dp
 
     // 画布状态（放前面：下面的 setView 会引用 scale/offset）
     var horizontal by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
@@ -786,6 +784,9 @@ fun MindMapScreen(
                     drilled = drillNode != null,
                     onDrill = { id -> focusId = id; selectedNodeId = null; editingId = null; presentIndex = -1 },
                     onToggleTodo = { n -> editNode(n.id) { it.copy(todoDone = !it.todoDone) } },
+                    descMode = descStyle,
+                    bigImage = imageSize == 1,
+                    fontFamily = fontFamilyOf(fontFamilyPref),
                     descEditId = descEditId,
                     tableEditId = tableEditId,
                     tableVersion = tableVersion,
@@ -1297,84 +1298,9 @@ fun MindMapScreen(
         }
     }
 
-    // 显示/功能设置（对照 G16/G17）
+    // 显示/功能设置（官方面板，大纲与导图共用）
     if (showDisplaySheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showDisplaySheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = palette.surface
-        ) {
-            MindMapSheetHeader(title = "显示/功能设置", onDismiss = { showDisplaySheet = false })
-            MindMapSettingRow(
-                title = "图片显示",
-                value = if (imageSize == 1) "大图" else "小图",
-                onClick = { prefs.setImageSize(if (imageSize == 1) 0 else 1) }
-            )
-            MindMapSettingRow(
-                title = "字体大小",
-                value = when (fontSizePref) {
-                    0 -> "小"
-                    2 -> "大"
-                    else -> "默认"
-                },
-                onClick = {
-                    prefs.setFontSize(
-                        when (fontSizePref) {
-                            0 -> 1
-                            1 -> 2
-                            else -> 0
-                        }
-                    )
-                }
-            )
-            MindMapSettingRow(title = "字体样式", value = "跟随系统", onClick = {})
-            MindMapSettingRow(
-                title = "行间距",
-                value = when (lineSpacingPref) {
-                    0 -> "紧凑"
-                    2 -> "宽松"
-                    else -> "默认"
-                },
-                onClick = {
-                    prefs.setLineSpacing(
-                        when (lineSpacingPref) {
-                            0 -> 1
-                            1 -> 2
-                            else -> 0
-                        }
-                    )
-                }
-            )
-            MindMapSettingRow(
-                title = "描述显示样式",
-                value = if (descStyle == 0) "第一行" else "全部",
-                onClick = { prefs.setDescStyle(1 - descStyle) }
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Markdown",
-                    fontSize = 15.sp,
-                    color = palette.text,
-                    modifier = Modifier.weight(1f)
-                )
-                Switch(
-                    checked = markdownOn,
-                    onCheckedChange = { prefs.setMarkdown(it) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = XiaobuColors.Primary,
-                        uncheckedThumbColor = Color.White,
-                        uncheckedTrackColor = Color(0xFFE5E5E5)
-                    )
-                )
-            }
-            Spacer(Modifier.height(24.dp))
-        }
+        DisplaySettingsSheet(onDismiss = { showDisplaySheet = false })
     }
 
     // 新增主题
@@ -1620,7 +1546,7 @@ private fun MindMapOutlineRow(
                 }
             }
         }
-        if (node.desc.isNotBlank()) {
+        if (node.desc.isNotBlank() && descStyle != 2) {
             Text(
                 text = if (descStyle == 0) node.desc.lineSequence().first() else node.desc,
                 fontSize = 13.sp,
