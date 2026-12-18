@@ -383,6 +383,8 @@ fun EditorScreen(
     // 退格删节点后焦点接力：上次删节点的时间（800ms 内键盘闪一下不算用户收键盘），
     // 以及光标要落到文字末尾的节点 id（删完接力到上一个节点 / 描述退回标题时用）。
     var lastDeleteAt by remember { mutableStateOf(0L) }
+    // 每次焦点交接（换行 / 删节点）+1，触发下面的“看门狗”：交接后 2 秒内键盘或光标丢了就找回来。
+    var handoffTick by remember { mutableStateOf(0) }
     var focusAtEndNodeId by remember { mutableStateOf<String?>(null) }
     // 行内描述编辑：正在编辑描述的节点 id（null = 未编辑），对照官方图一/图二。
     var descEditingNodeId by remember { mutableStateOf<String?>(null) }
@@ -469,6 +471,19 @@ fun EditorScreen(
             focusedNodeId = null
             descEditingNodeId = null
             focusedTableCell = null
+        }
+    }
+    // 焦点交接看门狗：交接后 2 秒内，只要键盘没在（输入框换手时被系统带掉了）就重新要焦点 + 弹键盘，
+    // 光标回到当前节点末尾，用户可以接着删 / 接着打字。2 秒后不再管，用户自己收键盘不受影响。
+    LaunchedEffect(handoffTick) {
+        if (handoffTick == 0) return@LaunchedEffect
+        repeat(20) {
+            delay(100)
+            val id = focusedNodeId ?: return@LaunchedEffect
+            if (!imeVisible) {
+                focusAtEndNodeId = id
+                keyboardController?.show()
+            }
         }
     }
     var fullscreenImage by remember { mutableStateOf<Node?>(null) }
@@ -746,7 +761,7 @@ fun EditorScreen(
             siblings.drop(idx + 1).forEach { repo.updateNode(it.copy(order = it.order + 1)) }
             val created = repo.addNode(docId, node.parentId, idx + 1, text)
             repo.refreshDocStats(docId)
-            lastDeleteAt = System.currentTimeMillis()
+            lastDeleteAt = System.currentTimeMillis(); handoffTick++
             selectedNodeId = created.id
             focusedNodeId = created.id
             focusAtEndNodeId = created.id
@@ -759,7 +774,7 @@ fun EditorScreen(
             val created = repo.addNode(docId, node.id, childrenOf(allNodes, node.id).size, "")
             if (node.collapsed) repo.updateNode(node.copy(collapsed = false))
             repo.refreshDocStats(docId)
-            lastDeleteAt = System.currentTimeMillis()
+            lastDeleteAt = System.currentTimeMillis(); handoffTick++
             selectedNodeId = created.id
             focusedNodeId = created.id
             focusAtEndNodeId = created.id
@@ -770,7 +785,7 @@ fun EditorScreen(
         scope.launch {
             val created = repo.addNode(docId, null, childrenOf(allNodes, null).size, "")
             repo.refreshDocStats(docId)
-            lastDeleteAt = System.currentTimeMillis()
+            lastDeleteAt = System.currentTimeMillis(); handoffTick++
             selectedNodeId = created.id
             focusedNodeId = created.id
             focusAtEndNodeId = created.id
@@ -898,7 +913,7 @@ fun EditorScreen(
         if (isFocusRoot) {
             // 聚焦页的根节点（本页标题行）：只有完全空才删，删后回到上一级（顶级则回全部）。
             if (hasChildren || hasExtra || live.isNotEmpty()) return
-            lastDeleteAt = System.currentTimeMillis()
+            lastDeleteAt = System.currentTimeMillis(); handoffTick++
             val tops = allNodes.filter { it.parentId == null }.sortedBy { it.order }
             val i = tops.indexOfFirst { it.id == cur.id }
             val topPrev = if (parentId == null) (if (i > 0) tops[i - 1] else tops.getOrNull(i + 1)) else null
@@ -916,7 +931,7 @@ fun EditorScreen(
 
         if (prevSib != null) {
             if (hasChildren || hasExtra) return
-            lastDeleteAt = System.currentTimeMillis()
+            lastDeleteAt = System.currentTimeMillis(); handoffTick++
             if (live.isEmpty()) {
                 // 空节点：删掉，光标到上一个可见节点末尾。先交焦点、再删库。
                 if (prev != null) {
@@ -946,7 +961,7 @@ fun EditorScreen(
 
         // 没有上一个兄弟：只有完全空的节点才删。
         if (hasChildren || hasExtra || live.isNotEmpty()) return
-        lastDeleteAt = System.currentTimeMillis()
+        lastDeleteAt = System.currentTimeMillis(); handoffTick++
         if (parentId != null && prev != null) {
             selectedNodeId = prev.id
             focusedNodeId = prev.id
@@ -3651,12 +3666,12 @@ private fun NodeRow(
         LaunchedEffect(Unit) {
             textValue = textValue.copy(selection = TextRange(textValue.text.length))
             var tries = 0
-            while (!hadFieldFocus[0] && tries < 20) {
+            do {
                 runCatching { focusRequester.requestFocus() }
                 keyboardCtl?.show()
                 delay(50)
                 tries++
-            }
+            } while (!hadFieldFocus[0] && tries < 20)
             onFocusAtEndChange(null)
         }
     }
