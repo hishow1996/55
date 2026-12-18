@@ -3626,6 +3626,10 @@ private fun NodeRow(
     // tapEngaged：本行被点按 / 长按“唤醒”了输入框；失去焦点后再切回静态文字。
     var tapEngaged by remember(node.id) { mutableStateOf(false) }
     val hadFieldFocus = remember(node.id) { booleanArrayOf(false) }
+    // 输入框此刻是否真的拿着焦点。输入框的去留要跟着“真焦点”走，而不是只看 isFocused（选中状态）：
+    // 换行 / 删节点时 isFocused 先变，旧行输入框若立刻被拆掉，新行要晚一帧才拿到焦点，
+    // 中间一帧没有任何输入框有焦点，键盘就收起再弹出。官方整个文档共用一个编辑区域，没有这个空档。
+    var fieldHasFocus by remember(node.id) { mutableStateOf(false) }
     val staticLayout = remember(node.id) { arrayOfNulls<androidx.compose.ui.text.TextLayoutResult>(1) }
     val keyboardCtl = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     if (tapEngaged) {
@@ -4031,7 +4035,7 @@ private fun NodeRow(
                         style = textStyle,
                         modifier = Modifier.fillMaxWidth()
                     )
-                } else if (!(tapEngaged || isFocused || mentionReq != null || mentionCommit != null ||
+                } else if (!(tapEngaged || isFocused || fieldHasFocus || mentionReq != null || mentionCommit != null ||
                         mentionAnchor >= 0 || flat.node.id == focusAtEndNodeId)) {
                     // 没焦点的行：静态文字，排版与输入框完全一致（同一个 textStyle、无内边距、占满宽度）。
                     // 点按：把光标放在点按处并唤醒输入框；长按：选中点到的词并唤醒输入框；
@@ -4070,6 +4074,7 @@ private fun NodeRow(
                     // 官方光标（对照官方 114324）：1dp 细线、高度 = 1.2 倍字号、500ms 闪烁；
                     // 光标手柄（蓝紫水滴）只在点按后 4 秒内显示，打字时不显示。
                     val oc = rememberOfficialCursor(textValue, fontSize)
+                    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { fieldHasFocus = false } }
                     // 软键盘删除键拦截：空文本时删节点（硬件键盘走 onKeyEvent；
                     // 软键盘删除不走 KeyEvent，见文件尾 BackspaceInterceptInput）。
                     BackspaceInterceptInput(
@@ -4100,6 +4105,7 @@ private fun NodeRow(
                                 .fillMaxWidth()
                                 .focusRequester(focusRequester)
                                 .onFocusChanged {
+                                    fieldHasFocus = it.isFocused
                                     if (it.isFocused) {
                                         hadFieldFocus[0] = true
                                         onFocus(node)
