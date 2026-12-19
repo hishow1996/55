@@ -2969,6 +2969,20 @@ fun EditorScreen(
                             }
                         )
                     }
+                    // 官方 .outliner-tree-footer：最后一行下面一条 30px 高的空白条，点一下在末尾新建节点
+                    // （聚焦页里是该主题的最后一个子节点，否则是顶级最后一个），黑圆心 + 光标 + 键盘。
+                    // 不管点的是哪一级旁边，都只建这一个位置的节点——不能建子节点。
+                    item(key = "tree-footer") {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(30.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { if (!readOnly && !multiSelecting) addRootNode() }
+                        )
+                    }
                     item { Spacer(Modifier.height(24.dp)) }
                 }
             }
