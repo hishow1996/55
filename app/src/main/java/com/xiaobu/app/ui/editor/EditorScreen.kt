@@ -2968,6 +2968,51 @@ fun EditorScreen(
 
     // ---------- 弹窗 ----------
     // ⋯ 菜单：右侧浮动白卡（对照 G10/083203），非系统 DropdownMenu。
+    EditorDialogs(
+        ui = ui, nav = nav, docId = docId, allNodes = allNodes, visible = visible,
+        selectedNode = selectedNode, drawerState = drawerState,
+        undoStack = undoStack, redoStack = redoStack, attachPicker = attachPicker,
+        toast = ::toast, downloadImageToGallery = ::downloadImageToGallery,
+        pushSnapshot = ::pushSnapshot, undo = ::undo, redo = ::redo,
+        removeAttachment = ::removeAttachment, openImagePreview = ::openImagePreview,
+        doExport = ::doExport, addToDesktop = ::addToDesktop,
+        toggleExpandAll = ::toggleExpandAll, toggleExpandLevel = ::toggleExpandLevel,
+    )
+}
+
+/**
+ * EditorScreen 末尾的所有弹窗 / 底部面板。官方也是把这些拆成独立小组件；
+ * 拆出来后 EditorScreen 本体少了约 700 行，D8 寄存器压力随之下降。
+ */
+@Composable
+private fun EditorDialogs(
+    ui: EditorUi,
+    nav: NavActions,
+    docId: String,
+    allNodes: List<com.xiaobu.app.data.Node>,
+    visible: List<FlatNode>,
+    selectedNode: Node?,
+    drawerState: androidx.compose.material3.DrawerState,
+    undoStack: ArrayDeque<List<Node>>,
+    redoStack: ArrayDeque<List<Node>>,
+    attachPicker: androidx.activity.compose.ManagedActivityResultLauncher<String, android.net.Uri?>,
+    toast: (String) -> Unit,
+    downloadImageToGallery: (Node) -> Unit,
+    pushSnapshot: () -> Unit,
+    undo: () -> Unit,
+    redo: () -> Unit,
+    removeAttachment: (Node, com.xiaobu.app.util.AttachmentItem) -> Unit,
+    openImagePreview: (String) -> Unit,
+    doExport: (String) -> Unit,
+    addToDesktop: () -> Unit,
+    toggleExpandAll: () -> Unit,
+    toggleExpandLevel: (Int) -> Unit,
+) {
+    val repo = App.repo
+    val prefs = repo.prefs
+    val palette = LocalPalette.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     if (ui.showMenu) {
         val density = LocalDensity.current
         // 官方实测（同机截图）：卡片宽 224dp、圆角 8dp、纯白底；离屏幕右缘 8dp；
