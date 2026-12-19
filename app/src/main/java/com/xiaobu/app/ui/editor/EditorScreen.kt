@@ -463,8 +463,8 @@ fun EditorScreen(
     // 官方 focusWithoutScroll：焦点交接前先看目标节点在不在可见区，不在就先滚过去再聚焦。
     // 这边列表是懒加载，目标行不在屏幕上就根本没有输入框，焦点交接会落空（光标消失、键盘收起）。
     val visibleLatest = rememberUpdatedState(visible)
-    LaunchedEffect(ui.focusAtEndNodeId) {
-        val id = ui.focusAtEndNodeId ?: return@LaunchedEffect
+    LaunchedEffect(ui.focusAtEndNodeId, ui.scrollToNodeId) {
+        val id = ui.scrollToNodeId ?: ui.focusAtEndNodeId ?: return@LaunchedEffect
         repeat(10) {
             val vi = visibleLatest.value.indexOfFirst { it.node.id == id }
             if (vi >= 0) {
@@ -481,6 +481,7 @@ fun EditorScreen(
                         listState.dispatchRawDelta((item.offset - info.viewportStartOffset).toFloat())
                     }
                 }
+                if (ui.scrollToNodeId == id) ui.scrollToNodeId = null
                 return@LaunchedEffect
             }
             delay(50)
@@ -935,6 +936,15 @@ fun EditorScreen(
         }
     }
 
+    /** 退格交接：官方是一次 DOM 操作里把光标换到目标节点。这里同一步里把共用输入框的内容、
+     *  所属节点、焦点全部换好（不再分两帧由效果去换），之后才去改库。caret 超出文字长度时落在末尾。 */
+    fun handOff(target: Node, text: String, caret: Int) {
+        activeEdit.value = TextFieldValue(text, TextRange(caret.coerceIn(0, text.length)))
+        activeEdit.nodeId = target.id
+        ui.selectedNodeId = target.id
+        ui.focusedNodeId = target.id
+    }
+
     /** 节点开头按退格（光标在最前面）。对照官方 mergeToPrevNode / mergeNodeToOther：
      *  - 有上一个兄弟：本节点有子节点 / 描述 / 图片 / 表格 → 什么都不做（不会连子节点一起删）；
      *    否则本节点没字 → 直接删，光标回到“上一个可见节点”末尾；有字 → 并到上一个兄弟末尾，
@@ -983,8 +993,7 @@ fun EditorScreen(
             if (live.isEmpty()) {
                 // 空节点：删掉，光标到上一个可见节点末尾。先交焦点、再删库。
                 if (prev != null) {
-                    ui.selectedNodeId = prev.id
-                    ui.focusedNodeId = prev.id
+                    handOff(prev, activeEdit.pending[prev.id] ?: prev.text, Int.MAX_VALUE)
                     ui.focusAtEndNodeId = prev.id
                 }
                 scope.launch {
@@ -995,14 +1004,17 @@ fun EditorScreen(
                 }
             } else {
                 // 有字：并到上一个兄弟末尾，光标停在接缝（= 原来上一个兄弟文字末尾）。
-                ui.selectedNodeId = prevSib.id
-                ui.focusedNodeId = prevSib.id
-                ui.focusAtEndNodeId = prevSib.id
+                val prevText = activeEdit.pending[prevSib.id] ?: prevSib.text
+                val merged = prevText + live
+                // 合并后的文字先放进输入框和“未写库”记录里：库回写之前再按退格也是在合并后的文字上删，
+                // 不会被旧文字覆盖。光标停在接缝处。
+                activeEdit.pending[prevSib.id] = merged
+                handOff(prevSib, merged, prevText.length)
+                ui.scrollToNodeId = prevSib.id
                 scope.launch {
                     pushSnapshot()
-                    val prevText = activeEdit.pending[prevSib.id] ?: prevSib.text
-                    dropPending(prevSib.id)
-                    repo.updateNode(prevSib.copy(text = prevText + live))
+                    saveJobs.remove(prevSib.id)?.cancel()
+                    repo.updateNode(prevSib.copy(text = merged))
                     dropPending(cur.id)
                     repo.deleteNode(cur)
                     repo.refreshDocStats(docId)
@@ -1015,8 +1027,7 @@ fun EditorScreen(
         if (hasChildren || hasExtra || live.isNotEmpty()) return
         ui.lastDeleteAt = System.currentTimeMillis()
         if (parentId != null && prev != null) {
-            ui.selectedNodeId = prev.id
-            ui.focusedNodeId = prev.id
+            handOff(prev, activeEdit.pending[prev.id] ?: prev.text, Int.MAX_VALUE)
             ui.focusAtEndNodeId = prev.id
         }
         scope.launch {
@@ -5785,6 +5796,7 @@ internal class EditorUi {
     var selectedNodeId by mutableStateOf<String?>(null)
     var focusedNodeId by mutableStateOf<String?>(null)
     var lastDeleteAt by mutableStateOf(0L)
+    var scrollToNodeId by mutableStateOf<String?>(null)
     var focusAtEndNodeId by mutableStateOf<String?>(null)
     var overlayOriginX by mutableStateOf(0f)
     var overlayOriginY by mutableStateOf(0f)
