@@ -33,6 +33,12 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+        // EditorScreen 是个约 3000 行的巨型 Composable：Kotlin 2.0 默认把 lambda 编成 invokedynamic，
+        // minSdk 22 时 D8 要把它们脱糖成类，一个调用点要搬上百个捕获变量，寄存器超过 256 个后
+        // AGP 8.5.2 的 D8 会把引用类型（Context）用“整数 move”搬运，Android 9 的 ART 校验器直接拒绝加载整个类
+        // （VerifyError: copy1 v2<-v262 type=Reference: android.content.Context cat=1）。
+        // 改成直接编译成普通类，D8 不用再脱糖这些调用点。
+        freeCompilerArgs += listOf("-Xlambdas=class", "-Xsam-conversions=class")
     }
     buildFeatures {
         compose = true
