@@ -271,7 +271,7 @@ import java.util.Calendar
  * 查找结果（对照官方 EditorTitleBar / 编辑器 JS）：按“节点”为单位，一个节点一条，
  * 记正文与备注（描述）里各有几处匹配；上一个/下一个在节点之间跳。
  */
-private data class SearchMatch(val nodeId: String, val textCount: Int, val descCount: Int)
+internal data class SearchMatch(val nodeId: String, val textCount: Int, val descCount: Int)
 
 /** 查找匹配高亮色：官方实测约 #F8CEA2（淡橙底）。 */
 private val SearchHighlightColor = Color(0xFFF8CEA2)
@@ -5459,7 +5459,7 @@ internal fun rememberOfficialCursor(
  * progress 只在绘制阶段读取（graphicsLayer），动画期间不触发重组。
  */
 @androidx.compose.runtime.Stable
-private class FoldAnim(
+internal class FoldAnim(
     val parentId: String,
     val collapsing: Boolean,
     val ids: List<String>,
