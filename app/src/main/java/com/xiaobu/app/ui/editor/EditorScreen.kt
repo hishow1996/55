@@ -344,6 +344,7 @@ fun EditorScreen(
     val barInk = if (palette.isDark) palette.icon else Color(0xFF1C1C1E)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val ui = remember { EditorUi() }
 
     // 第一次数据库结果出来之前是 null：此时显示官方加载页，不要先闪出空白的“点击新增主题”再换成正文。
     // 注意：allNodes 必须是“读取时才取最新值”的委托属性（by），不能写成普通 val ——
@@ -365,90 +366,57 @@ fun EditorScreen(
     val toolbarOrderPref by prefs.toolbarOrder.collectAsState()
     val toolbarHiddenPref by prefs.toolbarHidden.collectAsState()
 
-    var doc by remember { mutableStateOf<Doc?>(null) }
     // 官方文档加载页：读到文档之前显示转圈；文档不存在（被删等）显示失败页 + “返回”。
-    var docMissing by remember { mutableStateOf(false) }
-    var titleText by remember { mutableStateOf("") }
-    // 标题输入框用 TextFieldValue（官方光标 / 光标手柄需要知道光标位置）；titleText 仍是存库用的纯文本。
-    var titleField by remember { mutableStateOf(TextFieldValue("")) }
-    LaunchedEffect(titleText) {
-        if (titleField.text != titleText) titleField = TextFieldValue(titleText, TextRange(titleText.length))
+    // 标题输入框用 TextFieldValue（官方光标 / 光标手柄需要知道光标位置）；ui.titleText 仍是存库用的纯文本。
+    LaunchedEffect(ui.titleText) {
+        if (ui.titleField.text != ui.titleText) ui.titleField = TextFieldValue(ui.titleText, TextRange(ui.titleText.length))
     }
-    val titleCursor = rememberOfficialCursor(titleField, titleFontSizeSp(fontSizePref).toFloat())
+    val titleCursor = rememberOfficialCursor(ui.titleField, titleFontSizeSp(fontSizePref).toFloat())
     // 上次敲字的时间（毫秒）：退出编辑器时只等防抖保存真正需要的时间，
     // 没敲过字或超过 600ms 没敲字就立即返回，侧滑/返回键不再有 600ms 的“没反应”。
-    var lastEditAt by remember { mutableLongStateOf(0L) }
-    var titleLoaded by remember { mutableStateOf(false) }
     var focusRootId by drillState
-    var selectedNodeId by remember { mutableStateOf<String?>(null) }
-    var focusedNodeId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(focusedNodeId, selectedNodeId) {
-        (focusedNodeId ?: selectedNodeId)?.let { DocFocus.last[docId] = it }
+    LaunchedEffect(ui.focusedNodeId, ui.selectedNodeId) {
+        (ui.focusedNodeId ?: ui.selectedNodeId)?.let { DocFocus.last[docId] = it }
     }
     // 退格删节点后焦点接力：上次删节点的时间（800ms 内键盘闪一下不算用户收键盘），
     // 以及光标要落到文字末尾的节点 id（删完接力到上一个节点 / 描述退回标题时用）。
-    var lastDeleteAt by remember { mutableStateOf(0L) }
-    var focusAtEndNodeId by remember { mutableStateOf<String?>(null) }
     // 共用编辑区域（官方整个文档是一个可编辑区域）：唯一的行内输入框，换节点只换内容和位置。
     val activeEdit = remember { ActiveEdit() }
     val saveJobs = remember { HashMap<String, kotlinx.coroutines.Job>() }
-    var overlayOriginX by remember { mutableStateOf(0f) }
-    var overlayOriginY by remember { mutableStateOf(0f) }
     // 行内描述编辑：正在编辑描述的节点 id（null = 未编辑），对照官方图一/图二。
-    var descEditingNodeId by remember { mutableStateOf<String?>(null) }
     // 官方：点工具栏“描述”图标刚进入笔记时，输入区先有一条浅灰长条底：0.3s 淡入、0.4s 时开始 0.3s 淡出（只剩光标）。
-    var descFlashNodeId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(descFlashNodeId) {
-        if (descFlashNodeId != null) {
+    LaunchedEffect(ui.descFlashNodeId) {
+        if (ui.descFlashNodeId != null) {
             delay(400)
-            descFlashNodeId = null
+            ui.descFlashNodeId = null
         }
     }
     // 锁与导图页共用：锁上=阅读模式，打开=编辑模式
     var readOnly by remember(docId) { DocReadOnly.state(docId) }
-    var showMenu by remember { mutableStateOf(false) }
-    var showExportMenu by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
     // 二级菜单（Aa）里的按钮及顺序：与自定义工具栏页共用 SharedPreferences（toolbar_sub_order）。
     // 样式按钮也可以被拖进一级菜单，那时它们不在这个列表里、改由一级工具条显示。
     val subKeys = remember {
         loadSecondaryToolbarKeys(context.getSharedPreferences("xiaobu_prefs", Context.MODE_PRIVATE))
     }
-    var showStylePanel by remember { mutableStateOf(false) }
-    var fontExpanded by remember { mutableStateOf(false) }
-    var showColorRow by remember { mutableStateOf(false) }
     var showSearch by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var searchQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    var replaceText by remember { mutableStateOf("") }
     // 查找匹配列表与当前匹配下标（对照官方图11/图12：继续/上下切换、替换当前）。
-    var searchMatches by remember { mutableStateOf<List<SearchMatch>>(emptyList()) }
-    var searchMatchIndex by remember { mutableStateOf(0) }
-    var showSettings by remember { mutableStateOf(false) }
-    var showStats by remember { mutableStateOf(false) }
-    var showTemplateDialog by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
-    var showExpandMenu by remember { mutableStateOf(false) }
     // 展开/折叠菜单的锚点：胶囊第 3 个按钮在窗口中的位置（对照官方图6，菜单底贴其上方）。
-    var expandButtonBounds by remember { mutableStateOf<Rect?>(null) }
-    var multiSelecting by remember { mutableStateOf(false) }
-    var multiSelected by remember { mutableStateOf(setOf<String>()) }
     var searchReplaceMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // 键盘可见性：不用 WindowInsets.isImeVisible（未启用 edge-to-edge 时，API 30 以下
     // 设备用系统按钮收键盘后它不会回落为 false，导致光标和编辑工具栏残留）。
     // 改为监听窗口可见区域变化（adjustResize 下键盘弹起/收起都会触发布局）。
     val view = LocalView.current
-    var imeVisible by remember { mutableStateOf(false) }
     // 新建文档页（官方）：光标直接在标题上、弹键盘；编辑标题时键盘上方不显示底部功能栏。
     val titleFocus = remember { FocusRequester() }
-    var titleFocused by remember { mutableStateOf(false) }
-    var focusTitleOnOpen by remember { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
     DisposableEffect(view) {
         val rect = android.graphics.Rect()
         val listener = ViewTreeObserver.OnGlobalLayoutListener {
             view.getWindowVisibleDisplayFrame(rect)
             val h = view.rootView.height
-            imeVisible = h - rect.bottom > h * 0.15f
+            ui.imeVisible = h - rect.bottom > h * 0.15f
         }
         view.viewTreeObserver.addOnGlobalLayoutListener(listener)
         onDispose { view.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
@@ -457,73 +425,33 @@ fun EditorScreen(
     // 官方：退出键盘后取消输入状态、不再显示光标（图一）。
     // 只处理 true -> false 的边沿：首次进入时键盘本来就没开，不做多余动作；
     // 图片选择器弹起时键盘也会收起，选图成功后回调会重新聚焦接回。
-    var hadIme by remember { mutableStateOf(false) }
     // 正在编辑的表格格子（节点 id，行，列）；退出键盘/点标题/点描述时清空。
     // 声明放 LaunchedEffect 之前：退出键盘的边沿处理里要清它，声明在后会编译不过。
-    var focusedTableCell by remember { mutableStateOf<Triple<String, Int, Int>?>(null) }
-    LaunchedEffect(imeVisible) {
-        if (imeVisible) {
-            hadIme = true
-        } else if (hadIme) {
+    LaunchedEffect(ui.imeVisible) {
+        if (ui.imeVisible) {
+            ui.hadIme = true
+        } else if (ui.hadIme) {
             // 刚删过节点（800ms 内）：被删的输入框消失会让键盘闪一下，
             // 不是用户收键盘，不清焦点，光标留在上一个节点，删除才能继续。
-            if (System.currentTimeMillis() - lastDeleteAt < 800) return@LaunchedEffect
-            hadIme = false
+            if (System.currentTimeMillis() - ui.lastDeleteAt < 800) return@LaunchedEffect
+            ui.hadIme = false
             focusManager.clearFocus(force = true)
-            focusedNodeId = null
-            descEditingNodeId = null
-            focusedTableCell = null
+            ui.focusedNodeId = null
+            ui.descEditingNodeId = null
+            ui.focusedTableCell = null
         }
     }
-    var fullscreenImage by remember { mutableStateOf<Node?>(null) }
-    var annotatingNode by remember { mutableStateOf<Node?>(null) }
-    var resizingImageNodeId by remember { mutableStateOf<String?>(null) }
-    var tableNode by remember { mutableStateOf<Node?>(null) }
     // 官方表格“操作”菜单：点行 / 列把手弹出
-    var tableMenu by remember { mutableStateOf<TableMenuReq?>(null) }
     // 格子内联编辑的最新内容（节点 id → 表格）；防抖写库前打开结构对话框时，
     // 对话框用这份最新内容初始化，避免 500ms 内的输入被旧库值覆盖。
-    var pendingTable by remember { mutableStateOf<Pair<String, TableData>?>(null) }
     // 删表二次确认。
-    var showDeleteTableConfirm by remember { mutableStateOf(false) }
-    var inputTarget by remember { mutableStateOf<Pair<String, Node>?>(null) } // kind to node
-    var deleteImageNode by remember { mutableStateOf<Node?>(null) }
-    var revealedCloze by remember { mutableStateOf(setOf<String>()) }
     // ---- v5 全量复刻（对照官方 4.3.3）：附件 / @文档 / 添加图标 / 列表标记 / 快捷键列表 / 导出与分享面板 /
     // 今日速记模板 / 恢复归档 / 新手引导 / 字号与荧光笔样式条 ----
-    var attachNode by remember { mutableStateOf<Node?>(null) } // 打开“文件”面板的节点
-    var attachPickNode by remember { mutableStateOf<Node?>(null) } // 正在为哪个节点选择文件
-    var previewAttachment by remember { mutableStateOf<com.xiaobu.app.util.AttachmentItem?>(null) }
-    var refPickerNode by remember { mutableStateOf<Node?>(null) }
     // 官方 @ / # 行内联想：在键盘上方的面板里选，查询词取自正文里触发符之后打的字。
-    var mention by remember { mutableStateOf<MentionReq?>(null) }
-    var mentionQuery by remember { mutableStateOf("") }
-    var mentionCommit by remember { mutableStateOf<MentionCommit?>(null) }
-    var mentionToken by remember { mutableStateOf(0) }
-    LaunchedEffect(focusedNodeId) {
-        if (mention != null && mention?.nodeId != focusedNodeId) { mention = null; mentionQuery = "" }
+    LaunchedEffect(ui.focusedNodeId) {
+        if (ui.mention != null && ui.mention?.nodeId != ui.focusedNodeId) { ui.mention = null; ui.mentionQuery = "" }
     }
-    var tagPickerNode by remember { mutableStateOf<Node?>(null) }
-    var emojiPickerNode by remember { mutableStateOf<Node?>(null) }
-    var linkNode by remember { mutableStateOf<Node?>(null) }
-    var showMarkerPopup by remember { mutableStateOf(false) }
     // 多选：H1/H2/H3/T 弹窗 + Aa 格式栏位置（弹窗贴在格式栏上方）。
-    var showHeadingPopup by remember { mutableStateOf(false) }
-    var fmtBarBounds by remember { mutableStateOf<Rect?>(null) }
-    var showShortcutHelp by remember { mutableStateOf(false) }
-    var showExportSheet by remember { mutableStateOf(false) }
-    var showShareSheet by remember { mutableStateOf(false) }
-    var exportHideCloze by remember { mutableStateOf(false) }
-    var exportPreview by remember { mutableStateOf<ExportPreviewState?>(null) }
-    var showDailyNoteSheet by remember { mutableStateOf(false) }
-    var showGuide by remember { mutableStateOf(false) }
-    var showSizeBar by remember { mutableStateOf(false) }
-    var showHlBar by remember { mutableStateOf(false) }
-    var recoveryArchive by remember { mutableStateOf<com.xiaobu.app.data.RecoveryArchive?>(null) }
-    var pwdTarget by remember { mutableStateOf<Doc?>(null) }
-    var dailyNoteTarget by remember { mutableStateOf<Doc?>(null) } // 待套模板的今日速记
-    var refTitles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var edited by remember { mutableStateOf(false) } // 本次进入后是否改过内容（恢复归档只在改过后才写）
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val listState = rememberLazyListState()
     val undoStack = remember { ArrayDeque<List<Node>>() }
@@ -535,8 +463,8 @@ fun EditorScreen(
     // 官方 focusWithoutScroll：焦点交接前先看目标节点在不在可见区，不在就先滚过去再聚焦。
     // 这边列表是懒加载，目标行不在屏幕上就根本没有输入框，焦点交接会落空（光标消失、键盘收起）。
     val visibleLatest = rememberUpdatedState(visible)
-    LaunchedEffect(focusAtEndNodeId) {
-        val id = focusAtEndNodeId ?: return@LaunchedEffect
+    LaunchedEffect(ui.focusAtEndNodeId) {
+        val id = ui.focusAtEndNodeId ?: return@LaunchedEffect
         repeat(10) {
             val vi = visibleLatest.value.indexOfFirst { it.node.id == id }
             if (vi >= 0) {
@@ -559,10 +487,9 @@ fun EditorScreen(
         }
     }
     // 折叠 / 展开动画（官方 collapse / extend，见文件尾 FoldAnim）。
-    var foldAnim by remember { mutableStateOf<FoldAnim?>(null) }
-    val foldAnimRef = rememberUpdatedState(foldAnim)
+    val foldAnimRef = rememberUpdatedState(ui.foldAnim)
     val visibleRef = rememberUpdatedState(visible)
-    val selectedNode = allNodes.firstOrNull { it.id == selectedNodeId }
+    val selectedNode = allNodes.firstOrNull { it.id == ui.selectedNodeId }
     val breadcrumb = if (focusRootId != null) breadcrumbOf(allNodes, focusRootId!!) else emptyList()
 
     // 打开文内查找时自动聚焦输入框、弹出键盘（对照 G13/083326）。
@@ -618,48 +545,48 @@ fun EditorScreen(
 
     // ---------- 文档加载 / 空文档补一个空节点 / 记住位置 ----------
     LaunchedEffect(docId) {
-        doc = repo.getDoc(docId)
-        docMissing = doc == null
+        ui.doc = repo.getDoc(docId)
+        ui.docMissing = ui.doc == null
         // 官方：新建文档（标题为空、一个主题都没有）进来时，光标直接落在标题上并弹出键盘，
         // 正文是灰色的“点击新增主题”；点它才建第一个主题（这时才出现黑圆点）。
         // 旧版这里会自动补一个空节点，所以新建后先看到圆点、没有键盘。
-        if (doc?.title.isNullOrBlank() && repo.nodesOfNow(docId).isEmpty()) {
-            focusTitleOnOpen = true
+        if (ui.doc?.title.isNullOrBlank() && repo.nodesOfNow(docId).isEmpty()) {
+            ui.focusTitleOnOpen = true
         }
     }
     // 标题输入框进入组合后再聚焦（最多重试 ~1 秒），然后弹键盘。
-    LaunchedEffect(focusTitleOnOpen, titleLoaded) {
-        if (!focusTitleOnOpen || !titleLoaded) return@LaunchedEffect
+    LaunchedEffect(ui.focusTitleOnOpen, ui.titleLoaded) {
+        if (!ui.focusTitleOnOpen || !ui.titleLoaded) return@LaunchedEffect
         for (i in 0 until 10) {
             if (runCatching { titleFocus.requestFocus() }.isSuccess) break
             delay(100)
         }
         keyboardController?.show()
-        focusTitleOnOpen = false
+        ui.focusTitleOnOpen = false
     }
     // 官方：进文档默认不显示输入光标（图 172619），点页面才出现光标；
     // 退出键盘后光标消失、回到无光标界面。所以进文档不自动聚焦/选中上次节点，
     // 只加载标题；lastNodeId 仍随焦点变化写库，但进文档时不再用它恢复焦点。
-    LaunchedEffect(doc) {
-        val d = doc ?: return@LaunchedEffect
-        if (!titleLoaded) {
-            titleText = d.title
-            titleLoaded = true
+    LaunchedEffect(ui.doc) {
+        val d = ui.doc ?: return@LaunchedEffect
+        if (!ui.titleLoaded) {
+            ui.titleText = d.title
+            ui.titleLoaded = true
         }
     }
     // 标题防抖保存
-    LaunchedEffect(titleText) {
-        if (!titleLoaded) return@LaunchedEffect
+    LaunchedEffect(ui.titleText) {
+        if (!ui.titleLoaded) return@LaunchedEffect
         delay(500)
-        val d = doc ?: return@LaunchedEffect
-        if (titleText != d.title) {
-            repo.updateDoc(d.copy(title = titleText))
-            doc = d.copy(title = titleText)
+        val d = ui.doc ?: return@LaunchedEffect
+        if (ui.titleText != d.title) {
+            repo.updateDoc(d.copy(title = ui.titleText))
+            ui.doc = d.copy(title = ui.titleText)
         }
     }
     // 记住浏览位置（只写 lastNodeId，不刷新 updatedAt）
-    LaunchedEffect(focusedNodeId) {
-        val fid = focusedNodeId ?: return@LaunchedEffect
+    LaunchedEffect(ui.focusedNodeId) {
+        val fid = ui.focusedNodeId ?: return@LaunchedEffect
         if (!rememberPositionPref) return@LaunchedEffect
         val d = repo.getDoc(docId) ?: return@LaunchedEffect
         if (d.lastNodeId != fid) repo.docs.update(d.copy(lastNodeId = fid))
@@ -668,12 +595,12 @@ fun EditorScreen(
     // ---- v5：@文档引用标题缓存 ----
     LaunchedEffect(allNodes) {
         val ids = allNodes.mapNotNull { it.refDocId }.distinct()
-        val missing = ids.filter { it !in refTitles }
+        val missing = ids.filter { it !in ui.refTitles }
         if (missing.isNotEmpty()) {
             val found = withContext(Dispatchers.IO) {
                 missing.mapNotNull { id -> repo.getDoc(id)?.let { id to it.title.ifBlank { "无标题" } } }
             }
-            refTitles = refTitles + found
+            ui.refTitles = ui.refTitles + found
         }
     }
     // ---- v5：恢复归档 ----
@@ -683,21 +610,20 @@ fun EditorScreen(
         val arch = repo.recoveryOf(docId)
         if (arch != null) {
             val current = com.xiaobu.app.util.Json.nodesToJson(repo.nodesOfNow(docId))
-            if (arch.snapshotJson != current) recoveryArchive = arch else repo.clearRecovery(docId)
+            if (arch.snapshotJson != current) ui.recoveryArchive = arch else repo.clearRecovery(docId)
         }
-        if (!DailyNotePrefs.guideDone()) showGuide = true
+        if (!DailyNotePrefs.guideDone()) ui.showGuide = true
     }
-    var recoveryBaseline by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(allNodes) {
         if (allNodes.isEmpty()) return@LaunchedEffect
         val json = com.xiaobu.app.util.Json.nodesToJson(allNodes)
-        if (recoveryBaseline == null) {
-            recoveryBaseline = json // 首次加载的内容不算“未保存修改”
+        if (ui.recoveryBaseline == null) {
+            ui.recoveryBaseline = json // 首次加载的内容不算“未保存修改”
             return@LaunchedEffect
         }
-        if (json == recoveryBaseline) return@LaunchedEffect
+        if (json == ui.recoveryBaseline) return@LaunchedEffect
         delay(3000)
-        repo.saveRecovery(docId, doc?.title ?: titleText, allNodes)
+        repo.saveRecovery(docId, ui.doc?.title ?: ui.titleText, allNodes)
     }
     DisposableEffect(docId) {
         onDispose {
@@ -750,9 +676,9 @@ fun EditorScreen(
             siblings.drop(idx + 1).forEach { repo.updateNode(it.copy(order = it.order + 1)) }
             val created = repo.addNode(docId, node.parentId, idx + 1, text)
             repo.refreshDocStats(docId)
-            selectedNodeId = created.id
-            focusedNodeId = created.id
-            focusAtEndNodeId = created.id
+            ui.selectedNodeId = created.id
+            ui.focusedNodeId = created.id
+            ui.focusAtEndNodeId = created.id
         }
     }
 
@@ -762,9 +688,9 @@ fun EditorScreen(
             val created = repo.addNode(docId, node.id, childrenOf(allNodes, node.id).size, "")
             if (node.collapsed) repo.updateNode(node.copy(collapsed = false))
             repo.refreshDocStats(docId)
-            selectedNodeId = created.id
-            focusedNodeId = created.id
-            focusAtEndNodeId = created.id
+            ui.selectedNodeId = created.id
+            ui.focusedNodeId = created.id
+            ui.focusAtEndNodeId = created.id
         }
     }
 
@@ -773,9 +699,9 @@ fun EditorScreen(
             // 官方 last-node：聚焦页里加在该主题的最后一个子节点，否则加在顶级最后。
             val created = repo.addNode(docId, focusRootId, childrenOf(allNodes, focusRootId).size, "")
             repo.refreshDocStats(docId)
-            selectedNodeId = created.id
-            focusedNodeId = created.id
-            focusAtEndNodeId = created.id
+            ui.selectedNodeId = created.id
+            ui.focusedNodeId = created.id
+            ui.focusAtEndNodeId = created.id
         }
     }
 
@@ -783,8 +709,8 @@ fun EditorScreen(
         scope.launch {
             pushSnapshot()
             repo.deleteNode(node)
-            if (selectedNodeId == node.id) selectedNodeId = null
-            if (focusedNodeId == node.id) focusedNodeId = null
+            if (ui.selectedNodeId == node.id) ui.selectedNodeId = null
+            if (ui.focusedNodeId == node.id) ui.focusedNodeId = null
             repo.refreshDocStats(docId)
             renumber(node.parentId)
         }
@@ -894,14 +820,14 @@ fun EditorScreen(
 
     /** 点按 / 长按某行文字：共用输入框接手，光标放在 sel。 */
     fun activateNode(node: Node, sel: TextRange) {
-        if (readOnly || multiSelecting) return
+        if (readOnly || ui.multiSelecting) return
         val t = activeEdit.pending[node.id] ?: node.text
         activeEdit.value = TextFieldValue(t, TextRange(sel.start.coerceIn(0, t.length), sel.end.coerceIn(0, t.length)))
         activeEdit.nodeId = node.id
-        selectedNodeId = node.id
-        focusedNodeId = node.id
-        descEditingNodeId = null
-        resizingImageNodeId = null
+        ui.selectedNodeId = node.id
+        ui.focusedNodeId = node.id
+        ui.descEditingNodeId = null
+        ui.resizingImageNodeId = null
     }
 
     /** 回车。对照官方 handleEnter（vendors js）：
@@ -944,9 +870,9 @@ fun EditorScreen(
                 val created = insertAt(base.id, 0, "")
                 if (base.isTodo) repo.updateNode(created.copy(isTodo = true))
                 repo.refreshDocStats(docId)
-                selectedNodeId = created.id
-                focusedNodeId = created.id
-                focusAtEndNodeId = created.id
+                ui.selectedNodeId = created.id
+                ui.focusedNodeId = created.id
+                ui.focusAtEndNodeId = created.id
                 return@launch
             }
 
@@ -981,16 +907,16 @@ fun EditorScreen(
                 )
                 repo.refreshDocStats(docId)
                 if (s0 == 0 && e0 == 0) {
-                    selectedNodeId = created.id
-                    focusedNodeId = created.id
-                    focusAtEndNodeId = created.id
+                    ui.selectedNodeId = created.id
+                    ui.focusedNodeId = created.id
+                    ui.focusAtEndNodeId = created.id
                 } else {
                     // 光标落到原节点开头；输入框还在这个节点上，直接改它的内容和光标。
                     activeEdit.pending[base.id] = after
                     activeEdit.value = TextFieldValue(after, TextRange(0))
                     activeEdit.nodeId = base.id
-                    selectedNodeId = base.id
-                    focusedNodeId = base.id
+                    ui.selectedNodeId = base.id
+                    ui.focusedNodeId = base.id
                 }
                 return@launch
             }
@@ -1003,9 +929,9 @@ fun EditorScreen(
             val created = if (hasOpenChildren) insertAt(base.id, 0, "") else insertAt(base.parentId, selfIdx + 1, "")
             if (base.isTodo) repo.updateNode(created.copy(isTodo = true))
             repo.refreshDocStats(docId)
-            selectedNodeId = created.id
-            focusedNodeId = created.id
-            focusAtEndNodeId = created.id
+            ui.selectedNodeId = created.id
+            ui.focusedNodeId = created.id
+            ui.focusAtEndNodeId = created.id
         }
     }
 
@@ -1034,7 +960,7 @@ fun EditorScreen(
         if (isFocusRoot) {
             // 聚焦页的根节点（本页标题行）：只有完全空才删，删后回到上一级（顶级则回全部）。
             if (hasChildren || hasExtra || live.isNotEmpty()) return
-            lastDeleteAt = System.currentTimeMillis()
+            ui.lastDeleteAt = System.currentTimeMillis()
             val tops = allNodes.filter { it.parentId == null }.sortedBy { it.order }
             val i = tops.indexOfFirst { it.id == cur.id }
             val topPrev = if (parentId == null) (if (i > 0) tops[i - 1] else tops.getOrNull(i + 1)) else null
@@ -1044,22 +970,22 @@ fun EditorScreen(
                 repo.deleteNode(cur)
                 repo.refreshDocStats(docId)
                 focusRootId = parentId
-                selectedNodeId = topPrev?.id ?: parentId
-                focusedNodeId = topPrev?.id ?: parentId
-                focusAtEndNodeId = topPrev?.id ?: parentId
+                ui.selectedNodeId = topPrev?.id ?: parentId
+                ui.focusedNodeId = topPrev?.id ?: parentId
+                ui.focusAtEndNodeId = topPrev?.id ?: parentId
             }
             return
         }
 
         if (prevSib != null) {
             if (hasChildren || hasExtra) return
-            lastDeleteAt = System.currentTimeMillis()
+            ui.lastDeleteAt = System.currentTimeMillis()
             if (live.isEmpty()) {
                 // 空节点：删掉，光标到上一个可见节点末尾。先交焦点、再删库。
                 if (prev != null) {
-                    selectedNodeId = prev.id
-                    focusedNodeId = prev.id
-                    focusAtEndNodeId = prev.id
+                    ui.selectedNodeId = prev.id
+                    ui.focusedNodeId = prev.id
+                    ui.focusAtEndNodeId = prev.id
                 }
                 scope.launch {
                     pushSnapshot()
@@ -1069,9 +995,9 @@ fun EditorScreen(
                 }
             } else {
                 // 有字：并到上一个兄弟末尾，光标停在接缝（= 原来上一个兄弟文字末尾）。
-                selectedNodeId = prevSib.id
-                focusedNodeId = prevSib.id
-                focusAtEndNodeId = prevSib.id
+                ui.selectedNodeId = prevSib.id
+                ui.focusedNodeId = prevSib.id
+                ui.focusAtEndNodeId = prevSib.id
                 scope.launch {
                     pushSnapshot()
                     val prevText = activeEdit.pending[prevSib.id] ?: prevSib.text
@@ -1087,11 +1013,11 @@ fun EditorScreen(
 
         // 没有上一个兄弟：只有完全空的节点才删。
         if (hasChildren || hasExtra || live.isNotEmpty()) return
-        lastDeleteAt = System.currentTimeMillis()
+        ui.lastDeleteAt = System.currentTimeMillis()
         if (parentId != null && prev != null) {
-            selectedNodeId = prev.id
-            focusedNodeId = prev.id
-            focusAtEndNodeId = prev.id
+            ui.selectedNodeId = prev.id
+            ui.focusedNodeId = prev.id
+            ui.focusAtEndNodeId = prev.id
         }
         scope.launch {
             pushSnapshot()
@@ -1100,8 +1026,8 @@ fun EditorScreen(
             repo.refreshDocStats(docId)
             if (parentId == null) {
                 // 顶级第一个节点：光标回到标题（官方 titleEditor.focus）。
-                selectedNodeId = null
-                focusedNodeId = null
+                ui.selectedNodeId = null
+                ui.focusedNodeId = null
                 var n = 0
                 while (n < 10 && runCatching { titleFocus.requestFocus() }.isFailure) {
                     delay(50)
@@ -1114,12 +1040,12 @@ fun EditorScreen(
     fun exitEditor() {
         // 只等防抖保存真正需要的时间：上次敲字超过 600ms，防抖早已落盘，立即返回；
         // 刚敲过字才等剩余时间（最多 600ms），保证最后一笔不丢。
-        val waitMs = (600L - (System.currentTimeMillis() - lastEditAt)).coerceIn(0L, 600L)
+        val waitMs = (600L - (System.currentTimeMillis() - ui.lastEditAt)).coerceIn(0L, 600L)
         scope.launch {
             if (waitMs > 0) delay(waitMs)
             val d = repo.getDoc(docId)
             if (d != null) {
-                if (titleText != d.title) repo.updateDoc(d.copy(title = titleText))
+                if (ui.titleText != d.title) repo.updateDoc(d.copy(title = ui.titleText))
                 repo.refreshDocStats(docId)
                 repo.saveVersion(repo.getDoc(docId) ?: d)
             }
@@ -1159,19 +1085,17 @@ fun EditorScreen(
     }
 
     // ---------- 图片选择 ----------
-    var pendingImageNodeId by remember { mutableStateOf<String?>(null) }
     // 官方上传图片流程：自绘相册页（相机胶卷 / 拍摄 / 预览 / 编辑 / 已完成）。
-    var showImagePicker by remember { mutableStateOf(false) }
-    if (showImagePicker) {
+    if (ui.showImagePicker) {
         ImagePickerFlow(
             onDismiss = {
-                showImagePicker = false
-                pendingImageNodeId = null
+                ui.showImagePicker = false
+                ui.pendingImageNodeId = null
             },
             onDone = { paths ->
-                showImagePicker = false
-                val nid = pendingImageNodeId
-                pendingImageNodeId = null
+                ui.showImagePicker = false
+                val nid = ui.pendingImageNodeId
+                ui.pendingImageNodeId = null
                 if (nid != null && paths.isNotEmpty()) {
                     scope.launch {
                         val n = repo.nodesOfNow(docId).firstOrNull { it.id == nid }
@@ -1187,8 +1111,8 @@ fun EditorScreen(
                             repo.refreshDocStats(docId)
                         }
                         // 上传后光标回到该节点标题框（圆点后面直接打字）。
-                        selectedNodeId = nid
-                        focusedNodeId = nid
+                        ui.selectedNodeId = nid
+                        ui.focusedNodeId = nid
                     }
                 }
             }
@@ -1197,8 +1121,8 @@ fun EditorScreen(
 
     // ---------- 文件（附件）选择：官方“文件”面板 → 选择文件，最大 50M ----------
     val attachPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        val nid = attachPickNode?.id
-        attachPickNode = null
+        val nid = ui.attachPickNode?.id
+        ui.attachPickNode = null
         if (uri == null || nid == null) return@rememberLauncherForActivityResult
         scope.launch(Dispatchers.IO) {
             val name = com.xiaobu.app.util.Attachments.displayName(context, uri)
@@ -1225,8 +1149,8 @@ fun EditorScreen(
             if (n != null) {
                 val list = com.xiaobu.app.util.Attachments.decode(n.attachments) + item
                 repo.updateNode(n.copy(attachments = com.xiaobu.app.util.Attachments.encode(list)))
-                edited = true
-                withContext(Dispatchers.Main) { attachNode = n.copy(attachments = com.xiaobu.app.util.Attachments.encode(list)) }
+                ui.edited = true
+                withContext(Dispatchers.Main) { ui.attachNode = n.copy(attachments = com.xiaobu.app.util.Attachments.encode(list)) }
             }
         }
     }
@@ -1239,22 +1163,22 @@ fun EditorScreen(
             val fresh = repo.nodesOfNow(docId).firstOrNull { it.id == node.id } ?: node
             repo.updateNode(fresh.copy(attachments = json.ifBlank { null }))
             com.xiaobu.app.util.Attachments.file(context, item).delete()
-            edited = true
-            attachNode = fresh.copy(attachments = json)
-            previewAttachment = null
+            ui.edited = true
+            ui.attachNode = fresh.copy(attachments = json)
+            ui.previewAttachment = null
         }
     }
 
     // ---------- 图片类导出：先进预览页（官方 editor_export_fragment_layout） ----------
     fun openImagePreview(kind: String) {
-        val d = doc ?: return
+        val d = ui.doc ?: return
         val mode = if (kind == "mindmap") "mindimage" else kind
         val pTitle = if (mode == "mindimage") "思维导图图片" else "大纲图片"
-        exportPreview = ExportPreviewState(pTitle, null, mode)
+        ui.exportPreview = ExportPreviewState(pTitle, null, mode)
         scope.launch {
             try {
                 val files = withContext(Dispatchers.IO) {
-                    val src = if (exportHideCloze) applyHideCloze(allNodes) else allNodes
+                    val src = if (ui.exportHideCloze) applyHideCloze(allNodes) else allNodes
                     when (mode) {
                         "longimage" -> listOf(ExportUtil.exportLongImage(context, d, src))
                         "multiimage" -> com.xiaobu.app.util.ExportMore.exportMultiImageFiles(context, d, src)
@@ -1267,9 +1191,9 @@ fun EditorScreen(
                         )
                     }
                 }
-                exportPreview = ExportPreviewState(pTitle, files, mode)
+                ui.exportPreview = ExportPreviewState(pTitle, files, mode)
             } catch (e: Exception) {
-                exportPreview = null
+                ui.exportPreview = null
                 toast("导出失败，请稍后重试！")
             }
         }
@@ -1277,7 +1201,7 @@ fun EditorScreen(
 
     // ---------- 导出 ----------
     fun doExport(kind: String) {
-        val d = doc ?: return
+        val d = ui.doc ?: return
         if (kind == "text") {
             // 分享为文本：直接走系统分享面板，不生成文件。
             shareText(context, ExportUtil.buildMarkdown(d, allNodes), "分享文本")
@@ -1290,7 +1214,7 @@ fun EditorScreen(
         scope.launch {
             val (file, mime, title) = withContext(Dispatchers.IO) {
                 // “隐藏全部挖空内容”：PDF 与图片导出时把挖空文字换成方块。
-                val hide = exportHideCloze
+                val hide = ui.exportHideCloze
                 fun src(): List<Node> = if (hide) applyHideCloze(allNodes) else allNodes
                 val docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                 when (kind) {
@@ -1327,7 +1251,7 @@ fun EditorScreen(
 
     /** 添加到桌面（与导图页同款实现）：API 26+ 请求固定快捷方式。 */
     fun addToDesktop() {
-        val d = doc ?: return
+        val d = ui.doc ?: return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             toast("当前系统版本不支持添加到桌面")
             return
@@ -1374,36 +1298,36 @@ fun EditorScreen(
     fun onToolbarKey(key: String) {
         when (key) {
             "font" -> {
-                showStylePanel = !showStylePanel
-                fontExpanded = showStylePanel
+                ui.showStylePanel = !ui.showStylePanel
+                ui.fontExpanded = ui.showStylePanel
             }
             "desc" -> {
                 val n = requireSelected() ?: return
                 // 行内描述编辑：直接在节点标题下方输入，不弹对话框。
                 // 官方 editNote：笔记已聚焦时再点，回到节点正文。
-                if (!multiSelecting) {
-                    val opening = descEditingNodeId != n.id
-                    descEditingNodeId = if (opening) n.id else null
-                    descFlashNodeId = if (opening) n.id else null
+                if (!ui.multiSelecting) {
+                    val opening = ui.descEditingNodeId != n.id
+                    ui.descEditingNodeId = if (opening) n.id else null
+                    ui.descFlashNodeId = if (opening) n.id else null
                 }
             }
             "image" -> {
                 // 官方：不用先打字/先选节点，直接传图；上传后光标回圆点后面打字。
                 val n = selectedNode
-                    ?: allNodes.firstOrNull { it.id == focusedNodeId }
+                    ?: allNodes.firstOrNull { it.id == ui.focusedNodeId }
                     ?: visible.firstOrNull()?.node
                 if (n != null) {
-                    pendingImageNodeId = n.id
-                    showImagePicker = true
+                    ui.pendingImageNodeId = n.id
+                    ui.showImagePicker = true
                 } else {
                     // 文档一个节点都没有：先建一个根节点再挂图。
                     scope.launch {
                         val created = repo.addNode(docId, null, childrenOf(allNodes, null).size, "")
                         repo.refreshDocStats(docId)
-                        selectedNodeId = created.id
-                        focusedNodeId = created.id
-                        pendingImageNodeId = created.id
-                        showImagePicker = true
+                        ui.selectedNodeId = created.id
+                        ui.focusedNodeId = created.id
+                        ui.pendingImageNodeId = created.id
+                        ui.showImagePicker = true
                     }
                 }
             }
@@ -1432,24 +1356,24 @@ fun EditorScreen(
             "tag" -> {
                 val n = requireSelected() ?: return
                 // 官方 # 是行内联想；光标在笔记里时正文没有触发位置，退回原来的选择面板。
-                if (descEditingNodeId != null) tagPickerNode = n
-                else if (mention?.kind == '#') { mention = null; mentionQuery = "" }
-                else { mentionToken++; mentionQuery = ""; mention = MentionReq(n.id, '#', mentionToken) }
+                if (ui.descEditingNodeId != null) ui.tagPickerNode = n
+                else if (ui.mention?.kind == '#') { ui.mention = null; ui.mentionQuery = "" }
+                else { ui.mentionToken++; ui.mentionQuery = ""; ui.mention = MentionReq(n.id, '#', ui.mentionToken) }
             }
             "link" -> {
                 val n = requireSelected() ?: return
-                linkNode = n
+                ui.linkNode = n
             }
             "icon" -> {
                 val n = requireSelected() ?: return
-                emojiPickerNode = n
+                ui.emojiPickerNode = n
             }
             // 官方 @ 按钮：引用一篇文档（editor_at_tag_panel_layout）。
             "quote" -> {
                 val n = requireSelected() ?: return
-                if (descEditingNodeId != null) refPickerNode = n
-                else if (mention?.kind == '@') { mention = null; mentionQuery = "" }
-                else { mentionToken++; mentionQuery = ""; mention = MentionReq(n.id, '@', mentionToken) }
+                if (ui.descEditingNodeId != null) ui.refPickerNode = n
+                else if (ui.mention?.kind == '@') { ui.mention = null; ui.mentionQuery = "" }
+                else { ui.mentionToken++; ui.mentionQuery = ""; ui.mention = MentionReq(n.id, '@', ui.mentionToken) }
             }
             "delete" -> {
                 val n = requireSelected() ?: return
@@ -1474,8 +1398,8 @@ fun EditorScreen(
 
     fun onStyleKey(key: String) {
         // 多选模式：样式批量应用到全部选中节点；否则只应用到当前选中节点。
-        val targets = if (multiSelecting) {
-            allNodes.filter { it.id in multiSelected }
+        val targets = if (ui.multiSelecting) {
+            allNodes.filter { it.id in ui.multiSelected }
         } else {
             val n = requireSelected() ?: return
             listOf(n)
@@ -1492,7 +1416,7 @@ fun EditorScreen(
                 "strike" -> targets.forEach { repo.updateNode(it.copy(strike = !it.strike)) }
                 "highlight" -> targets.forEach { repo.updateNode(it.copy(highlight = !it.highlight)) }
                 "title" -> targets.forEach { repo.updateNode(it.copy(isTitle = !it.isTitle)) }
-                "color" -> showColorRow = !showColorRow
+                "color" -> ui.showColorRow = !ui.showColorRow
             }
         }
     }
@@ -1511,34 +1435,34 @@ fun EditorScreen(
 
     /** 进入节点多选（对照官方 090005–091004）：长按行右侧灰色槽栏（或圆点 / ⋯ 菜单“多选”）进入。 */
     fun enterMultiSelect(nodeId: String?) {
-        multiSelecting = true
-        multiSelected = if (nodeId != null) subtreeIds(nodeId) else emptySet()
-        showStylePanel = false
-        fontExpanded = false
-        showMarkerPopup = false
-        showHeadingPopup = false
+        ui.multiSelecting = true
+        ui.multiSelected = if (nodeId != null) subtreeIds(nodeId) else emptySet()
+        ui.showStylePanel = false
+        ui.fontExpanded = false
+        ui.showMarkerPopup = false
+        ui.showHeadingPopup = false
     }
 
     fun exitMultiSelect() {
-        multiSelecting = false
-        multiSelected = emptySet()
-        showStylePanel = false
-        showMarkerPopup = false
-        showHeadingPopup = false
+        ui.multiSelecting = false
+        ui.multiSelected = emptySet()
+        ui.showStylePanel = false
+        ui.showMarkerPopup = false
+        ui.showHeadingPopup = false
     }
 
     // 系统返回（侧滑 / 返回键）：按官方逻辑一层一层退——先退出当前的临时操作（图片调大小、笔记编辑、
     // 节点多选、查找替换栏），都没有了才退出文档回到列表。
     BackHandler {
         when {
-            resizingImageNodeId != null -> resizingImageNodeId = null
-            descEditingNodeId != null -> descEditingNodeId = null
-            multiSelecting -> exitMultiSelect()
+            ui.resizingImageNodeId != null -> ui.resizingImageNodeId = null
+            ui.descEditingNodeId != null -> ui.descEditingNodeId = null
+            ui.multiSelecting -> exitMultiSelect()
             showSearch -> {
                 showSearch = false
                 searchQuery = ""
-                searchMatches = emptyList()
-                searchMatchIndex = 0
+                ui.searchMatches = emptyList()
+                ui.searchMatchIndex = 0
                 searchReplaceMode = false
             }
             else -> exitEditor()
@@ -1547,7 +1471,7 @@ fun EditorScreen(
 
     fun toggleMultiSelect(nodeId: String) {
         val ids = subtreeIds(nodeId)
-        multiSelected = if (nodeId in multiSelected) multiSelected - ids else multiSelected + ids
+        ui.multiSelected = if (nodeId in ui.multiSelected) ui.multiSelected - ids else ui.multiSelected + ids
     }
 
     /** 节点在大纲中的深度（根级 0）：沿 parentId 上溯，带环保护。 */
@@ -1614,19 +1538,19 @@ fun EditorScreen(
 
     /** 下一个（官方）：节点下标 +1，到头回第一个。 */
     fun goToNextMatch() {
-        if (searchMatches.isEmpty()) return
-        val next = if (searchMatchIndex + 1 < searchMatches.size) searchMatchIndex + 1 else 0
-        searchMatchIndex = next
-        jumpToMatch(searchMatches[next])
+        if (ui.searchMatches.isEmpty()) return
+        val next = if (ui.searchMatchIndex + 1 < ui.searchMatches.size) ui.searchMatchIndex + 1 else 0
+        ui.searchMatchIndex = next
+        jumpToMatch(ui.searchMatches[next])
     }
 
     /** 上一个（官方逻辑原样：下标 -1 若 >0 就用，否则跳到最后一个）。 */
     fun goToPrevMatch() {
-        if (searchMatches.isEmpty()) return
-        val v = searchMatchIndex - 1
-        val prev = if (v > 0) v else searchMatches.size - 1
-        searchMatchIndex = prev
-        jumpToMatch(searchMatches[prev])
+        if (ui.searchMatches.isEmpty()) return
+        val v = ui.searchMatchIndex - 1
+        val prev = if (v > 0) v else ui.searchMatches.size - 1
+        ui.searchMatchIndex = prev
+        jumpToMatch(ui.searchMatches[prev])
     }
 
     /**
@@ -1634,22 +1558,22 @@ fun EditorScreen(
      * 没有结果 / 只读 / 关键字为空 → 提示“没有可替换的内容”。替换后结果刷新，下标回到第一个。
      */
     fun replaceCurrentMatch() {
-        val match = searchMatches.getOrNull(searchMatchIndex)
+        val match = ui.searchMatches.getOrNull(ui.searchMatchIndex)
         if (readOnly || match == null || searchQuery.isEmpty()) { toast("没有可替换的内容"); return }
         scope.launch {
             pushSnapshot()
             val node = allNodes.firstOrNull { it.id == match.nodeId } ?: return@launch
-            val t = replaceFirstIgnoreCase(node.text, searchQuery, replaceText)
+            val t = replaceFirstIgnoreCase(node.text, searchQuery, ui.replaceText)
             if (t != null) {
                 repo.updateNode(node.copy(text = t))
             } else {
-                val d = replaceFirstIgnoreCase(node.desc, searchQuery, replaceText)
+                val d = replaceFirstIgnoreCase(node.desc, searchQuery, ui.replaceText)
                 if (d != null) repo.updateNode(node.copy(desc = d))
             }
             repo.refreshDocStats(docId)
             delay(150)
-            searchMatches = findMatches(repo.nodesOfNow(docId), searchQuery)
-            searchMatchIndex = 0
+            ui.searchMatches = findMatches(repo.nodesOfNow(docId), searchQuery)
+            ui.searchMatchIndex = 0
         }
     }
 
@@ -1658,24 +1582,24 @@ fun EditorScreen(
      * 关键字与替换内容完全相同时什么都不做；没有结果 / 只读 → 提示“没有可替换的内容”。
      */
     fun replaceAllMatches() {
-        if (readOnly || searchMatches.isEmpty() || searchQuery.isEmpty()) { toast("没有可替换的内容"); return }
-        if (searchQuery == replaceText) return
+        if (readOnly || ui.searchMatches.isEmpty() || searchQuery.isEmpty()) { toast("没有可替换的内容"); return }
+        if (searchQuery == ui.replaceText) return
         scope.launch {
             pushSnapshot()
-            val ids = searchMatches.map { it.nodeId }.toSet()
+            val ids = ui.searchMatches.map { it.nodeId }.toSet()
             for (n in allNodes) {
                 if (n.id !in ids) continue
                 repo.updateNode(
                     n.copy(
-                        text = n.text.replace(searchQuery, replaceText, ignoreCase = true),
-                        desc = n.desc.replace(searchQuery, replaceText, ignoreCase = true)
+                        text = n.text.replace(searchQuery, ui.replaceText, ignoreCase = true),
+                        desc = n.desc.replace(searchQuery, ui.replaceText, ignoreCase = true)
                     )
                 )
             }
             repo.refreshDocStats(docId)
             delay(150)
-            searchMatches = findMatches(repo.nodesOfNow(docId), searchQuery)
-            searchMatchIndex = 0
+            ui.searchMatches = findMatches(repo.nodesOfNow(docId), searchQuery)
+            ui.searchMatchIndex = 0
         }
     }
 
@@ -1683,12 +1607,12 @@ fun EditorScreen(
     fun onSearchQueryChange(query: String) {
         searchQuery = query
         if (query.isEmpty()) {
-            searchMatches = emptyList()
-            searchMatchIndex = 0
+            ui.searchMatches = emptyList()
+            ui.searchMatchIndex = 0
         } else {
             val matches = findMatches(allNodes, query)
-            searchMatches = matches
-            searchMatchIndex = 0
+            ui.searchMatches = matches
+            ui.searchMatchIndex = 0
             if (matches.isNotEmpty()) jumpToMatch(matches[0])
         }
     }
@@ -1696,19 +1620,19 @@ fun EditorScreen(
     // 搜索态与节点内容变化时重算匹配（替换/改写后保持列表最新），下标越界时收敛。
     LaunchedEffect(allNodes, searchQuery) {
         if (searchQuery.isEmpty()) {
-            if (searchMatches.isNotEmpty()) searchMatches = emptyList()
-            if (searchMatchIndex != 0) searchMatchIndex = 0
+            if (ui.searchMatches.isNotEmpty()) ui.searchMatches = emptyList()
+            if (ui.searchMatchIndex != 0) ui.searchMatchIndex = 0
         } else {
             val fresh = findMatches(allNodes, searchQuery)
             // 官方：每次结果刷新，当前下标都回到第一个。
-            if (fresh != searchMatches) { searchMatches = fresh; searchMatchIndex = 0 }
+            if (fresh != ui.searchMatches) { ui.searchMatches = fresh; ui.searchMatchIndex = 0 }
         }
     }
 
     // ---------- 官方加载页（editor_document_loading）----------
-    if (doc == null || !nodesLoaded) {
+    if (ui.doc == null || !nodesLoaded) {
         com.xiaobu.app.ui.widgets.DocLoadingPage(
-            failed = docMissing,
+            failed = ui.docMissing,
             failTip = "无法打开该文档\n文档可能已被删除",
             onBack = { exitEditor() }
         )
@@ -1810,8 +1734,8 @@ fun EditorScreen(
                                     ) {
                                         showSearch = false
                                         searchQuery = ""
-                                        searchMatches = emptyList()
-                                        searchMatchIndex = 0
+                                        ui.searchMatches = emptyList()
+                                        ui.searchMatchIndex = 0
                                         searchReplaceMode = false
                                     },
                                 contentAlignment = Alignment.Center
@@ -1835,8 +1759,8 @@ fun EditorScreen(
                                 Box(Modifier.width(1.dp).height(16.dp).background(sepColor))
                                 BasicTextField(
                                     cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.text),
-                                    value = replaceText,
-                                    onValueChange = { replaceText = it },
+                                    value = ui.replaceText,
+                                    onValueChange = { ui.replaceText = it },
                                     singleLine = true,
                                     textStyle = TextStyle(color = palette.text, fontSize = 14.sp),
                                     modifier = Modifier
@@ -1947,7 +1871,7 @@ fun EditorScreen(
                             }
                         },
                         actions = {
-                            if (multiSelecting) {
+                            if (ui.multiSelecting) {
                                 // 节点多选顶栏（对照官方 090046）：15sp、字距 -0.65sp、项间约 14dp、右边距 20dp。
                                 Row(
                                     Modifier.padding(end = 14.dp),
@@ -1956,11 +1880,11 @@ fun EditorScreen(
                                 ) {
                                     val topActions: List<Pair<String, () -> Unit>> = listOf(
                                         "全选" to {
-                                            multiSelected = visible.flatMap { subtreeIds(it.node.id) }.toSet()
+                                            ui.multiSelected = visible.flatMap { subtreeIds(it.node.id) }.toSet()
                                         },
                                         "反选" to {
-                                            val keep = visible.map { it.node.id }.filter { it !in multiSelected }
-                                            multiSelected = keep.flatMap { subtreeIds(it) }.toSet()
+                                            val keep = visible.map { it.node.id }.filter { it !in ui.multiSelected }
+                                            ui.multiSelected = keep.flatMap { subtreeIds(it) }.toSet()
                                         },
                                         "退出" to { exitMultiSelect() }
                                     )
@@ -1990,7 +1914,7 @@ fun EditorScreen(
                                 }) {
                                     OutlineGlyph(tint = barInk, glyphSize = 24.dp)
                                 }
-                                BarButton(36.dp, "更多", { showMenu = true }) {
+                                BarButton(36.dp, "更多", { ui.showMenu = true }) {
                                     DotsGlyph(color = barInk, radius = 1.65.dp, spacing = 7.35.dp)
                                 }
                             }
@@ -2005,13 +1929,13 @@ fun EditorScreen(
                     val nd = selectedNode
                     // 官方字体样式栏：粗体 / 斜体 / 下划线 / 删除线 / 荧光笔 / 文字颜色 / 标题（按自定义页隐藏项过滤）。
                     // 官方 note 状态表：光标在笔记里时荧光笔 / 文字颜色 / 标题 = hide。
-                    val inNote = descEditingNodeId != null && descEditingNodeId == nd?.id
+                    val inNote = ui.descEditingNodeId != null && ui.descEditingNodeId == nd?.id
                     val fbOrder = subKeys.filterNot {
                         inNote && it in setOf("highlight", "textcolor", "heading")
                     }
                     fun anchorOf(k: String) = fbOrder.indexOf(k).coerceAtLeast(0)
                     fun apply(change: (Node) -> Node) {
-                        val targets = if (multiSelecting) allNodes.filter { it.id in multiSelected }
+                        val targets = if (ui.multiSelecting) allNodes.filter { it.id in ui.multiSelected }
                         else listOfNotNull(requireSelected())
                         scope.launch { targets.forEach { repo.updateNode(change(it)) } }
                     }
@@ -2031,43 +1955,43 @@ fun EditorScreen(
                                 // 官方：点一下切换荧光笔；刚打开时同时弹出颜色条，关掉时收起。
                                 onHighlight = {
                                     val on = nd?.highlight == true
-                                    if (nd != null || multiSelecting) {
+                                    if (nd != null || ui.multiSelecting) {
                                         apply { it.copy(highlight = !on) }
-                                        showHlBar = !on
-                                        showColorRow = false
-                                        showSizeBar = false
+                                        ui.showHlBar = !on
+                                        ui.showColorRow = false
+                                        ui.showSizeBar = false
                                     }
                                 },
-                                onHighlightLong = { showHlBar = !showHlBar; showColorRow = false; showSizeBar = false },
+                                onHighlightLong = { ui.showHlBar = !ui.showHlBar; ui.showColorRow = false; ui.showSizeBar = false },
                                 // 官方：点一下套默认红 #dc2d1e 并弹出 6 色条，再点清除颜色。
                                 onColor = {
                                     val on = (nd?.textColor ?: 0) != 0
-                                    if (nd != null || multiSelecting) {
+                                    if (nd != null || ui.multiSelecting) {
                                         apply { it.copy(textColor = if (on) 0 else 0xFFDC2D1E.toInt()) }
-                                        showColorRow = !on
-                                        showHlBar = false
-                                        showSizeBar = false
+                                        ui.showColorRow = !on
+                                        ui.showHlBar = false
+                                        ui.showSizeBar = false
                                     }
                                 },
-                                onColorLong = { showColorRow = !showColorRow; showHlBar = false; showSizeBar = false },
-                                onSize = { showSizeBar = !showSizeBar; showHlBar = false; showColorRow = false },
-                                highlightOpen = showHlBar, colorOpen = showColorRow, sizeOpen = showSizeBar
+                                onColorLong = { ui.showColorRow = !ui.showColorRow; ui.showHlBar = false; ui.showSizeBar = false },
+                                onSize = { ui.showSizeBar = !ui.showSizeBar; ui.showHlBar = false; ui.showColorRow = false },
+                                highlightOpen = ui.showHlBar, colorOpen = ui.showColorRow, sizeOpen = ui.showSizeBar
                             )
-                            if (showHlBar || showColorRow || showSizeBar) {
+                            if (ui.showHlBar || ui.showColorRow || ui.showSizeBar) {
                                 FloatingAbove {
                                     Column {
                                     // 官方：弹出条是悬浮窗，贴在被点按钮上方、左边对齐，不推挤正文。
-                                    if (showHlBar) {
+                                    if (ui.showHlBar) {
                                         HighlightPopupRow(anchorOf("highlight"), nd?.highlight == true, nd?.hlColor ?: 0) { idx ->
                                             apply { it.copy(hlColor = idx.coerceAtMost(HighlightStyles.size - 2), highlight = idx != HighlightStyles.size - 1) }
                                         }
                                     }
-                                    if (showColorRow) {
+                                    if (ui.showColorRow) {
                                         ColorPopupRow(anchorOf("textcolor"), nd?.textColor ?: 0) { argb ->
                                             apply { it.copy(textColor = argb) }
                                         }
                                     }
-                                    if (showSizeBar) {
+                                    if (ui.showSizeBar) {
                                         SizePopupRow(anchorOf("heading"), nd?.sizeLevel ?: 0) { lvl ->
                                             apply { it.copy(sizeLevel = lvl) }
                                         }
@@ -2080,7 +2004,7 @@ fun EditorScreen(
                 }
                 Column(Modifier.background(palette.surface)) {
                     when {
-                        multiSelecting -> {
+                        ui.multiSelecting -> {
                             // 节点多选底部栏（对照官方 090046–091004 实测，密度 3.0）：
                             // 浅灰 #F5F5F5、高 44dp、顶边 0.67dp #EAEAEA；左侧 5 个 48dp 按钮（Aa / 待办 / 编号 / 复制 / 删除），
                             // 竖分隔线（#CFCFCF，通高）后固定右侧 2 个 44dp 按钮（降级 / 升级）。
@@ -2088,17 +2012,17 @@ fun EditorScreen(
                             val barLine = if (palette.isDark) palette.divider else Color(0xFFEAEAEA)
                             val pillBg = if (palette.isDark) palette.divider else Color(0xFFCFCFCF)
                             val barInk = if (palette.isDark) palette.icon else Color(0xFF1D1D1F)
-                            val selNodes = allNodes.filter { it.id in multiSelected }
+                            val selNodes = allNodes.filter { it.id in ui.multiSelected }
                             val firstSel = selNodes.firstOrNull()
                             // 选区的“根”：父节点不在选区内的节点（按文档顺序）。删除/复制/升降级只对根操作，子树随根走。
                             val selRoots = visible.map { it.node }.filter {
-                                it.id in multiSelected && (it.parentId == null || it.parentId !in multiSelected)
+                                it.id in ui.multiSelected && (it.parentId == null || it.parentId !in ui.multiSelected)
                             }
                             val topLine: Modifier.() -> Modifier = {
                                 drawBehind { drawRect(barLine, Offset.Zero, Size(size.width, 0.67.dp.toPx())) }
                             }
-                            if (showStylePanel) {
-                                if (showColorRow) {
+                            if (ui.showStylePanel) {
+                                if (ui.showColorRow) {
                                     Row(
                                         Modifier.fillMaxWidth().background(barBg).topLine().padding(start = 14.dp, top = 8.dp, bottom = 8.dp)
                                     ) {
@@ -2127,7 +2051,7 @@ fun EditorScreen(
                                         }
                                     }
                                 }
-                                if (showHlBar) {
+                                if (ui.showHlBar) {
                                     HighlightStyleBar(firstSel?.hlColor ?: 0) { idx ->
                                         scope.launch {
                                             selNodes.forEach {
@@ -2144,7 +2068,7 @@ fun EditorScreen(
                                         .height(44.dp)
                                         .background(barBg)
                                         .topLine()
-                                        .onGloballyPositioned { fmtBarBounds = it.boundsInWindow() }
+                                        .onGloballyPositioned { ui.fmtBarBounds = it.boundsInWindow() }
                                         .padding(start = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -2164,22 +2088,22 @@ fun EditorScreen(
                                         Text("S", fontSize = 21.sp, textDecoration = TextDecoration.LineThrough,
                                             color = if (firstSel?.strike == true) XiaobuColors.Primary else barInk)
                                     }
-                                    MultiBarBtn(41.dp, showHlBar, pillBg, { onStyleKey("highlight") }, onLongClick = {
-                                        showHlBar = !showHlBar
-                                        showColorRow = false
+                                    MultiBarBtn(41.dp, ui.showHlBar, pillBg, { onStyleKey("highlight") }, onLongClick = {
+                                        ui.showHlBar = !ui.showHlBar
+                                        ui.showColorRow = false
                                     }) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             Icon(Icons.Outlined.Highlight, contentDescription = "荧光笔", tint = barInk, modifier = Modifier.size(20.dp))
                                             Box(Modifier.width(20.dp).height(2.dp).background(Color(0xFFFFEB3B)))
                                         }
                                     }
-                                    MultiBarBtn(41.dp, showColorRow, pillBg, { onStyleKey("color"); showHlBar = false }) {
+                                    MultiBarBtn(41.dp, ui.showColorRow, pillBg, { onStyleKey("color"); ui.showHlBar = false }) {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text("A", fontSize = 18.sp, color = barInk)
                                             Box(Modifier.width(16.dp).height(2.dp).background(Color(0xFFEF042A)))
                                         }
                                     }
-                                    MultiBarBtn(41.dp, showHeadingPopup, pillBg, { showHeadingPopup = !showHeadingPopup }) {
+                                    MultiBarBtn(41.dp, ui.showHeadingPopup, pillBg, { ui.showHeadingPopup = !ui.showHeadingPopup }) {
                                         Text("H₁", fontSize = 20.sp, fontWeight = FontWeight.Light, color = barInk)
                                     }
                                 }
@@ -2196,11 +2120,11 @@ fun EditorScreen(
                                         .padding(start = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    MultiBarBtn(48.dp, showStylePanel, pillBg, {
-                                        showStylePanel = !showStylePanel
-                                        fontExpanded = showStylePanel
-                                        showMarkerPopup = false
-                                        showHeadingPopup = false
+                                    MultiBarBtn(48.dp, ui.showStylePanel, pillBg, {
+                                        ui.showStylePanel = !ui.showStylePanel
+                                        ui.fontExpanded = ui.showStylePanel
+                                        ui.showMarkerPopup = false
+                                        ui.showHeadingPopup = false
                                     }) {
                                         Text("Aa", fontSize = 20.sp, fontWeight = FontWeight.Light, color = barInk)
                                     }
@@ -2212,15 +2136,15 @@ fun EditorScreen(
                                                 repo.updateNode(it.copy(isTodo = !allTodo, todoDone = if (allTodo) false else it.todoDone))
                                             }
                                         }
-                                        showMarkerPopup = false
-                                        showHeadingPopup = false
+                                        ui.showMarkerPopup = false
+                                        ui.showHeadingPopup = false
                                     }) {
                                         Icon(Icons.Outlined.CheckBox, contentDescription = "待办", tint = barInk, modifier = Modifier.size(24.dp))
                                     }
                                     // 编号：弹出 数字 / 中文数字 / 罗马数字 / 英文字母（沿用键盘工具条同一个编号弹窗，多选时应用到全部选中节点）。
-                                    MultiBarBtn(48.dp, showMarkerPopup, pillBg, {
-                                        showMarkerPopup = !showMarkerPopup
-                                        showHeadingPopup = false
+                                    MultiBarBtn(48.dp, ui.showMarkerPopup, pillBg, {
+                                        ui.showMarkerPopup = !ui.showMarkerPopup
+                                        ui.showHeadingPopup = false
                                     }) {
                                         Icon(Icons.Outlined.FormatListNumbered, contentDescription = "编号", tint = barInk, modifier = Modifier.size(24.dp))
                                     }
@@ -2259,23 +2183,23 @@ fun EditorScreen(
                                 }
                             }
                         }
-                        titleFocused && !readOnly -> {
+                        ui.titleFocused && !readOnly -> {
                             // 官方：编辑标题时键盘上方不显示底部功能栏（也没有工具条）。
                         }
-                        imeVisible && (focusedNodeId != null || descEditingNodeId != null) && !readOnly -> {
+                        ui.imeVisible && (ui.focusedNodeId != null || ui.descEditingNodeId != null) && !readOnly -> {
                             // 键盘打开且有节点获得焦点：样式面板 + 工具条（对照 G9）。
-                            // focusedNodeId 条件是兜底：退出键盘清焦点后即使 imeVisible
+                            // ui.focusedNodeId 条件是兜底：退出键盘清焦点后即使 ui.imeVisible
                             // 尚未回落，工具条也会立即收起、换回底部胶囊。
-                            mention?.let { m ->
+                            ui.mention?.let { m ->
                                 InlineMentionPanel(
                                     kind = m.kind,
-                                    query = mentionQuery,
+                                    query = ui.mentionQuery,
                                     excludeDocId = docId,
-                                    onPickDoc = { id -> mentionToken++; mentionCommit = MentionCommit(m.nodeId, '@', id, mentionToken) },
-                                    onPickTag = { t -> mentionToken++; mentionCommit = MentionCommit(m.nodeId, '#', t, mentionToken) }
+                                    onPickDoc = { id -> ui.mentionToken++; ui.mentionCommit = MentionCommit(m.nodeId, '@', id, ui.mentionToken) },
+                                    onPickTag = { t -> ui.mentionToken++; ui.mentionCommit = MentionCommit(m.nodeId, '#', t, ui.mentionToken) }
                                 )
                             }
-                            if (showStylePanel) stylePanel()
+                            if (ui.showStylePanel) stylePanel()
                             // 键盘上方工具栏（对照官方 editor_tool_bar_fragment 与 HorizontalAutoScaleScrollableView）：
                             // 顶部 0.5dp 细线；条高 44dp，底色浅 #F5F5F5 / 深 #26282A；
                             // 左侧可横向滚动（左内边距 6dp、右 8dp），每项宽度按官方算法在 41～48dp 间自适应，
@@ -2297,7 +2221,7 @@ fun EditorScreen(
                             //  · 光标在笔记里：插图 / 待办 / 删除 / 复制 / 升降级 = disable；链接、图标 = hide
                             //  · 聚焦到当前钻取根节点：删除 / 复制 / 升降级 = disable
                             //  · 日期提醒（setTaskTime）仅当节点是待办时才显示
-                            val tbEditingNote = descEditingNodeId != null && descEditingNodeId == selectedNode?.id
+                            val tbEditingNote = ui.descEditingNodeId != null && ui.descEditingNodeId == selectedNode?.id
                             val tbIsDrillRoot = selectedNode != null && selectedNode?.id == focusRootId
                             fun tbHidden(key: String): Boolean = when (key) {
                                 // 官方同机截图：光标在描述里时工具栏只剩 Aa/描述/图片/待办/表格/引用…，没有挖空
@@ -2322,7 +2246,7 @@ fun EditorScreen(
                                 // 官方只有 font（字体栏展开）和 editNote（光标在笔记里）带 selected；
                                 // 其余按钮只有 show / disable / hide 三态。
                                 val active = when (key) {
-                                    "font" -> showStylePanel
+                                    "font" -> ui.showStylePanel
                                     // 官方截图：光标在描述里时“描述”按钮没有选中底色（旧版有灰色药丸）。
                                     else -> false
                                 }
@@ -2448,7 +2372,7 @@ fun EditorScreen(
                             }
                         }
                         // 官方：查找 / 替换栏的输入框拿着键盘时，键盘上方什么都不放（没有底部胶囊）。
-                        showSearch && imeVisible -> {}
+                        showSearch && ui.imeVisible -> {}
                         else -> {
                             // 键盘关闭：白色胶囊（对照官方图 061715 实测：宽约 252dp、高约 48dp、
                             // 离底约 12dp；4 个 48dp 按钮、中心距 60dp、图标墨迹约 20dp）。
@@ -2486,8 +2410,8 @@ fun EditorScreen(
                                         readOnly = !readOnly
                                         if (readOnly) {
                                             focusManager.clearFocus()
-                                            focusedNodeId = null
-                                            descEditingNodeId = null
+                                            ui.focusedNodeId = null
+                                            ui.descEditingNodeId = null
                                             toast("进入阅读模式")
                                         } else {
                                             toast("可编辑")
@@ -2501,10 +2425,10 @@ fun EditorScreen(
                                     }
                                     // ③ 展开/折叠：菜单锚定在该按钮上方（对照官方图6）。
                                     IconButton(
-                                        onClick = { showExpandMenu = true },
+                                        onClick = { ui.showExpandMenu = true },
                                         modifier = Modifier
                                             .size(48.dp)
-                                            .onGloballyPositioned { expandButtonBounds = it.boundsInWindow() }
+                                            .onGloballyPositioned { ui.expandButtonBounds = it.boundsInWindow() }
                                     ) {
                                         ExpandCollapseGlyph(tint = barInk, glyphSize = 20.dp)
                                     }
@@ -2525,13 +2449,13 @@ fun EditorScreen(
             // 的用 rememberUpdatedState 包一层、回调里读 .value；局部函数用函数引用包一层。
             // 打字/描述/表格防抖保存不再连带刷统计（统计只在增删节点与退出时刷）。
             val readOnlyRef = rememberUpdatedState(readOnly)
-            val multiSelectingRef = rememberUpdatedState(multiSelecting)
-            val selectedNodeIdRef = rememberUpdatedState(selectedNodeId)
-            val resizingImageNodeIdRef = rememberUpdatedState(resizingImageNodeId)
-            val revealedClozeRef = rememberUpdatedState(revealedCloze)
-            val focusedTableCellRef = rememberUpdatedState(focusedTableCell)
-            val pendingTableRef = rememberUpdatedState(pendingTable)
-            val descEditingNodeIdRef = rememberUpdatedState(descEditingNodeId)
+            val multiSelectingRef = rememberUpdatedState(ui.multiSelecting)
+            val selectedNodeIdRef = rememberUpdatedState(ui.selectedNodeId)
+            val resizingImageNodeIdRef = rememberUpdatedState(ui.resizingImageNodeId)
+            val revealedClozeRef = rememberUpdatedState(ui.revealedCloze)
+            val focusedTableCellRef = rememberUpdatedState(ui.focusedTableCell)
+            val pendingTableRef = rememberUpdatedState(ui.pendingTable)
+            val descEditingNodeIdRef = rememberUpdatedState(ui.descEditingNodeId)
             val allNodesRef = rememberUpdatedState(allNodes)
             val addSiblingAfterRef = rememberUpdatedState(::addSiblingAfter)
             val backspaceEmptyRef = rememberUpdatedState(::backspaceEmpty)
@@ -2552,14 +2476,14 @@ fun EditorScreen(
             val onBackspaceEmptyStable: (Node) -> Unit = remember(backspaceEmptyRef) { { node ->
                 backspaceEmptyRef.value(node)
             } }
-            val onEditStable: () -> Unit = remember { { lastEditAt = System.currentTimeMillis() } }
-            val onFocusAtEndChangeStable: (String?) -> Unit = remember { { id -> focusAtEndNodeId = id } }
+            val onEditStable: () -> Unit = remember { { ui.lastEditAt = System.currentTimeMillis() } }
+            val onFocusAtEndChangeStable: (String?) -> Unit = remember { { id -> ui.focusAtEndNodeId = id } }
             val onFocusStable: (Node) -> Unit = remember(readOnlyRef) { { node ->
                 if (!readOnlyRef.value) {
-                    selectedNodeId = node.id
-                    focusedNodeId = node.id
-                    descEditingNodeId = null
-                    resizingImageNodeId = null
+                    ui.selectedNodeId = node.id
+                    ui.focusedNodeId = node.id
+                    ui.descEditingNodeId = null
+                    ui.resizingImageNodeId = null
                 }
             } }
             val activateNodeRef = rememberUpdatedState(::activateNode)
@@ -2575,8 +2499,8 @@ fun EditorScreen(
             }
             // 快捷键作用在当前获得焦点的节点上（没有焦点时用选中节点）。
             val onShortcutStable: (String) -> Unit = { action ->
-                val n = allNodes.firstOrNull { it.id == focusedNodeId }
-                    ?: allNodes.firstOrNull { it.id == selectedNodeId }
+                val n = allNodes.firstOrNull { it.id == ui.focusedNodeId }
+                    ?: allNodes.firstOrNull { it.id == ui.selectedNodeId }
                 when (action) {
                     "undo" -> undo()
                     "redo" -> redo()
@@ -2584,7 +2508,7 @@ fun EditorScreen(
                     "indent" -> if (n != null) indentNode(n)
                     "outdent" -> if (n != null) outdentNode(n)
                     "bold", "italic", "underline" -> if (n != null) {
-                        selectedNodeId = n.id
+                        ui.selectedNodeId = n.id
                         onStyleKey(action)
                     }
                 }
@@ -2593,7 +2517,7 @@ fun EditorScreen(
                 // 官方：点黑圆心进入该节点的单独编辑页（聚焦），有无子节点都能进；
                 // 折叠/展开改由行尾三角做。
                 if (!readOnlyRef.value) {
-                    descEditingNodeId = null
+                    ui.descEditingNodeId = null
                     focusRootId = node.id
                 }
             } }
@@ -2603,14 +2527,14 @@ fun EditorScreen(
                 // 折叠：子孙缩到 0.2 倍并淡出（ease），其后的行上移补位，动画结束后才真正写库；
                 // 展开：先写库，新出现的子孙从 0.2 倍放大并淡入（ease-out），其后的行从上方滑下。
                 if (!readOnlyRef.value) {
-                    descEditingNodeId = null
+                    ui.descEditingNodeId = null
                     val all = allNodesRef.value
                     if (all.any { it.parentId == node.id }) {
                         val vis = visibleRef.value
                         val i = vis.indexOfFirst { it.node.id == node.id }
                         val plain = foldAnimRef.value != null || i < 0
                         if (plain) {
-                            foldAnim = null
+                            ui.foldAnim = null
                             scope.launch { repo.updateNode(node.copy(collapsed = !node.collapsed)) }
                         } else if (!node.collapsed) {
                             val depth = vis[i].depth
@@ -2622,7 +2546,7 @@ fun EditorScreen(
                             } else {
                                 val fa = FoldAnim(node.id, true, ids, vis.getOrNull(j)?.node?.id)
                                 fa.prepare(listState.layoutInfo, foldDensity)
-                                foldAnim = fa
+                                ui.foldAnim = fa
                                 scope.launch {
                                     fa.progress.animateTo(
                                         1f,
@@ -2633,18 +2557,18 @@ fun EditorScreen(
                                     if (foldAnimRef.value !== fa) return@launch
                                     repo.nodes.getById(node.id)?.let { repo.updateNode(it.copy(collapsed = true)) }
                                     delay(1500)
-                                    if (foldAnimRef.value === fa) foldAnim = null
+                                    if (foldAnimRef.value === fa) ui.foldAnim = null
                                 }
                             }
                         } else {
                             val ids = expandedDescendantIds(all, node.id)
                             val fa = FoldAnim(node.id, false, ids, vis.getOrNull(i + 1)?.node?.id)
                             fa.prepare(listState.layoutInfo, foldDensity)
-                            foldAnim = fa
+                            ui.foldAnim = fa
                             scope.launch {
                                 repo.nodes.getById(node.id)?.let { repo.updateNode(it.copy(collapsed = false)) }
                                 delay(1500)
-                                if (foldAnimRef.value === fa) foldAnim = null
+                                if (foldAnimRef.value === fa) ui.foldAnim = null
                             }
                         }
                     }
@@ -2652,28 +2576,28 @@ fun EditorScreen(
             } }
             val onTextClickEnterTopicStable: (Node) -> Unit = remember(readOnlyRef, selectedNodeIdRef) { { node ->
                 if (!readOnlyRef.value) {
-                    descEditingNodeId = null
+                    ui.descEditingNodeId = null
                     if (node.id != selectedNodeIdRef.value) focusRootId = node.id
                 }
             } }
             val onTodoToggleStable: (Node) -> Unit = remember(scope, repo, readOnlyRef) { { node ->
                 if (!readOnlyRef.value) {
-                    descEditingNodeId = null
+                    ui.descEditingNodeId = null
                     scope.launch { repo.updateNode(node.copy(todoDone = !node.todoDone)) }
                 }
             } }
             val onImageClickStable: (Node) -> Unit = remember(readOnlyRef, resizingImageNodeIdRef) { { node ->
                 if (!readOnlyRef.value) {
-                    descEditingNodeId = null
-                    if (resizingImageNodeIdRef.value == node.id) resizingImageNodeId = null
+                    ui.descEditingNodeId = null
+                    if (resizingImageNodeIdRef.value == node.id) ui.resizingImageNodeId = null
                     else {
-                        resizingImageNodeId = null
-                        fullscreenImage = node
+                        ui.resizingImageNodeId = null
+                        ui.fullscreenImage = node
                     }
                 }
             } }
             val onImageLongPressStable: (Node) -> Unit = remember(readOnlyRef) { { node ->
-                if (!readOnlyRef.value) { descEditingNodeId = null; resizingImageNodeId = node.id }
+                if (!readOnlyRef.value) { ui.descEditingNodeId = null; ui.resizingImageNodeId = node.id }
             } }
             val onImageResizeEndStable: (Node, Float) -> Unit = remember(scope, repo) { { node, widthDp ->
                 scope.launch { repo.updateNode(node.copy(imageWidthDp = widthDp)) }
@@ -2692,7 +2616,7 @@ fun EditorScreen(
             } }
             val onClozeToggleStable: (Node) -> Unit = remember(readOnlyRef, revealedClozeRef) { { node ->
                 if (!readOnlyRef.value) {
-                    revealedCloze = if (revealedClozeRef.value.contains(node.id)) {
+                    ui.revealedCloze = if (revealedClozeRef.value.contains(node.id)) {
                         revealedClozeRef.value - node.id
                     } else {
                         revealedClozeRef.value + node.id
@@ -2701,34 +2625,34 @@ fun EditorScreen(
             } }
             val onTableCellFocusStable: (Node, Int, Int, Boolean) -> Unit = remember(focusedTableCellRef) { { node, r, c, focused ->
                 if (focused) {
-                    focusedTableCell = Triple(node.id, r, c)
-                    focusedNodeId = node.id
-                    selectedNodeId = node.id
-                    descEditingNodeId = null
+                    ui.focusedTableCell = Triple(node.id, r, c)
+                    ui.focusedNodeId = node.id
+                    ui.selectedNodeId = node.id
+                    ui.descEditingNodeId = null
                 } else if (focusedTableCellRef.value?.first == node.id &&
                     focusedTableCellRef.value?.second == r && focusedTableCellRef.value?.third == c
                 ) {
-                    focusedTableCell = null
+                    ui.focusedTableCell = null
                 }
             } }
             val onTableDebouncedStable: (Node, TableData) -> Unit = remember(scope, repo, docId, pendingTableRef) { { node, data ->
                 scope.launch {
                     repo.updateNode(node.copy(tableJson = tableToJson(data)))
-                    if (pendingTableRef.value?.first == node.id) pendingTable = null
+                    if (pendingTableRef.value?.first == node.id) ui.pendingTable = null
                 }
             } }
             val onTableCellChangeStable: (Node, TableData) -> Unit = remember { { node, data ->
-                pendingTable = node.id to data
+                ui.pendingTable = node.id to data
             } }
             val onDescEditStable: (Node) -> Unit = remember(readOnlyRef, multiSelectingRef) { { node ->
                 if (!readOnlyRef.value && !multiSelectingRef.value) {
-                    descEditingNodeId = node.id
+                    ui.descEditingNodeId = node.id
                     // 官方：在笔记里打字时键盘上方也是功能栏，且以该节点为当前节点（插图/待办等置灰）。
-                    selectedNodeId = node.id
+                    ui.selectedNodeId = node.id
                 }
             } }
             val onDescBlurStable: (Node) -> Unit = remember(descEditingNodeIdRef) { { node ->
-                if (descEditingNodeIdRef.value == node.id) descEditingNodeId = null
+                if (descEditingNodeIdRef.value == node.id) ui.descEditingNodeId = null
             } }
             val onDescDebouncedStable: (Node, String) -> Unit = remember(scope, repo, docId) { { node, text ->
                 scope.launch { repo.updateNode(node.copy(desc = text)) }
@@ -2738,22 +2662,22 @@ fun EditorScreen(
                 // 官方 getNodeBySidebarTarget：单独界面里被钻入的那个节点自己的槽栏不响应长按；
                 // 它下面的子节点照常（含带三角的）。
                 if (node.id != focusRootIdState.value) {
-                    descEditingNodeId = null
+                    ui.descEditingNodeId = null
                     enterMultiSelectRef.value(node.id)
                 }
             } }
             val onRowSelectToggleStable: (Node) -> Unit = remember(toggleMultiSelectRef) { { node ->
-                descEditingNodeId = null
+                ui.descEditingNodeId = null
                 toggleMultiSelectRef.value(node.id)
             } }
             // 多选合并相邻选中行（圆角灰底 + 槽栏上的高格子）需要知道上下行是否也被选中。
             val rowPos = remember(visible) { visible.withIndex().associate { it.value.node.id to it.index } }
             // 动画收尾 / 展开动画起跑：折叠 —— 子孙行从列表里消失（已写库）后清掉动画；
             // 展开 —— 新行都出现后，等两帧量出真实高度，再开始放大 + 淡入。
-            LaunchedEffect(rowPos, foldAnim) {
-                val fa = foldAnim ?: return@LaunchedEffect
+            LaunchedEffect(rowPos, ui.foldAnim) {
+                val fa = ui.foldAnim ?: return@LaunchedEffect
                 if (fa.collapsing) {
-                    if (fa.progress.value >= 1f && fa.ids.none { it in rowPos }) foldAnim = null
+                    if (fa.progress.value >= 1f && fa.ids.none { it in rowPos }) ui.foldAnim = null
                 } else if (!fa.started && fa.ids.all { it in rowPos }) {
                     fa.started = true
                     scope.launch {
@@ -2766,11 +2690,11 @@ fun EditorScreen(
                                 fa.durationMs, easing = androidx.compose.animation.core.LinearEasing
                             )
                         )
-                        if (foldAnimRef.value === fa) foldAnim = null
+                        if (foldAnimRef.value === fa) ui.foldAnim = null
                     }
                 }
             }
-            val foldNow = foldAnim
+            val foldNow = ui.foldAnim
             val foldFollowIdx = if (foldNow == null) Int.MAX_VALUE
                 else (foldNow.afterId?.let { rowPos[it] } ?: Int.MAX_VALUE)
             val foldChildrenShown = foldNow != null && foldNow.ids.firstOrNull()?.let { it in rowPos } == true
@@ -2797,13 +2721,13 @@ fun EditorScreen(
                         androidx.compose.foundation.text.selection.LocalTextSelectionColors provides titleCursor.colors
                     ) {
                     BasicTextField(
-                        value = titleField,
+                        value = ui.titleField,
                         onValueChange = {
                             if (!readOnly) {
-                                titleField = it
-                                if (it.text != titleText) {
-                                    titleText = it.text
-                                    lastEditAt = System.currentTimeMillis()
+                                ui.titleField = it
+                                if (it.text != ui.titleText) {
+                                    ui.titleText = it.text
+                                    ui.lastEditAt = System.currentTimeMillis()
                                 }
                             }
                         },
@@ -2822,10 +2746,10 @@ fun EditorScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(titleFocus)
-                            .onFocusChanged { titleFocused = it.isFocused }
+                            .onFocusChanged { ui.titleFocused = it.isFocused }
                             .then(titleCursor.modifier),
                         decorationBox = { inner ->
-                            if (titleText.isEmpty()) {
+                            if (ui.titleText.isEmpty()) {
                                 Text(
                                     "无标题",
                                     color = Color(0xFF909398),
@@ -2866,11 +2790,11 @@ fun EditorScreen(
                             imageSizePref = imageSizePref,
                             markdownEnabled = markdownEnabled,
                             enterTopicMode = enterTopicMode,
-                            readOnly = readOnly || multiSelecting,
-                            isSelected = flat.node.id == selectedNodeId,
-                            isFocused = flat.node.id == focusedNodeId,
+                            readOnly = readOnly || ui.multiSelecting,
+                            isSelected = flat.node.id == ui.selectedNodeId,
+                            isFocused = flat.node.id == ui.focusedNodeId,
                             searchQuery = searchQuery,
-                            clozeRevealed = revealedCloze.contains(flat.node.id),
+                            clozeRevealed = ui.revealedCloze.contains(flat.node.id),
                             onTextDebounced = onTextDebouncedStable,
                             onEnter = onEnterStable,
                             onBackspaceEmpty = onBackspaceEmptyStable,
@@ -2882,26 +2806,26 @@ fun EditorScreen(
                             onTodoToggle = onTodoToggleStable,
                             onImageClick = onImageClickStable,
                             onImageLongPress = onImageLongPressStable,
-                            isImageResizing = flat.node.id == resizingImageNodeId,
+                            isImageResizing = flat.node.id == ui.resizingImageNodeId,
                             onImageResizeEnd = onImageResizeEndStable,
                             onMove = onMoveStable,
                             onLinkClick = onLinkClickStable,
                             onClozeToggle = onClozeToggleStable,
                             onTableCellFocus = onTableCellFocusStable,
-                            isTableCellFocused = focusedTableCell?.first == flat.node.id,
+                            isTableCellFocused = ui.focusedTableCell?.first == flat.node.id,
                             onTableDebounced = onTableDebouncedStable,
                             onTableCellChange = onTableCellChangeStable,
                             onDescEdit = onDescEditStable,
-                            isDescEditing = flat.node.id == descEditingNodeId,
-                            descFlash = flat.node.id == descFlashNodeId,
+                            isDescEditing = flat.node.id == ui.descEditingNodeId,
+                            descFlash = flat.node.id == ui.descFlashNodeId,
                             onDescBlur = onDescBlurStable,
                             onDescDebounced = onDescDebouncedStable,
-                            multiSelecting = multiSelecting,
-                            multiSelected = flat.node.id in multiSelected,
-                            selTop = multiSelecting && flat.node.id in multiSelected &&
-                                (rowPos[flat.node.id] ?: 0).let { it > 0 && visible[it - 1].node.id in multiSelected },
-                            selBottom = multiSelecting && flat.node.id in multiSelected &&
-                                (rowPos[flat.node.id] ?: 0).let { it < visible.size - 1 && visible[it + 1].node.id in multiSelected },
+                            multiSelecting = ui.multiSelecting,
+                            multiSelected = flat.node.id in ui.multiSelected,
+                            selTop = ui.multiSelecting && flat.node.id in ui.multiSelected &&
+                                (rowPos[flat.node.id] ?: 0).let { it > 0 && visible[it - 1].node.id in ui.multiSelected },
+                            selBottom = ui.multiSelecting && flat.node.id in ui.multiSelected &&
+                                (rowPos[flat.node.id] ?: 0).let { it < visible.size - 1 && visible[it + 1].node.id in ui.multiSelected },
                             onBulletLongPress = onBulletLongPressStable,
                             onRowSelectToggle = onRowSelectToggleStable,
                             foldAnim = foldNow,
@@ -2912,14 +2836,14 @@ fun EditorScreen(
                                 else -> 0
                             },
                             arrowExpandedOverride = foldNow?.takeIf { it.parentId == flat.node.id }?.let { !it.collapsing },
-                            focusAtEndNodeId = focusAtEndNodeId,
+                            focusAtEndNodeId = ui.focusAtEndNodeId,
                             onFocusAtEndChange = onFocusAtEndChangeStable,
                             // v5：列表标记序号（同级同类型连续编号）、@文档标题、附件点击
                             markerIndex = if (flat.node.marker == null) -1 else
                                 childrenOf(allNodes, flat.node.parentId)
                                     .filter { it.marker == flat.node.marker }
                                     .indexOfFirst { it.id == flat.node.id },
-                            refDocTitle = flat.node.refDocId?.let { refTitles[it] },
+                            refDocTitle = flat.node.refDocId?.let { ui.refTitles[it] },
                             onRefClick = { n ->
                                 val rid = n.refDocId ?: return@NodeRow
                                 scope.launch {
@@ -2927,34 +2851,34 @@ fun EditorScreen(
                                 }
                             },
                             onAttachmentClick = { n, item ->
-                                attachNode = n
-                                previewAttachment = item
+                                ui.attachNode = n
+                                ui.previewAttachment = item
                             },
-                            tableSel = tableMenu?.takeIf { it.nodeId == flat.node.id },
-                            onTableMenu = { n, isRow, idx -> tableMenu = TableMenuReq(n.id, isRow, idx) },
+                            tableSel = ui.tableMenu?.takeIf { it.nodeId == flat.node.id },
+                            onTableMenu = { n, isRow, idx -> ui.tableMenu = TableMenuReq(n.id, isRow, idx) },
                             active = activeEdit,
                             onActivate = onActivateStable,
-                            mentionReq = mention?.takeIf { it.nodeId == flat.node.id },
-                            mentionCommit = mentionCommit?.takeIf { it.nodeId == flat.node.id },
-                            onMentionQuery = { mentionQuery = it },
-                            onMentionCancel = { mention = null; mentionQuery = "" },
+                            mentionReq = ui.mention?.takeIf { it.nodeId == flat.node.id },
+                            mentionCommit = ui.mentionCommit?.takeIf { it.nodeId == flat.node.id },
+                            onMentionQuery = { ui.mentionQuery = it },
+                            onMentionCancel = { ui.mention = null; ui.mentionQuery = "" },
                             onMentionCommitted = { n, newText, mc ->
                                 scope.launch {
                                     if (mc.kind == '@') {
                                         repo.updateNode(n.copy(text = newText, refDocId = mc.value))
-                                        refTitles = refTitles + (mc.value to (repo.getDoc(mc.value)?.title?.ifBlank { "无标题" } ?: "文档"))
+                                        ui.refTitles = ui.refTitles + (mc.value to (repo.getDoc(mc.value)?.title?.ifBlank { "无标题" } ?: "文档"))
                                     } else {
                                         repo.updateNode(n.copy(text = newText, tag = mc.value))
                                     }
                                 }
-                                mention = null
-                                mentionCommit = null
-                                mentionQuery = ""
+                                ui.mention = null
+                                ui.mentionCommit = null
+                                ui.mentionQuery = ""
                             },
                             onShortcut = { action ->
                                 // 快捷键作用在当前获得焦点的节点上（没有焦点时用选中节点）。
-                                val n = allNodes.firstOrNull { it.id == focusedNodeId }
-                                    ?: allNodes.firstOrNull { it.id == selectedNodeId }
+                                val n = allNodes.firstOrNull { it.id == ui.focusedNodeId }
+                                    ?: allNodes.firstOrNull { it.id == ui.selectedNodeId }
                                 when (action) {
                                     "undo" -> undo()
                                     "redo" -> redo()
@@ -2962,7 +2886,7 @@ fun EditorScreen(
                                     "indent" -> if (n != null) indentNode(n)
                                     "outdent" -> if (n != null) outdentNode(n)
                                     "bold", "italic", "underline" -> if (n != null) {
-                                        selectedNodeId = n.id
+                                        ui.selectedNodeId = n.id
                                         onStyleKey(action)
                                     }
                                 }
@@ -2980,7 +2904,7 @@ fun EditorScreen(
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null
-                                ) { if (!readOnly && !multiSelecting) addRootNode() }
+                                ) { if (!readOnly && !ui.multiSelecting) addRootNode() }
                         )
                     }
                     item { Spacer(Modifier.height(24.dp)) }
@@ -2994,25 +2918,25 @@ fun EditorScreen(
                     .clipToBounds()
                     .onGloballyPositioned {
                         val o = it.positionInRoot()
-                        if (overlayOriginX != o.x) overlayOriginX = o.x
-                        if (overlayOriginY != o.y) overlayOriginY = o.y
+                        if (ui.overlayOriginX != o.x) ui.overlayOriginX = o.x
+                        if (ui.overlayOriginY != o.y) ui.overlayOriginY = o.y
                     }
             ) {
-                val activeFlat = if (readOnly || multiSelecting) null
-                    else visible.firstOrNull { it.node.id == focusedNodeId }
+                val activeFlat = if (readOnly || ui.multiSelecting) null
+                    else visible.firstOrNull { it.node.id == ui.focusedNodeId }
                 if (activeFlat != null) {
                     ActiveNodeEditor(
                         node = activeFlat.node,
                         active = activeEdit,
-                        originX = overlayOriginX,
-                        originY = overlayOriginY,
+                        originX = ui.overlayOriginX,
+                        originY = ui.overlayOriginY,
                         listState = listState,
                         searchQuery = searchQuery,
-                        holdFocus = focusedTableCell?.first == activeFlat.node.id ||
-                            descEditingNodeId == activeFlat.node.id,
-                        mentionReq = mention?.takeIf { it.nodeId == activeFlat.node.id },
-                        mentionCommit = mentionCommit?.takeIf { it.nodeId == activeFlat.node.id },
-                        focusAtEndNodeId = focusAtEndNodeId,
+                        holdFocus = ui.focusedTableCell?.first == activeFlat.node.id ||
+                            ui.descEditingNodeId == activeFlat.node.id,
+                        mentionReq = ui.mention?.takeIf { it.nodeId == activeFlat.node.id },
+                        mentionCommit = ui.mentionCommit?.takeIf { it.nodeId == activeFlat.node.id },
+                        focusAtEndNodeId = ui.focusAtEndNodeId,
                         onFocusAtEndChange = onFocusAtEndChangeStable,
                         onTextChange = { id, text -> scheduleTextSave(id, text) },
                         onEdit = onEditStable,
@@ -3020,20 +2944,20 @@ fun EditorScreen(
                         onBackspaceEmpty = onBackspaceEmptyStable,
                         onFocus = onFocusStable,
                         onShortcut = onShortcutStable,
-                        onMentionQuery = { mentionQuery = it },
-                        onMentionCancel = { mention = null; mentionQuery = "" },
+                        onMentionQuery = { ui.mentionQuery = it },
+                        onMentionCancel = { ui.mention = null; ui.mentionQuery = "" },
                         onMentionCommitted = { n, newText, mc ->
                             scope.launch {
                                 if (mc.kind == '@') {
                                     repo.updateNode(n.copy(text = newText, refDocId = mc.value))
-                                    refTitles = refTitles + (mc.value to (repo.getDoc(mc.value)?.title?.ifBlank { "无标题" } ?: "文档"))
+                                    ui.refTitles = ui.refTitles + (mc.value to (repo.getDoc(mc.value)?.title?.ifBlank { "无标题" } ?: "文档"))
                                 } else {
                                     repo.updateNode(n.copy(text = newText, tag = mc.value))
                                 }
                             }
-                            mention = null
-                            mentionCommit = null
-                            mentionQuery = ""
+                            ui.mention = null
+                            ui.mentionCommit = null
+                            ui.mentionQuery = ""
                         }
                     )
                 }
@@ -3044,7 +2968,7 @@ fun EditorScreen(
 
     // ---------- 弹窗 ----------
     // ⋯ 菜单：右侧浮动白卡（对照 G10/083203），非系统 DropdownMenu。
-    if (showMenu) {
+    if (ui.showMenu) {
         val density = LocalDensity.current
         // 官方实测（同机截图）：卡片宽 224dp、圆角 8dp、纯白底；离屏幕右缘 8dp；
         // 顶边在状态栏下方 45.3dp（压在顶栏上，旧版 57dp / 宽 240dp / 圆角 16dp）。
@@ -3056,7 +2980,7 @@ fun EditorScreen(
         Popup(
             alignment = Alignment.TopEnd,
             offset = IntOffset(-offsetX, topOffset),
-            onDismissRequest = { showMenu = false }
+            onDismissRequest = { ui.showMenu = false }
         ) {
             Column(
                 Modifier
@@ -3076,62 +3000,62 @@ fun EditorScreen(
                     MenuTopAction(
                         icon = EditorMenuIcons.Undo, label = "撤销",
                         enabled = undoStack.isNotEmpty(),
-                        onClick = { showMenu = false; undo() }
+                        onClick = { ui.showMenu = false; undo() }
                     )
                     MenuTopAction(
                         icon = EditorMenuIcons.Redo, label = "回退",
                         enabled = redoStack.isNotEmpty(),
-                        onClick = { showMenu = false; redo() }
+                        onClick = { ui.showMenu = false; redo() }
                     )
                     MenuTopAction(
                         icon = MenuIcons.Restore, label = "历史版本",
                         enabled = true,
-                        onClick = { showMenu = false; nav.openHistory(docId) }
+                        onClick = { ui.showMenu = false; nav.openHistory(docId) }
                     )
                 }
                 MenuCardDivider()
                 Spacer(Modifier.height(8.dp))
                 MenuCardRow(icon = MenuIcons.Share, label = "分享与协作") {
-                    showMenu = false; showShareSheet = true
+                    ui.showMenu = false; ui.showShareSheet = true
                 }
                 MenuCardRow(icon = EditorMenuIcons.Export, label = "导出") {
-                    showMenu = false; showExportSheet = true
+                    ui.showMenu = false; ui.showExportSheet = true
                 }
                 MenuCardRow(icon = EditorMenuIcons.UploadCloud, label = "上传文件") {
                     // 官方“文件”面板（editor_dialog_upload_file）：给当前节点添加附件。
-                    showMenu = false
+                    ui.showMenu = false
                     val target = selectedNode
-                        ?: allNodes.firstOrNull { it.id == focusedNodeId }
+                        ?: allNodes.firstOrNull { it.id == ui.focusedNodeId }
                         ?: visible.firstOrNull()?.node
                         ?: allNodes.firstOrNull()
-                    if (target != null) attachNode = target else toast("文档还没有可添加文件的主题")
+                    if (target != null) ui.attachNode = target else toast("文档还没有可添加文件的主题")
                 }
                 Spacer(Modifier.height(8.dp))
                 MenuCardDivider()
                 Spacer(Modifier.height(8.dp))
                 MenuCardRow(icon = EditorMenuIcons.Toc, label = "目录") {
-                    showMenu = false; scope.launch { drawerState.open() }
+                    ui.showMenu = false; scope.launch { drawerState.open() }
                 }
                 MenuCardRow(icon = EditorMenuIcons.Template, label = "保存为模板") {
-                    showMenu = false; showTemplateDialog = true
+                    ui.showMenu = false; ui.showTemplateDialog = true
                 }
                 // 官方这张菜单里没有“今日速记”“快捷键列表”两项（对照同机截图），已移除；
                 // 对应功能的代码（今日速记 / 快捷键帮助面板）仍保留，只是不再从这里进入。
                 MenuCardRow(icon = EditorMenuIcons.Settings, label = "显示/功能设置", trailingChevron = true) {
-                    showMenu = false; showSettings = true
+                    ui.showMenu = false; ui.showSettings = true
                 }
                 MenuCardRow(icon = MenuIcons.AddToHome, label = "添加到桌面") {
-                    showMenu = false; addToDesktop()
+                    ui.showMenu = false; addToDesktop()
                 }
                 Spacer(Modifier.height(8.dp))
                 MenuCardDivider()
                 Spacer(Modifier.height(8.dp))
                 MenuCardRow(icon = MenuIcons.Trash, label = "删除", danger = true) {
-                    showMenu = false; showDeleteConfirm = true
+                    ui.showMenu = false; ui.showDeleteConfirm = true
                 }
                 Spacer(Modifier.height(8.dp))
                 MenuCardDivider()
-                val d = doc
+                val d = ui.doc
                 val statColor = if (palette.isDark) palette.hint else Color(0xFF777979)
                 Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 13.2.dp, bottom = 9.2.dp)) {
                     Text(
@@ -3150,21 +3074,21 @@ fun EditorScreen(
     // 导出：官方“导出为”底部面板（editor_export_select_menu）见下方 ExportSheet；
     // 隐藏水印与偏好共用，隐藏挖空只对本次导出生效。
     val hideWatermarkPref by prefs.hideWatermark.collectAsState()
-    if (showExportSheet) {
+    if (ui.showExportSheet) {
         ExportSheet(
             hideWatermark = hideWatermarkPref,
             onHideWatermarkChange = { prefs.setHideWatermark(it) },
-            hideCloze = exportHideCloze,
-            onHideClozeChange = { exportHideCloze = it },
+            hideCloze = ui.exportHideCloze,
+            onHideClozeChange = { ui.exportHideCloze = it },
             hasCloze = allNodes.any { it.clozeHidden },
-            onDismiss = { showExportSheet = false },
+            onDismiss = { ui.showExportSheet = false },
             onPick = { kind ->
-                showExportSheet = false
+                ui.showExportSheet = false
                 doExport(kind)
             }
         )
     }
-    exportPreview?.let { st ->
+    ui.exportPreview?.let { st ->
         ExportPreviewDialog(
             state = st,
             onSwitch = { openImagePreview(it) },
@@ -3178,50 +3102,50 @@ fun EditorScreen(
                     }
                 }
             },
-            onDismiss = { exportPreview = null }
+            onDismiss = { ui.exportPreview = null }
         )
     }
-    if (showShareSheet) {
+    if (ui.showShareSheet) {
         ShareSheet(
-            encrypted = doc?.isEncrypted == true,
-            onPassword = { showShareSheet = false; pwdTarget = doc },
-            onDismiss = { showShareSheet = false },
+            encrypted = ui.doc?.isEncrypted == true,
+            onPassword = { ui.showShareSheet = false; ui.pwdTarget = ui.doc },
+            onDismiss = { ui.showShareSheet = false },
             onExport = { kind ->
-                showShareSheet = false
-                if (kind == "pick") showExportSheet = true else doExport(kind)
+                ui.showShareSheet = false
+                if (kind == "pick") ui.showExportSheet = true else doExport(kind)
             }
         )
     }
     // 文档密码：设置 / 取消（与首页文档菜单同一套对话框）。
-    pwdTarget?.let { d ->
+    ui.pwdTarget?.let { d ->
         if (d.isEncrypted) {
             ConfirmDialog(
                 title = "取消加密",
                 message = "取消后打开该文档将不再需要密码，确定取消加密吗？",
                 confirmText = "取消加密",
                 onConfirm = {
-                    pwdTarget = null
+                    ui.pwdTarget = null
                     scope.launch {
                         repo.setDocPassword(d, null)
-                        doc = repo.getDoc(docId)
+                        ui.doc = repo.getDoc(docId)
                         toast("已取消加密")
                     }
                 },
-                onDismiss = { pwdTarget = null }
+                onDismiss = { ui.pwdTarget = null }
             )
         } else {
             com.xiaobu.app.ui.home.PasswordDialog(
                 title = "设置加密密码",
                 isNew = true,
                 onConfirm = { pw ->
-                    pwdTarget = null
+                    ui.pwdTarget = null
                     scope.launch {
                         repo.setDocPassword(d, pw)
-                        doc = repo.getDoc(docId)
+                        ui.doc = repo.getDoc(docId)
                         toast("已加密")
                     }
                 },
-                onDismiss = { pwdTarget = null }
+                onDismiss = { ui.pwdTarget = null }
             )
         }
     }
@@ -3231,11 +3155,11 @@ fun EditorScreen(
     // 标题 12sp 次要色、四项 14sp，字距 -0.65sp（官方字距偏紧）；
     // 分隔线 24dp×0.67dp；各行高度 47/47/40/40/39.5dp（官方首项偏高），
     // 第 2~4 项文字比行中心高约 3.4dp（官方文字贴近上分隔线）。
-    if (showExpandMenu) {
+    if (ui.showExpandMenu) {
         val density = LocalDensity.current
         val menuWidth = 80.dp
         val menuHeight = 216.dp
-        val bounds = expandButtonBounds
+        val bounds = ui.expandButtonBounds
         // 用窗口坐标直接定位。旧写法 Popup(alignment, offset) 的 offset 是相对父布局原点的，
         // 原点在状态栏下方，整体下移一个状态栏高度，菜单会压到胶囊上（图一的错位）。
         val positionProvider = remember(bounds, density) {
@@ -3260,7 +3184,7 @@ fun EditorScreen(
         val textShifts = listOf(0.dp, (-3.4).dp, (-3.4).dp, (-3.4).dp)
         Popup(
             popupPositionProvider = positionProvider,
-            onDismissRequest = { showExpandMenu = false }
+            onDismissRequest = { ui.showExpandMenu = false }
         ) {
             Column(
                 Modifier
@@ -3297,7 +3221,7 @@ fun EditorScreen(
                         Modifier
                             .fillMaxWidth()
                             .height(itemHeights[idx])
-                            .clickable { showExpandMenu = false; action() },
+                            .clickable { ui.showExpandMenu = false; action() },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -3320,15 +3244,15 @@ fun EditorScreen(
         }
     }
 
-    if (showSettings) {
+    if (ui.showSettings) {
         // 显示/功能设置（官方面板，大纲与导图共用）
-        DisplaySettingsSheet(onDismiss = { showSettings = false })
+        DisplaySettingsSheet(onDismiss = { ui.showSettings = false })
     }
 
-    if (showStats) {
-        val d = doc
+    if (ui.showStats) {
+        val d = ui.doc
         AlertDialog(
-            onDismissRequest = { showStats = false },
+            onDismissRequest = { ui.showStats = false },
             title = { Text("文档统计", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
@@ -3341,23 +3265,23 @@ fun EditorScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showStats = false }) { Text("关闭", color = XiaobuColors.Primary, fontSize = 15.sp) }
+                TextButton(onClick = { ui.showStats = false }) { Text("关闭", color = XiaobuColors.Primary, fontSize = 15.sp) }
             },
             containerColor = palette.surface
         )
     }
 
-    if (showTemplateDialog) {
+    if (ui.showTemplateDialog) {
         TextInputDialog(
             title = "保存为模板",
-            initial = doc?.title ?: "",
+            initial = ui.doc?.title ?: "",
             placeholder = "输入模板名",
             onConfirm = { name ->
-                showTemplateDialog = false
+                ui.showTemplateDialog = false
                 if (name.isBlank()) {
                     toast("模板名不能为空")
                 } else {
-                    val d = doc
+                    val d = ui.doc
                     if (d != null) {
                         scope.launch {
                             repo.saveAsTemplate(d, name)
@@ -3366,19 +3290,19 @@ fun EditorScreen(
                     }
                 }
             },
-            onDismiss = { showTemplateDialog = false }
+            onDismiss = { ui.showTemplateDialog = false }
         )
     }
 
-    if (showDeleteConfirm) {
+    if (ui.showDeleteConfirm) {
         ConfirmDialog(
             title = "删除文档",
-            message = "删除后将移入回收站，7 天内可恢复。确定删除「${doc?.title ?: ""}」吗？",
+            message = "删除后将移入回收站，7 天内可恢复。确定删除「${ui.doc?.title ?: ""}」吗？",
             confirmText = "删除",
             danger = true,
             onConfirm = {
-                showDeleteConfirm = false
-                val d = doc
+                ui.showDeleteConfirm = false
+                val d = ui.doc
                 if (d != null) {
                     scope.launch {
                         repo.trashDoc(d)
@@ -3386,13 +3310,13 @@ fun EditorScreen(
                     }
                 }
             },
-            onDismiss = { showDeleteConfirm = false }
+            onDismiss = { ui.showDeleteConfirm = false }
         )
     }
 
     // 全屏图片查看页（对照官方图三 170321）：黑底、图片 Fit 居中；左下角 x/y 药丸；
     // 右下角编辑/删除/下载；左右滑动切换本文档其他带图节点；点图片或按返回关闭。
-    fullscreenImage?.let { startNode ->
+    ui.fullscreenImage?.let { startNode ->
         val imageNodes = remember(allNodes) {
             visible.map { it.node }.filter { it.imagePath != null }
         }
@@ -3400,7 +3324,7 @@ fun EditorScreen(
         var page by remember(startNode.id) { mutableStateOf(startIndex) }
         val currentNode = imageNodes.getOrNull(page) ?: startNode
         Dialog(
-            onDismissRequest = { fullscreenImage = null },
+            onDismissRequest = { ui.fullscreenImage = null },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Box(
@@ -3442,7 +3366,7 @@ fun EditorScreen(
                                     }
                                 )
                             }
-                            .clickable { fullscreenImage = null }
+                            .clickable { ui.fullscreenImage = null }
                     )
                 } else {
                     Text(
@@ -3474,10 +3398,10 @@ fun EditorScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     ViewerCircleButton(icon = Icons.Outlined.Edit, desc = "编辑") {
-                        annotatingNode = currentNode
+                        ui.annotatingNode = currentNode
                     }
                     ViewerCircleButton(icon = Icons.Outlined.Delete, desc = "删除") {
-                        deleteImageNode = currentNode
+                        ui.deleteImageNode = currentNode
                     }
                     ViewerCircleButton(icon = Icons.Outlined.FileDownload, desc = "下载") {
                         downloadImageToGallery(currentNode)
@@ -3487,7 +3411,7 @@ fun EditorScreen(
         }
     }
 
-    deleteImageNode?.let { node ->
+    ui.deleteImageNode?.let { node ->
         ConfirmDialog(
             title = "删除图片",
             message = "确定删除该节点的图片吗？",
@@ -3495,27 +3419,27 @@ fun EditorScreen(
             danger = true,
             onConfirm = {
                 scope.launch { repo.updateNode(node.copy(imagePath = null, imageWidthDp = null)) }
-                deleteImageNode = null
-                fullscreenImage = null
+                ui.deleteImageNode = null
+                ui.fullscreenImage = null
             },
-            onDismiss = { deleteImageNode = null }
+            onDismiss = { ui.deleteImageNode = null }
         )
     }
 
     // 图片标注页（对照官方图四 170328）：取消丢弃回查看页，完成合成保存回编辑器。
-    annotatingNode?.let { node ->
+    ui.annotatingNode?.let { node ->
         if (node.imagePath != null) {
-            FullScreenImageDialog(onDismiss = { annotatingNode = null }) { topPad ->
+            FullScreenImageDialog(onDismiss = { ui.annotatingNode = null }) { topPad ->
                 ImageAnnotationEditor(
                     topInset = topPad,
                     sourceFile = privateImageFile(context, node.imagePath!!),
-                    onCancel = { annotatingNode = null },
+                    onCancel = { ui.annotatingNode = null },
                     onDone = { newFile ->
                         scope.launch {
                             repo.updateNode(node.copy(imagePath = "images/${newFile.name}"))
                         }
-                        annotatingNode = null
-                        fullscreenImage = null
+                        ui.annotatingNode = null
+                        ui.fullscreenImage = null
                     }
                 )
             }
@@ -3524,15 +3448,15 @@ fun EditorScreen(
 
     // 表格结构设置：只读预览 + 加减行列（内容在图一表格里直接输入，不在这里改）。
     // 初始化用格子内联编辑的最新内容（若有），否则用库值，避免覆盖 500ms 内的输入。
-    tableNode?.let { node ->
+    ui.tableNode?.let { node ->
         var tableData by remember(node.id) {
             mutableStateOf(
-                pendingTable?.takeIf { it.first == node.id }?.second
+                ui.pendingTable?.takeIf { it.first == node.id }?.second
                     ?: parseTable(node.tableJson)
             )
         }
         AlertDialog(
-            onDismissRequest = { tableNode = null },
+            onDismissRequest = { ui.tableNode = null },
             title = { Text("表格", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
             text = {
                 TableEditor(initial = tableData, onChange = { tableData = it })
@@ -3540,53 +3464,53 @@ fun EditorScreen(
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch { repo.updateNode(node.copy(tableJson = tableToJson(tableData))) }
-                    tableNode = null
+                    ui.tableNode = null
                 }) { Text("保存", color = XiaobuColors.Primary, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { showDeleteTableConfirm = true }) {
+                    TextButton(onClick = { ui.showDeleteTableConfirm = true }) {
                         Text("删除表格", color = XiaobuColors.Danger, fontSize = 15.sp)
                     }
-                    TextButton(onClick = { tableNode = null }) { Text("取消", color = palette.hint, fontSize = 15.sp) }
+                    TextButton(onClick = { ui.tableNode = null }) { Text("取消", color = palette.hint, fontSize = 15.sp) }
                 }
             },
             containerColor = palette.surface
         )
     }
 
-    tableMenu?.let { req ->
+    ui.tableMenu?.let { req ->
         val target = allNodes.firstOrNull { it.id == req.nodeId }
         if (target == null) {
-            tableMenu = null
+            ui.tableMenu = null
         } else {
             // 用格子里最新输入的内容（防抖前）作基底，避免覆盖 500ms 内的输入。
-            val base = pendingTable?.takeIf { it.first == target.id }?.second ?: parseTable(target.tableJson)
+            val base = ui.pendingTable?.takeIf { it.first == target.id }?.second ?: parseTable(target.tableJson)
             fun apply(next: TableData) {
                 pushSnapshot()
-                pendingTable = null
+                ui.pendingTable = null
                 scope.launch { repo.updateNode(target.copy(tableJson = tableToJson(next))) }
-                tableMenu = null
+                ui.tableMenu = null
             }
             TableOpSheet(
                 isRow = req.isRow,
-                onDismiss = { tableMenu = null },
+                onDismiss = { ui.tableMenu = null },
                 onAddBefore = { apply(if (req.isRow) base.addRowAt(req.index) else base.addColAt(req.index)) },
                 onAddAfter = { apply(if (req.isRow) base.addRowAt(req.index + 1) else base.addColAt(req.index + 1)) },
                 onDeleteTable = {
                     pushSnapshot()
-                    pendingTable = null
+                    ui.pendingTable = null
                     scope.launch { repo.updateNode(target.copy(tableJson = null)) }
-                    tableMenu = null
+                    ui.tableMenu = null
                 },
                 onDelete = {
                     val next = if (req.isRow) base.deleteRowAt(req.index) else base.deleteColAt(req.index)
                     if (next === base) {
                         // 只剩最后一行 / 一列时再删，等于删掉整个表格。
                         pushSnapshot()
-                        pendingTable = null
+                        ui.pendingTable = null
                         scope.launch { repo.updateNode(target.copy(tableJson = null)) }
-                        tableMenu = null
+                        ui.tableMenu = null
                     } else apply(next)
                 }
             )
@@ -3594,10 +3518,10 @@ fun EditorScreen(
     }
 
     // 删表二次确认：确认后先推撤销快照（撤销可恢复表格），再删表。
-    if (showDeleteTableConfirm) {
-        val node = tableNode
+    if (ui.showDeleteTableConfirm) {
+        val node = ui.tableNode
         AlertDialog(
-            onDismissRequest = { showDeleteTableConfirm = false },
+            onDismissRequest = { ui.showDeleteTableConfirm = false },
             title = { Text("删除表格", color = palette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
             text = { Text("确定要删除这个表格吗？表格内容将一并删除，可用撤销恢复。", color = palette.text, fontSize = 15.sp) },
             confirmButton = {
@@ -3606,12 +3530,12 @@ fun EditorScreen(
                         pushSnapshot()
                         scope.launch { repo.updateNode(node.copy(tableJson = null)) }
                     }
-                    showDeleteTableConfirm = false
-                    tableNode = null
+                    ui.showDeleteTableConfirm = false
+                    ui.tableNode = null
                 }) { Text("删除", color = XiaobuColors.Danger, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteTableConfirm = false }) {
+                TextButton(onClick = { ui.showDeleteTableConfirm = false }) {
                     Text("取消", color = palette.hint, fontSize = 15.sp)
                 }
             },
@@ -3620,111 +3544,111 @@ fun EditorScreen(
     }
 
     // ---- v5：官方面板挂载（链接 / 标签 / 添加图标 / @文档 / 列表标记 / 快捷键 / 文件 / 预览 / 导出 / 分享 / 今日速记 / 引导 / 恢复）----
-    linkNode?.let { n ->
+    ui.linkNode?.let { n ->
         LinkInputDialog(
             initial = n.linkUrl ?: "",
-            onDismiss = { linkNode = null },
+            onDismiss = { ui.linkNode = null },
             onConfirm = { url ->
                 scope.launch { repo.updateNode(n.copy(linkUrl = url.ifBlank { null })) }
-                linkNode = null
+                ui.linkNode = null
             }
         )
     }
-    tagPickerNode?.let { n ->
+    ui.tagPickerNode?.let { n ->
         TagPickerSheet(
             current = n.tag,
-            onDismiss = { tagPickerNode = null },
+            onDismiss = { ui.tagPickerNode = null },
             onPick = { t ->
                 scope.launch { repo.updateNode(n.copy(tag = t)) }
-                tagPickerNode = null
+                ui.tagPickerNode = null
             }
         )
     }
-    emojiPickerNode?.let { n ->
+    ui.emojiPickerNode?.let { n ->
         EmojiIconSheet(
             current = n.icon,
-            onDismiss = { emojiPickerNode = null },
+            onDismiss = { ui.emojiPickerNode = null },
             onPick = { e ->
                 scope.launch { repo.updateNode(n.copy(icon = e)) }
-                emojiPickerNode = null
+                ui.emojiPickerNode = null
             },
             onClear = {
                 scope.launch { repo.updateNode(n.copy(icon = null)) }
-                emojiPickerNode = null
+                ui.emojiPickerNode = null
             }
         )
     }
-    refPickerNode?.let { n ->
+    ui.refPickerNode?.let { n ->
         DocRefSheet(
             excludeDocId = docId,
-            onDismiss = { refPickerNode = null },
+            onDismiss = { ui.refPickerNode = null },
             onPick = { id ->
                 scope.launch {
                     repo.updateNode(n.copy(refDocId = id))
-                    refTitles = refTitles + (id to (repo.getDoc(id)?.title?.ifBlank { "无标题" } ?: "文档"))
+                    ui.refTitles = ui.refTitles + (id to (repo.getDoc(id)?.title?.ifBlank { "无标题" } ?: "文档"))
                 }
-                refPickerNode = null
+                ui.refPickerNode = null
             }
         )
     }
-    if (showMarkerPopup) {
+    if (ui.showMarkerPopup) {
         val n = selectedNode
         MarkerPopup(
             current = n?.marker,
-            onDismiss = { showMarkerPopup = false },
+            onDismiss = { ui.showMarkerPopup = false },
             onSelect = { m ->
-                showMarkerPopup = false
-                val targets = if (multiSelecting) allNodes.filter { it.id in multiSelected } else listOfNotNull(n)
+                ui.showMarkerPopup = false
+                val targets = if (ui.multiSelecting) allNodes.filter { it.id in ui.multiSelected } else listOfNotNull(n)
                 scope.launch { targets.forEach { repo.updateNode(it.copy(marker = m)) } }
             }
         )
     }
-    if (showHeadingPopup && multiSelecting && showStylePanel) {
+    if (ui.showHeadingPopup && ui.multiSelecting && ui.showStylePanel) {
         HeadingPopup(
-            anchor = fmtBarBounds,
-            current = allNodes.firstOrNull { it.id in multiSelected }?.sizeLevel ?: 0,
-            onDismiss = { showHeadingPopup = false },
+            anchor = ui.fmtBarBounds,
+            current = allNodes.firstOrNull { it.id in ui.multiSelected }?.sizeLevel ?: 0,
+            onDismiss = { ui.showHeadingPopup = false },
             onPick = { lvl ->
-                showHeadingPopup = false
-                val targets = allNodes.filter { it.id in multiSelected }
+                ui.showHeadingPopup = false
+                val targets = allNodes.filter { it.id in ui.multiSelected }
                 scope.launch { targets.forEach { repo.updateNode(it.copy(sizeLevel = lvl)) } }
             }
         )
     }
-    if (showShortcutHelp) ShortcutHelpPopup { showShortcutHelp = false }
+    if (ui.showShortcutHelp) ShortcutHelpPopup { ui.showShortcutHelp = false }
     // “文件”面板始终读库里该节点的最新附件，避免添加/删除后面板显示旧值。
-    attachNode?.let { an ->
+    ui.attachNode?.let { an ->
         val fresh = allNodes.firstOrNull { it.id == an.id } ?: an
         FileSheet(
             items = com.xiaobu.app.util.Attachments.decode(fresh.attachments),
-            onDismiss = { attachNode = null },
-            onPick = { attachPickNode = fresh; attachPicker.launch("*/*") },
-            onOpen = { attachNode = null; previewAttachment = it },
+            onDismiss = { ui.attachNode = null },
+            onPick = { ui.attachPickNode = fresh; attachPicker.launch("*/*") },
+            onOpen = { ui.attachNode = null; ui.previewAttachment = it },
             onSave = { toast(if (com.xiaobu.app.util.Attachments.saveToDownloads(context, it)) "已保存到“下载”目录" else "保存失败（系统未授予存储权限）") },
             onDelete = { removeAttachment(fresh, it) }
         )
     }
-    previewAttachment?.let { item ->
+    ui.previewAttachment?.let { item ->
         val owner = allNodes.firstOrNull { node -> com.xiaobu.app.util.Attachments.decode(node.attachments).any { it.path == item.path } }
         FilePreviewSheet(
             item = item,
-            onDismiss = { previewAttachment = null },
+            onDismiss = { ui.previewAttachment = null },
             onOpen = { com.xiaobu.app.util.Attachments.openExternal(context, item) },
             onSave = { toast(if (com.xiaobu.app.util.Attachments.saveToDownloads(context, item)) "已保存到“下载”目录" else "保存失败（系统未授予存储权限）") },
             onDelete = {
-                if (owner != null) removeAttachment(owner, item) else previewAttachment = null
+                if (owner != null) removeAttachment(owner, item) else ui.previewAttachment = null
             }
         )
     }
-    if (showDailyNoteSheet) {
+    if (ui.showDailyNoteSheet) {
         val templates by repo.templates().collectAsState(initial = emptyList())
         DailyNoteTemplateSheet(
             templates = templates,
-            onDismiss = { showDailyNoteSheet = false; dailyNoteTarget = null },
+            onDismiss = { ui.showDailyNoteSheet = false; ui.dailyNoteTarget = null },
             onUse = { tpl ->
-                showDailyNoteSheet = false
-                val target = dailyNoteTarget
-                dailyNoteTarget = null
+                ui.showDailyNoteSheet = false
+                val target = ui.dailyNoteTarget
+                ui.dailyNoteTarget = null
                 scope.launch {
                     DailyNotePrefs.setTemplateId(tpl?.id)
                     if (target != null) applyDailyNoteTemplate(repo, target, tpl)
@@ -3733,17 +3657,17 @@ fun EditorScreen(
             }
         )
     }
-    recoveryArchive?.let { arch ->
+    ui.recoveryArchive?.let { arch ->
         RecoveryDialog(
             title = arch.title,
             updatedAt = arch.updatedAt,
             nodeCount = com.xiaobu.app.util.Json.nodesFromJson(arch.snapshotJson, docId).size,
             onDiscard = {
-                recoveryArchive = null
+                ui.recoveryArchive = null
                 scope.launch { repo.clearRecovery(docId) }
             },
             onRestore = {
-                recoveryArchive = null
+                ui.recoveryArchive = null
                 scope.launch {
                     val restored = com.xiaobu.app.util.Json.nodesFromJson(arch.snapshotJson, docId)
                     repo.nodes.deleteByDoc(docId)
@@ -3755,9 +3679,9 @@ fun EditorScreen(
             }
         )
     }
-    if (showGuide) {
+    if (ui.showGuide) {
         EditorGuideDialog {
-            showGuide = false
+            ui.showGuide = false
             DailyNotePrefs.setGuideDone()
         }
     }
@@ -5801,4 +5725,87 @@ private fun ActiveNodeEditor(
             }
         }
     }
+}
+
+
+/** EditorScreen 的界面状态集中放这里：D8 对超大方法的寄存器有上限，几十个 `by remember` 局部变量改成一个对象的属性。 */
+@androidx.compose.runtime.Stable
+internal class EditorUi {
+    var doc by mutableStateOf<Doc?>(null)
+    var docMissing by mutableStateOf(false)
+    var titleText by mutableStateOf("")
+    var titleField by mutableStateOf(TextFieldValue(""))
+    var lastEditAt by mutableLongStateOf(0L)
+    var titleLoaded by mutableStateOf(false)
+    var selectedNodeId by mutableStateOf<String?>(null)
+    var focusedNodeId by mutableStateOf<String?>(null)
+    var lastDeleteAt by mutableStateOf(0L)
+    var focusAtEndNodeId by mutableStateOf<String?>(null)
+    var overlayOriginX by mutableStateOf(0f)
+    var overlayOriginY by mutableStateOf(0f)
+    var descEditingNodeId by mutableStateOf<String?>(null)
+    var descFlashNodeId by mutableStateOf<String?>(null)
+    var showMenu by mutableStateOf(false)
+    var showExportMenu by mutableStateOf(false)
+    var showStylePanel by mutableStateOf(false)
+    var fontExpanded by mutableStateOf(false)
+    var showColorRow by mutableStateOf(false)
+    var replaceText by mutableStateOf("")
+    var searchMatches by mutableStateOf<List<SearchMatch>>(emptyList())
+    var searchMatchIndex by mutableStateOf(0)
+    var showSettings by mutableStateOf(false)
+    var showStats by mutableStateOf(false)
+    var showTemplateDialog by mutableStateOf(false)
+    var showDeleteConfirm by mutableStateOf(false)
+    var showExpandMenu by mutableStateOf(false)
+    var expandButtonBounds by mutableStateOf<Rect?>(null)
+    var multiSelecting by mutableStateOf(false)
+    var multiSelected by mutableStateOf(setOf<String>())
+    var imeVisible by mutableStateOf(false)
+    var titleFocused by mutableStateOf(false)
+    var focusTitleOnOpen by mutableStateOf(false)
+    var hadIme by mutableStateOf(false)
+    var focusedTableCell by mutableStateOf<Triple<String, Int, Int>?>(null)
+    var fullscreenImage by mutableStateOf<Node?>(null)
+    var annotatingNode by mutableStateOf<Node?>(null)
+    var resizingImageNodeId by mutableStateOf<String?>(null)
+    var tableNode by mutableStateOf<Node?>(null)
+    var tableMenu by mutableStateOf<TableMenuReq?>(null)
+    var pendingTable by mutableStateOf<Pair<String, TableData>?>(null)
+    var showDeleteTableConfirm by mutableStateOf(false)
+    var inputTarget by mutableStateOf<Pair<String, Node>?>(null)
+    var deleteImageNode by mutableStateOf<Node?>(null)
+    var revealedCloze by mutableStateOf(setOf<String>())
+    var attachNode by mutableStateOf<Node?>(null)
+    var attachPickNode by mutableStateOf<Node?>(null)
+    var previewAttachment by mutableStateOf<com.xiaobu.app.util.AttachmentItem?>(null)
+    var refPickerNode by mutableStateOf<Node?>(null)
+    var mention by mutableStateOf<MentionReq?>(null)
+    var mentionQuery by mutableStateOf("")
+    var mentionCommit by mutableStateOf<MentionCommit?>(null)
+    var mentionToken by mutableStateOf(0)
+    var tagPickerNode by mutableStateOf<Node?>(null)
+    var emojiPickerNode by mutableStateOf<Node?>(null)
+    var linkNode by mutableStateOf<Node?>(null)
+    var showMarkerPopup by mutableStateOf(false)
+    var showHeadingPopup by mutableStateOf(false)
+    var fmtBarBounds by mutableStateOf<Rect?>(null)
+    var showShortcutHelp by mutableStateOf(false)
+    var showExportSheet by mutableStateOf(false)
+    var showShareSheet by mutableStateOf(false)
+    var exportHideCloze by mutableStateOf(false)
+    var exportPreview by mutableStateOf<ExportPreviewState?>(null)
+    var showDailyNoteSheet by mutableStateOf(false)
+    var showGuide by mutableStateOf(false)
+    var showSizeBar by mutableStateOf(false)
+    var showHlBar by mutableStateOf(false)
+    var recoveryArchive by mutableStateOf<com.xiaobu.app.data.RecoveryArchive?>(null)
+    var pwdTarget by mutableStateOf<Doc?>(null)
+    var dailyNoteTarget by mutableStateOf<Doc?>(null)
+    var refTitles by mutableStateOf<Map<String, String>>(emptyMap())
+    var edited by mutableStateOf(false)
+    var foldAnim by mutableStateOf<FoldAnim?>(null)
+    var recoveryBaseline by mutableStateOf<String?>(null)
+    var pendingImageNodeId by mutableStateOf<String?>(null)
+    var showImagePicker by mutableStateOf(false)
 }
