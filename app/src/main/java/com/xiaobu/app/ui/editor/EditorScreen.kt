@@ -129,6 +129,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -384,6 +389,11 @@ fun EditorScreen(
     // 以及光标要落到文字末尾的节点 id（删完接力到上一个节点 / 描述退回标题时用）。
     var lastDeleteAt by remember { mutableStateOf(0L) }
     var focusAtEndNodeId by remember { mutableStateOf<String?>(null) }
+    // 共用编辑区域（官方整个文档是一个可编辑区域）：唯一的行内输入框，换节点只换内容和位置。
+    val activeEdit = remember { ActiveEdit() }
+    val saveJobs = remember { HashMap<String, kotlinx.coroutines.Job>() }
+    var overlayOriginX by remember { mutableStateOf(0f) }
+    var overlayOriginY by remember { mutableStateOf(0f) }
     // 行内描述编辑：正在编辑描述的节点 id（null = 未编辑），对照官方图一/图二。
     var descEditingNodeId by remember { mutableStateOf<String?>(null) }
     // 官方：点工具栏“描述”图标刚进入笔记时，输入区先有一条浅灰长条底：0.3s 淡入、0.4s 时开始 0.3s 淡出（只剩光标）。
@@ -864,6 +874,35 @@ fun EditorScreen(
         }
     }
 
+    /** 文字防抖 500ms 写库。任务按节点各自一份，不随“当前编辑的是哪个节点”取消，换节点时不会丢字。 */
+    fun scheduleTextSave(id: String, text: String) {
+        saveJobs[id]?.cancel()
+        saveJobs[id] = scope.launch {
+            delay(500)
+            saveJobs.remove(id)
+            val n = repo.nodes.getById(id) ?: return@launch
+            if (n.text != text) repo.updateNode(n.copy(text = text))
+        }
+    }
+
+    /** 节点被删 / 被合并时，丢掉它没写库的文字和排队的保存任务。 */
+    fun dropPending(id: String) {
+        saveJobs.remove(id)?.cancel()
+        activeEdit.pending.remove(id)
+    }
+
+    /** 点按 / 长按某行文字：共用输入框接手，光标放在 sel。 */
+    fun activateNode(node: Node, sel: TextRange) {
+        if (readOnly || multiSelecting) return
+        val t = activeEdit.pending[node.id] ?: node.text
+        activeEdit.value = TextFieldValue(t, TextRange(sel.start.coerceIn(0, t.length), sel.end.coerceIn(0, t.length)))
+        activeEdit.nodeId = node.id
+        selectedNodeId = node.id
+        focusedNodeId = node.id
+        descEditingNodeId = null
+        resizingImageNodeId = null
+    }
+
     /** 节点开头按退格（光标在最前面）。对照官方 mergeToPrevNode / mergeNodeToOther：
      *  - 有上一个兄弟：本节点有子节点 / 描述 / 图片 / 表格 → 什么都不做（不会连子节点一起删）；
      *    否则本节点没字 → 直接删，光标回到“上一个可见节点”末尾；有字 → 并到上一个兄弟末尾，
@@ -895,6 +934,7 @@ fun EditorScreen(
             val topPrev = if (parentId == null) (if (i > 0) tops[i - 1] else tops.getOrNull(i + 1)) else null
             scope.launch {
                 pushSnapshot()
+                dropPending(cur.id)
                 repo.deleteNode(cur)
                 repo.refreshDocStats(docId)
                 focusRootId = parentId
@@ -917,6 +957,7 @@ fun EditorScreen(
                 }
                 scope.launch {
                     pushSnapshot()
+                    dropPending(cur.id)
                     repo.deleteNode(cur)
                     repo.refreshDocStats(docId)
                 }
@@ -927,7 +968,10 @@ fun EditorScreen(
                 focusAtEndNodeId = prevSib.id
                 scope.launch {
                     pushSnapshot()
-                    repo.updateNode(prevSib.copy(text = prevSib.text + live))
+                    val prevText = activeEdit.pending[prevSib.id] ?: prevSib.text
+                    dropPending(prevSib.id)
+                    repo.updateNode(prevSib.copy(text = prevText + live))
+                    dropPending(cur.id)
                     repo.deleteNode(cur)
                     repo.refreshDocStats(docId)
                 }
@@ -945,6 +989,7 @@ fun EditorScreen(
         }
         scope.launch {
             pushSnapshot()
+            dropPending(cur.id)
             repo.deleteNode(cur)
             repo.refreshDocStats(docId)
             if (parentId == null) {
@@ -2407,6 +2452,33 @@ fun EditorScreen(
                     resizingImageNodeId = null
                 }
             } }
+            val activateNodeRef = rememberUpdatedState(::activateNode)
+            val onActivateStable: (Node, TextRange) -> Unit = remember(activateNodeRef) { { node, sel ->
+                activateNodeRef.value(node, sel)
+            } }
+            // 已写库的“未写库文字”记录清掉；节点没了的也清掉。
+            LaunchedEffect(allNodes) {
+                for (id in activeEdit.pending.keys.toList()) {
+                    val n = allNodes.firstOrNull { it.id == id }
+                    if (n == null || n.text == activeEdit.pending[id]) activeEdit.pending.remove(id)
+                }
+            }
+            // 快捷键作用在当前获得焦点的节点上（没有焦点时用选中节点）。
+            val onShortcutStable: (String) -> Unit = { action ->
+                val n = allNodes.firstOrNull { it.id == focusedNodeId }
+                    ?: allNodes.firstOrNull { it.id == selectedNodeId }
+                when (action) {
+                    "undo" -> undo()
+                    "redo" -> redo()
+                    "find" -> showSearch = true
+                    "indent" -> if (n != null) indentNode(n)
+                    "outdent" -> if (n != null) outdentNode(n)
+                    "bold", "italic", "underline" -> if (n != null) {
+                        selectedNodeId = n.id
+                        onStyleKey(action)
+                    }
+                }
+            }
             val onBulletClickStable: (Node) -> Unit = remember(readOnlyRef) { { node ->
                 // 官方：点黑圆心进入该节点的单独编辑页（聚焦），有无子节点都能进；
                 // 折叠/展开改由行尾三角做。
@@ -2592,6 +2664,7 @@ fun EditorScreen(
             val foldFollowIdx = if (foldNow == null) Int.MAX_VALUE
                 else (foldNow.afterId?.let { rowPos[it] } ?: Int.MAX_VALUE)
             val foldChildrenShown = foldNow != null && foldNow.ids.firstOrNull()?.let { it in rowPos } == true
+            Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -2749,6 +2822,8 @@ fun EditorScreen(
                             },
                             tableSel = tableMenu?.takeIf { it.nodeId == flat.node.id },
                             onTableMenu = { n, isRow, idx -> tableMenu = TableMenuReq(n.id, isRow, idx) },
+                            active = activeEdit,
+                            onActivate = onActivateStable,
                             mentionReq = mention?.takeIf { it.nodeId == flat.node.id },
                             mentionCommit = mentionCommit?.takeIf { it.nodeId == flat.node.id },
                             onMentionQuery = { mentionQuery = it },
@@ -2786,6 +2861,59 @@ fun EditorScreen(
                     }
                     item { Spacer(Modifier.height(24.dp)) }
                 }
+            }
+            // 共用编辑区域：唯一的行内输入框，盖在列表上（范围与列表一致，滚出去的部分裁掉）。
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .clipToBounds()
+                    .onGloballyPositioned {
+                        val o = it.positionInRoot()
+                        if (overlayOriginX != o.x) overlayOriginX = o.x
+                        if (overlayOriginY != o.y) overlayOriginY = o.y
+                    }
+            ) {
+                val activeFlat = if (readOnly || multiSelecting) null
+                    else visible.firstOrNull { it.node.id == focusedNodeId }
+                if (activeFlat != null) {
+                    ActiveNodeEditor(
+                        node = activeFlat.node,
+                        active = activeEdit,
+                        originX = overlayOriginX,
+                        originY = overlayOriginY,
+                        listState = listState,
+                        searchQuery = searchQuery,
+                        holdFocus = focusedTableCell?.first == activeFlat.node.id ||
+                            descEditingNodeId == activeFlat.node.id,
+                        mentionReq = mention?.takeIf { it.nodeId == activeFlat.node.id },
+                        mentionCommit = mentionCommit?.takeIf { it.nodeId == activeFlat.node.id },
+                        focusAtEndNodeId = focusAtEndNodeId,
+                        onFocusAtEndChange = onFocusAtEndChangeStable,
+                        onTextChange = { id, text -> scheduleTextSave(id, text) },
+                        onEdit = onEditStable,
+                        onEnter = onEnterStable,
+                        onBackspaceEmpty = onBackspaceEmptyStable,
+                        onFocus = onFocusStable,
+                        onShortcut = onShortcutStable,
+                        onMentionQuery = { mentionQuery = it },
+                        onMentionCancel = { mention = null; mentionQuery = "" },
+                        onMentionCommitted = { n, newText, mc ->
+                            scope.launch {
+                                if (mc.kind == '@') {
+                                    repo.updateNode(n.copy(text = newText, refDocId = mc.value))
+                                    refTitles = refTitles + (mc.value to (repo.getDoc(mc.value)?.title?.ifBlank { "无标题" } ?: "文档"))
+                                } else {
+                                    repo.updateNode(n.copy(text = newText, tag = mc.value))
+                                }
+                            }
+                            mention = null
+                            mentionCommit = null
+                            mentionQuery = ""
+                        }
+                    )
+                }
+            }
             }
         }
     }
@@ -3588,7 +3716,10 @@ private fun NodeRow(
     onMentionCommitted: (Node, String, MentionCommit) -> Unit = { _, _, _ -> },
     // 官方表格：点行 / 列把手弹“操作”菜单（TableMenuHandler），选中的行 / 列淡紫底
     tableSel: TableMenuReq? = null,
-    onTableMenu: (Node, Boolean, Int) -> Unit = { _, _, _ -> }
+    onTableMenu: (Node, Boolean, Int) -> Unit = { _, _, _ -> },
+    // 共用编辑区域：正在编辑的行只占位，真正的输入框是 EditorScreen 里唯一的 ActiveNodeEditor。
+    active: ActiveEdit = remember { ActiveEdit() },
+    onActivate: (Node, TextRange) -> Unit = { _, _ -> }
 ) {
     val node = flat.node
     val palette = LocalPalette.current
@@ -3604,100 +3735,14 @@ private fun NodeRow(
         isTitleStyle -> bodySp + 4f
         else -> bodySp
     }
-    var textValue by remember(node.id) {
-        mutableStateOf(TextFieldValue(node.text, TextRange(node.text.length)))
-    }
-    // 库里的文字变了（撤销、别的设备）时才同步文字、保留光标；
-    // 只记 node.id，不记 node.text——防抖保存后库值追上本地文字时，
-    // 若重建 TextFieldValue 会把光标弹到末尾（在中间打字会被打断）。
-    LaunchedEffect(node.text) {
-        if (node.text != textValue.text) {
-            val sel = textValue.selection
-            val end = node.text.length
-            textValue = textValue.copy(
-                text = node.text,
-                selection = TextRange(sel.start.coerceIn(0, end), sel.end.coerceIn(0, end))
-            )
-        }
-    }
-    val focusRequester = remember { FocusRequester() }
-    // 滑动性能：没获得焦点的行只画一段静态文字（BasicText），点按后才换成真正的输入框——
-    // 内容多时每行一个 BasicTextField（选区管理、输入法、焦点节点……）是滑动卡顿的最大头。
-    // tapEngaged：本行被点按 / 长按“唤醒”了输入框；失去焦点后再切回静态文字。
-    var tapEngaged by remember(node.id) { mutableStateOf(false) }
-    val hadFieldFocus = remember(node.id) { booleanArrayOf(false) }
-    // 输入框此刻是否真的拿着焦点。输入框的去留要跟着“真焦点”走，而不是只看 isFocused（选中状态）：
-    // 换行 / 删节点时 isFocused 先变，旧行输入框若立刻被拆掉，新行要晚一帧才拿到焦点，
-    // 中间一帧没有任何输入框有焦点，键盘就收起再弹出。官方整个文档共用一个编辑区域，没有这个空档。
-    var fieldHasFocus by remember(node.id) { mutableStateOf(false) }
+    // 本行显示的文字：当前编辑的节点用共用输入框里的实时文字；其它行用“已敲但还没写库”的文字，否则用库里的。
+    val isActiveRow = isFocused && !readOnly
+    val liveText = if (active.nodeId == node.id) active.value.text else (active.pending[node.id] ?: node.text)
+    // 滑动性能：没在编辑的行只画一段静态文字（BasicText），点按后由共用输入框接手。
     val staticLayout = remember(node.id) { arrayOfNulls<androidx.compose.ui.text.TextLayoutResult>(1) }
-    val keyboardCtl = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    if (tapEngaged) {
-        // 输入框已经挂上去了（同一次组合里），再要焦点并弹键盘。
-        LaunchedEffect(Unit) {
-            runCatching { focusRequester.requestFocus() }
-            keyboardCtl?.show()
-        }
-    }
-    if (flat.node.id == focusAtEndNodeId) {
-        // 退格接力：光标落到末尾。输入框可能刚被唤醒，这里补一次要焦点。
-        LaunchedEffect(Unit) {
-            textValue = textValue.copy(selection = TextRange(textValue.text.length))
-            runCatching { focusRequester.requestFocus() }
-        }
-    }
-    // 行内联想：触发符在正文里的位置（-1=没在联想）。工具栏点 @ / # 时在光标处插入触发符，
-    // 之后光标与触发符之间打的字就是查询词；触发符被删、光标退到触发符前或换行就取消。
-    var mentionAnchor by remember(node.id) { mutableStateOf(-1) }
-    var mentionChar by remember(node.id) { mutableStateOf('@') }
-    LaunchedEffect(mentionReq?.token) {
-        val m = mentionReq ?: return@LaunchedEffect
-        val t = textValue.text
-        val c = textValue.selection.start.coerceIn(0, t.length)
-        mentionAnchor = c
-        mentionChar = m.kind
-        textValue = TextFieldValue(t.substring(0, c) + m.kind + t.substring(c), TextRange(c + 1))
-        runCatching { focusRequester.requestFocus() }
-        onMentionQuery("")
-    }
-    LaunchedEffect(mentionCommit?.token) {
-        val mc = mentionCommit ?: return@LaunchedEffect
-        val a = mentionAnchor
-        val t = textValue.text
-        var newText = t
-        var caret = textValue.selection.start
-        if (a in 0 until t.length && t[a] == mc.kind) {
-            val end = caret.coerceIn(a + 1, t.length)
-            newText = t.removeRange(a, end)
-            caret = a
-        }
-        mentionAnchor = -1
-        textValue = TextFieldValue(newText, TextRange(caret.coerceIn(0, newText.length)))
-        onMentionCommitted(node, newText, mc)
-    }
-    fun trackMention(v: TextFieldValue) {
-        val a = mentionAnchor
-        if (a < 0) return
-        if (mentionReq == null) { mentionAnchor = -1; return }
-        val t = v.text
-        val c = v.selection.start.coerceAtMost(t.length)
-        if (a >= t.length || t[a] != mentionChar || c <= a || t.substring(a + 1, c).contains('\n')) {
-            mentionAnchor = -1
-            onMentionCancel()
-        } else {
-            onMentionQuery(t.substring(a + 1, c))
-        }
-    }
     // 图片长宽比：Coil 加载成功后取原图尺寸，加载前用官方实测比 0.46 占位。
     var imageRatio by remember(node.imagePath) { mutableStateOf(0.46f) }
 
-    // 文本防抖 500ms 写库（只看文字本身，选区变化不触发）。
-    LaunchedEffect(textValue.text) {
-        // 文字和库里一致（刚进屏幕的行）就不用起计时器；与原来“500ms 后再比较”结果相同。
-        if (textValue.text == node.text) return@LaunchedEffect
-        delay(500)
-        if (textValue.text != node.text) onTextDebounced(node, textValue.text)
-    }
     // 表格内容：本地 state + 500ms 防抖写库（与标题/描述同一套，不推撤销快照）。
     // 提到 if 外（条件 remember 会在表格增删时错位）；无表时直接返回，不写库。
     var tableData by remember(node.id, node.tableJson) { mutableStateOf(parseTable(node.tableJson)) }
@@ -3706,19 +3751,6 @@ private fun NodeRow(
         delay(500)
         if (tableToJson(tableData) != node.tableJson) onTableDebounced(node, tableData)
     }
-    LaunchedEffect(isFocused, isTableCellFocused) {
-        // 格子获得焦点时不抢回标题（否则点格子会被标题夺走焦点）。
-        if (isFocused && !isTableCellFocused) {
-            // 退格接力来的焦点：光标明确落到文字末尾，接住继续删；
-            // 点按获得的焦点不走这里，光标留在点按位置。
-            if (flat.node.id == focusAtEndNodeId) {
-                textValue = textValue.copy(selection = TextRange(textValue.text.length))
-                onFocusAtEndChange(null)
-            }
-            runCatching { focusRequester.requestFocus() }
-        }
-    }
-
     // 描述行内编辑：与标题同一套保存方式（本地 state + 500ms 防抖写库，不推撤销快照）。
     var descText by remember(node.id, node.desc) { mutableStateOf(node.desc) }
     // 描述输入框同样用 TextFieldValue，套用官方光标。
@@ -4015,7 +4047,7 @@ private fun NodeRow(
             ) {
                 if (masked) {
                     Text(
-                        text = "•".repeat(textValue.text.length.coerceAtLeast(3)),
+                        text = "•".repeat(liveText.length.coerceAtLeast(3)),
                         style = textStyle,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -4031,140 +4063,73 @@ private fun NodeRow(
                     // 排版必须和编辑模式（BasicTextField，无内边距）完全一致：官方阅读模式只是锁定编辑，
                     // 页面排版不变。旧版这里多了 4dp 上下内边距，所以切到阅读模式每一行都变高、文字也比圆点低。
                     Text(
-                        text = highlightSearchMatches(AnnotatedString(textValue.text), searchQuery),
+                        text = highlightSearchMatches(AnnotatedString(liveText), searchQuery),
                         style = textStyle,
                         modifier = Modifier.fillMaxWidth()
                     )
-                } else if (!(tapEngaged || isFocused || fieldHasFocus || mentionReq != null || mentionCommit != null ||
-                        mentionAnchor >= 0 || flat.node.id == focusAtEndNodeId)) {
-                    // 没焦点的行：静态文字，排版与输入框完全一致（同一个 textStyle、无内边距、占满宽度）。
-                    // 点按：把光标放在点按处并唤醒输入框；长按：选中点到的词并唤醒输入框；
-                    // “点主题文字进入该主题”模式下点按直接进入主题（与原来输入框上的 clickable 一致）。
+                } else if (isActiveRow) {
+                    // 正在编辑的行：只占位（透明文字，排版与共用输入框完全一致）。
+                    // 真正的输入框是 EditorScreen 里唯一的 ActiveNodeEditor——官方整个文档共用一个可编辑区域，
+                    // 换节点只是它换内容、换位置，键盘与焦点一直不断（旧版每行一个输入框，换行时焦点会空一帧）。
+                    androidx.compose.runtime.SideEffect {
+                        if (active.style != textStyle) active.style = textStyle
+                        if (active.fontSp != fontSize) active.fontSp = fontSize
+                        if (active.styleId != node.id) active.styleId = node.id
+                    }
+                    androidx.compose.runtime.DisposableEffect(node.id) {
+                        onDispose { if (active.posId == node.id) active.posId = null }
+                    }
                     androidx.compose.foundation.text.BasicText(
-                        text = highlightSearchMatches(AnnotatedString(textValue.text), searchQuery),
+                        text = liveText,
+                        style = textStyle.copy(
+                            color = Color.Transparent,
+                            background = Color.Transparent,
+                            textDecoration = TextDecoration.None
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { c ->
+                                val p = c.positionInRoot()
+                                if (active.left != p.x) active.left = p.x
+                                if (active.top != p.y) active.top = p.y
+                                if (active.width != c.size.width) active.width = c.size.width
+                                if (active.posId != node.id) active.posId = node.id
+                            }
+                    )
+                } else {
+                    // 没在编辑的行：静态文字，排版与输入框完全一致（同一个 textStyle、无内边距、占满宽度）。
+                    // 点按：把光标放在点按处，共用输入框接手；长按：选中点到的词；
+                    // “点主题文字进入该主题”模式下点按直接进入主题。
+                    androidx.compose.foundation.text.BasicText(
+                        text = highlightSearchMatches(AnnotatedString(liveText), searchQuery),
                         style = textStyle,
                         onTextLayout = { staticLayout[0] = it },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .pointerInput(node.id, enterTopicMode, flat.hasChildren, isSelected) {
+                            .pointerInput(node.id, enterTopicMode, flat.hasChildren, isSelected, liveText) {
                                 detectTapGestures(
                                     onTap = { pos ->
                                         if (enterTopicMode == 1 && flat.hasChildren && !isSelected) {
                                             onTextClickEnterTopic(node)
                                         } else {
-                                            val len = textValue.text.length
+                                            val len = liveText.length
                                             val off = (staticLayout[0]?.getOffsetForPosition(pos) ?: len).coerceIn(0, len)
-                                            textValue = textValue.copy(selection = TextRange(off))
-                                            tapEngaged = true
+                                            onActivate(node, TextRange(off))
                                         }
                                     },
                                     onLongPress = { pos ->
                                         val l = staticLayout[0]
-                                        val len = textValue.text.length
+                                        val len = liveText.length
                                         if (l != null && len > 0) {
                                             val off = l.getOffsetForPosition(pos).coerceIn(0, len)
-                                            textValue = textValue.copy(selection = l.getWordBoundary(off))
+                                            onActivate(node, l.getWordBoundary(off))
+                                        } else {
+                                            onActivate(node, TextRange(len))
                                         }
-                                        tapEngaged = true
                                     }
                                 )
                             }
                     )
-                } else {
-                    // 官方光标（对照官方 114324）：1dp 细线、高度 = 1.2 倍字号、500ms 闪烁；
-                    // 光标手柄（蓝紫水滴）只在点按后 4 秒内显示，打字时不显示。
-                    val oc = rememberOfficialCursor(textValue, fontSize)
-                    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { fieldHasFocus = false } }
-                    // 软键盘删除键拦截：空文本时删节点（硬件键盘走 onKeyEvent；
-                    // 软键盘删除不走 KeyEvent，见文件尾 BackspaceInterceptInput）。
-                    BackspaceInterceptInput(
-                        isEmpty = { textValue.text.isEmpty() || (textValue.selection.collapsed && textValue.selection.start == 0) },
-                        onEmptyBackspace = { if (!readOnly) onBackspaceEmpty(node.copy(text = textValue.text)) }
-                    ) {
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            androidx.compose.foundation.text.selection.LocalTextSelectionColors provides oc.colors
-                        ) {
-                        BasicTextField(
-                            cursorBrush = oc.brush,
-                            value = textValue,
-                            onValueChange = { if (!readOnly) { textValue = it; onEdit(); trackMention(it) } },
-                            readOnly = readOnly,
-                            textStyle = textStyle,
-                            onTextLayout = oc.onLayout,
-                            // 匹配文字橙色高亮（对照官方图12），不改原文。
-                            visualTransformation = remember(searchQuery) {
-                                VisualTransformation { input ->
-                                    TransformedText(highlightSearchMatches(input, searchQuery), OffsetMapping.Identity)
-                                }
-                            },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            keyboardActions = KeyboardActions(onNext = { onEnter(node, textValue.text) }),
-                            // 官方：空节点圆点后面没有任何占位字（旧版空子节点会显示灰色“添加”，已删除）。
-                            decorationBox = { inner -> inner() },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
-                                .onFocusChanged {
-                                    fieldHasFocus = it.isFocused
-                                    if (it.isFocused) {
-                                        hadFieldFocus[0] = true
-                                        onFocus(node)
-                                    } else if (hadFieldFocus[0]) {
-                                        // 失去焦点：切回静态文字，释放这个输入框。
-                                        hadFieldFocus[0] = false
-                                        tapEngaged = false
-                                    }
-                                }
-                                .then(oc.modifier)
-                                .onKeyEvent { event ->
-                                    // 回车由 keyboardActions.onNext 统一处理（软键盘与硬件键盘都走 IME），
-                                    // 这里只处理空节点退格，避免一次回车新建两个节点。
-                                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                                    val ctrl = event.isCtrlPressed || event.isMetaPressed
-                                    when {
-                                        event.key == Key.Backspace && !readOnly &&
-                                            (textValue.text.isEmpty() || (textValue.selection.collapsed && textValue.selection.start == 0)) -> {
-                                            onBackspaceEmpty(node.copy(text = textValue.text))
-                                            true
-                                        }
-                                        // ---- 硬件键盘快捷键（与“快捷键列表”一致）：撤销/重做/粗斜下划线/查找/升降级 ----
-                                        !readOnly && ctrl && event.key == Key.Z -> {
-                                            onShortcut(if (event.isShiftPressed) "redo" else "undo")
-                                            true
-                                        }
-                                        !readOnly && ctrl && event.key == Key.Y -> {
-                                            onShortcut("redo")
-                                            true
-                                        }
-                                        !readOnly && ctrl && event.key == Key.B -> {
-                                            onShortcut("bold")
-                                            true
-                                        }
-                                        !readOnly && ctrl && event.key == Key.I -> {
-                                            onShortcut("italic")
-                                            true
-                                        }
-                                        !readOnly && ctrl && event.key == Key.U -> {
-                                            onShortcut("underline")
-                                            true
-                                        }
-                                        ctrl && event.key == Key.F -> {
-                                            onShortcut("find")
-                                            true
-                                        }
-                                        !readOnly && event.key == Key.Tab -> {
-                                            onShortcut(if (event.isShiftPressed) "outdent" else "indent")
-                                            true
-                                        }
-                                        else -> false
-                                    }
-                                }
-                                .clickable(enabled = enterTopicMode == 1 && flat.hasChildren && !isSelected) {
-                                    onTextClickEnterTopic(node)
-                                }
-                        )
-                        }
-                    }
                 }
                 // 描述：非编辑时显示灰色文字（保持“第一行/全部”显示逻辑）；
                 // 点描述进入行内编辑；编辑态即使为空也显示输入框（占位“添加描述”），
@@ -4189,7 +4154,7 @@ private fun NodeRow(
                             if (!readOnly) {
                                 onDescBlur(node)
                                 onFocusAtEndChange(node.id)
-                                runCatching { focusRequester.requestFocus() }
+                                onFocus(node)
                             }
                         }
                     ) {
@@ -5453,4 +5418,260 @@ private fun expandedDescendantIds(all: List<Node>, id: String): List<String> {
 private class DescAnchor {
     var row: androidx.compose.ui.layout.LayoutCoordinates? = null
     var desc: androidx.compose.ui.layout.LayoutCoordinates? = null
+}
+
+/**
+ * 共用编辑区域的状态。官方整个文档是同一个可编辑区域，换节点只是光标换位置、键盘不断；
+ * 这里同样只保留一个常驻输入框（[ActiveNodeEditor]），换节点只换它的内容和位置。
+ */
+@androidx.compose.runtime.Stable
+internal class ActiveEdit {
+    /** 输入框里的文字属于哪个节点。 */
+    var nodeId by mutableStateOf<String?>(null)
+    var value by mutableStateOf(TextFieldValue(""))
+    /** 正在编辑的行发布的文字样式 / 字号（样式属于哪个节点）。 */
+    var style by mutableStateOf<TextStyle?>(null)
+    var styleId by mutableStateOf<String?>(null)
+    var fontSp by mutableStateOf(16f)
+    /** 正在编辑的行里文字区域的位置（窗口坐标）和宽度（像素），位置属于哪个节点。 */
+    var left by mutableStateOf(0f)
+    var top by mutableStateOf(0f)
+    var width by mutableStateOf(0)
+    var posId by mutableStateOf<String?>(null)
+    /** 已敲但还没写库的文字（节点 id → 文字）。 */
+    val pending = androidx.compose.runtime.mutableStateMapOf<String, String>()
+}
+
+/**
+ * 唯一的行内输入框：盖在列表上，位置跟着“正在编辑的那一行”的占位文字走。
+ * 换节点时输入框本身不销毁、不换焦点，只换内容和位置，所以输入法连接不断、键盘不会收起再弹出。
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun ActiveNodeEditor(
+    node: Node,
+    active: ActiveEdit,
+    originX: Float,
+    originY: Float,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    searchQuery: String,
+    holdFocus: Boolean,
+    mentionReq: MentionReq?,
+    mentionCommit: MentionCommit?,
+    focusAtEndNodeId: String?,
+    onFocusAtEndChange: (String?) -> Unit,
+    onTextChange: (String, String) -> Unit,
+    onEdit: () -> Unit,
+    onEnter: (Node, String) -> Unit,
+    onBackspaceEmpty: (Node) -> Unit,
+    onFocus: (Node) -> Unit,
+    onShortcut: (String) -> Unit,
+    onMentionQuery: (String) -> Unit,
+    onMentionCancel: () -> Unit,
+    onMentionCommitted: (Node, String, MentionCommit) -> Unit
+) {
+    val density = LocalDensity.current
+    val keyboardCtl = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusRequester = remember { FocusRequester() }
+    val nodeNow by rememberUpdatedState(node)
+    val style = active.style
+
+    // 换节点：输入框里换成新节点的文字（光标在末尾），输入框本身不换。
+    LaunchedEffect(node.id) {
+        if (active.nodeId != node.id) {
+            val t = active.pending[node.id] ?: node.text
+            active.value = TextFieldValue(t, TextRange(t.length))
+            active.nodeId = node.id
+        }
+    }
+    // 要焦点并弹键盘（表格格子 / 描述正在编辑时不抢）。输入框要等样式发布后才挂上，所以带上 style 是否就绪。
+    LaunchedEffect(node.id, holdFocus, style != null) {
+        if (!holdFocus && style != null) {
+            runCatching { focusRequester.requestFocus() }
+            keyboardCtl?.show()
+        }
+    }
+    // 退格接力 / 描述退格回标题：光标落到文字末尾。
+    LaunchedEffect(node.id, focusAtEndNodeId, active.nodeId, holdFocus) {
+        if (focusAtEndNodeId == node.id && active.nodeId == node.id) {
+            val t = active.value.text
+            active.value = active.value.copy(selection = TextRange(t.length))
+            onFocusAtEndChange(null)
+            if (!holdFocus) runCatching { focusRequester.requestFocus() }
+        }
+    }
+    // 库里的文字变了（撤销等）且本地没有未写库的输入：同步文字、保留光标。
+    LaunchedEffect(node.text) {
+        if (active.nodeId == node.id && active.pending[node.id] == null && node.text != active.value.text) {
+            val sel = active.value.selection
+            val end = node.text.length
+            active.value = active.value.copy(
+                text = node.text,
+                selection = TextRange(sel.start.coerceIn(0, end), sel.end.coerceIn(0, end))
+            )
+        }
+    }
+    // 行内联想：触发符在正文里的位置（-1=没在联想）。工具栏点 @ / # 时在光标处插入触发符，
+    // 之后光标与触发符之间打的字就是查询词；触发符被删、光标退到触发符前或换行就取消。
+    var mentionAnchor by remember(node.id) { mutableStateOf(-1) }
+    var mentionChar by remember(node.id) { mutableStateOf('@') }
+    LaunchedEffect(mentionReq?.token) {
+        val m = mentionReq ?: return@LaunchedEffect
+        val v = active.value
+        val t = v.text
+        val c = v.selection.start.coerceIn(0, t.length)
+        mentionAnchor = c
+        mentionChar = m.kind
+        val nt = t.substring(0, c) + m.kind + t.substring(c)
+        active.value = TextFieldValue(nt, TextRange(c + 1))
+        active.pending[node.id] = nt
+        onTextChange(node.id, nt)
+        runCatching { focusRequester.requestFocus() }
+        onMentionQuery("")
+    }
+    LaunchedEffect(mentionCommit?.token) {
+        val mc = mentionCommit ?: return@LaunchedEffect
+        val a = mentionAnchor
+        val t = active.value.text
+        var newText = t
+        var caret = active.value.selection.start
+        if (a in 0 until t.length && t[a] == mc.kind) {
+            val end = caret.coerceIn(a + 1, t.length)
+            newText = t.removeRange(a, end)
+            caret = a
+        }
+        mentionAnchor = -1
+        active.value = TextFieldValue(newText, TextRange(caret.coerceIn(0, newText.length)))
+        active.pending[node.id] = newText
+        onTextChange(node.id, newText)
+        onMentionCommitted(nodeNow, newText, mc)
+    }
+    fun trackMention(v: TextFieldValue) {
+        val a = mentionAnchor
+        if (a < 0) return
+        if (mentionReq == null) { mentionAnchor = -1; return }
+        val t = v.text
+        val c = v.selection.start.coerceAtMost(t.length)
+        if (a >= t.length || t[a] != mentionChar || c <= a || t.substring(a + 1, c).contains('\n')) {
+            mentionAnchor = -1
+            onMentionCancel()
+        } else {
+            onMentionQuery(t.substring(a + 1, c))
+        }
+    }
+
+    if (style != null) {
+        // 位置、样式、文字都换到当前节点之前先不显示（透明），输入框本身一直在、一直有焦点。
+        val ready = active.nodeId == node.id && active.styleId == node.id &&
+            active.posId == node.id && active.width > 0
+        val oc = rememberOfficialCursor(active.value, active.fontSp)
+        val vt = remember(searchQuery) {
+            VisualTransformation { input ->
+                TransformedText(highlightSearchMatches(input, searchQuery), OffsetMapping.Identity)
+            }
+        }
+        // 输入框不在列表里面，手指在这一行上竖着滑时把滚动转给列表。
+        val scrollToList = remember(listState) {
+            object : NestedScrollConnection {
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (available.y == 0f) return Offset.Zero
+                    val used = listState.dispatchRawDelta(-available.y)
+                    return Offset(0f, -used)
+                }
+            }
+        }
+        Box(
+            Modifier
+                // 没就绪时挪到裁剪区外，透明的输入框不会挡住下面列表的点按 / 滑动。
+                .offset {
+                    if (ready) IntOffset((active.left - originX).roundToInt(), (active.top - originY).roundToInt())
+                    else IntOffset(-100000, -100000)
+                }
+                .width(with(density) { active.width.coerceAtLeast(1).toDp() })
+                .graphicsLayer { alpha = if (ready) 1f else 0f }
+                .nestedScroll(scrollToList)
+        ) {
+            // 软键盘删除键拦截：光标在最前面时按删除（空节点删除 / 有字合并到上一个兄弟），见 backspaceEmpty。
+            BackspaceInterceptInput(
+                isEmpty = {
+                    val v = active.value
+                    v.text.isEmpty() || (v.selection.collapsed && v.selection.start == 0)
+                },
+                onEmptyBackspace = { onBackspaceEmpty(nodeNow.copy(text = active.value.text)) }
+            ) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.foundation.text.selection.LocalTextSelectionColors provides oc.colors
+                ) {
+                    BasicTextField(
+                        cursorBrush = oc.brush,
+                        value = active.value,
+                        onValueChange = { v ->
+                            val changed = v.text != active.value.text
+                            active.value = v
+                            if (changed) {
+                                active.pending[node.id] = v.text
+                                onTextChange(node.id, v.text)
+                            }
+                            onEdit()
+                            trackMention(v)
+                        },
+                        textStyle = style,
+                        onTextLayout = oc.onLayout,
+                        // 匹配文字橙色高亮（对照官方图12），不改原文。
+                        visualTransformation = vt,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(onNext = { onEnter(nodeNow, active.value.text) }),
+                        // 官方：空节点圆点后面没有任何占位字。
+                        decorationBox = { inner -> inner() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { if (it.isFocused) onFocus(nodeNow) }
+                            .then(oc.modifier)
+                            .onKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                                val ctrl = event.isCtrlPressed || event.isMetaPressed
+                                val v = active.value
+                                when {
+                                    event.key == Key.Backspace &&
+                                        (v.text.isEmpty() || (v.selection.collapsed && v.selection.start == 0)) -> {
+                                        onBackspaceEmpty(nodeNow.copy(text = v.text))
+                                        true
+                                    }
+                                    ctrl && event.key == Key.Z -> {
+                                        onShortcut(if (event.isShiftPressed) "redo" else "undo")
+                                        true
+                                    }
+                                    ctrl && event.key == Key.Y -> {
+                                        onShortcut("redo")
+                                        true
+                                    }
+                                    ctrl && event.key == Key.B -> {
+                                        onShortcut("bold")
+                                        true
+                                    }
+                                    ctrl && event.key == Key.I -> {
+                                        onShortcut("italic")
+                                        true
+                                    }
+                                    ctrl && event.key == Key.U -> {
+                                        onShortcut("underline")
+                                        true
+                                    }
+                                    ctrl && event.key == Key.F -> {
+                                        onShortcut("find")
+                                        true
+                                    }
+                                    event.key == Key.Tab -> {
+                                        onShortcut(if (event.isShiftPressed) "outdent" else "indent")
+                                        true
+                                    }
+                                    else -> false
+                                }
+                            }
+                    )
+                }
+            }
+        }
+    }
 }
