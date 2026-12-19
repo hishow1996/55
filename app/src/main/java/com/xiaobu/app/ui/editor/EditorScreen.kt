@@ -667,14 +667,26 @@ fun EditorScreen(
         }
     }
 
+    /** 在 parentId 的第 pos 个位置插入新节点。先按现有顺序把兄弟重排成 0..n-1（给 pos 留出空位）再插入。
+     *  不能直接拿下标当 order：删节点后兄弟的 order 会有空洞，新节点的 order 会和别的节点重号，
+     *  排序时新节点就跑到上面去了（回车 / 点加号“换到上一行”）。 */
+    suspend fun insertNodeAt(parentId: String?, pos: Int, text: String): Node {
+        val sibs = childrenOf(repo.nodes.nodesOfNow(docId), parentId)
+        val p = pos.coerceIn(0, sibs.size)
+        sibs.forEachIndexed { i, n ->
+            val o = if (i < p) i else i + 1
+            if (n.order != o) repo.updateNode(n.copy(order = o))
+        }
+        return repo.addNode(docId, parentId, p, text)
+    }
+
     /** 在 node 之后新建同级节点，并聚焦到新节点。 */
     fun addSiblingAfter(node: Node, text: String = "") {
         scope.launch {
             pushSnapshot()
             val siblings = childrenOf(allNodes, node.parentId)
             val idx = siblings.indexOfFirst { it.id == node.id }.coerceAtLeast(0)
-            siblings.drop(idx + 1).forEach { repo.updateNode(it.copy(order = it.order + 1)) }
-            val created = repo.addNode(docId, node.parentId, idx + 1, text)
+            val created = insertNodeAt(node.parentId, idx + 1, text)
             repo.refreshDocStats(docId)
             ui.selectedNodeId = created.id
             ui.focusedNodeId = created.id
@@ -685,7 +697,7 @@ fun EditorScreen(
     fun addChild(node: Node) {
         scope.launch {
             pushSnapshot()
-            val created = repo.addNode(docId, node.id, childrenOf(allNodes, node.id).size, "")
+            val created = insertNodeAt(node.id, Int.MAX_VALUE, "")
             if (node.collapsed) repo.updateNode(node.copy(collapsed = false))
             repo.refreshDocStats(docId)
             ui.selectedNodeId = created.id
@@ -697,7 +709,7 @@ fun EditorScreen(
     fun addRootNode() {
         scope.launch {
             // 官方 last-node：聚焦页里加在该主题的最后一个子节点，否则加在顶级最后。
-            val created = repo.addNode(docId, focusRootId, childrenOf(allNodes, focusRootId).size, "")
+            val created = insertNodeAt(focusRootId, Int.MAX_VALUE, "")
             repo.refreshDocStats(docId)
             ui.selectedNodeId = created.id
             ui.focusedNodeId = created.id
@@ -856,11 +868,7 @@ fun EditorScreen(
                 return@launch
             }
 
-            suspend fun insertAt(parentId: String?, pos: Int, t: String): Node {
-                val sibs = childrenOf(repo.nodes.nodesOfNow(docId), parentId)
-                sibs.drop(pos).forEach { repo.updateNode(it.copy(order = it.order + 1)) }
-                return repo.addNode(docId, parentId, pos, t)
-            }
+            suspend fun insertAt(parentId: String?, pos: Int, t: String): Node = insertNodeAt(parentId, pos, t)
 
             // 1. 聚焦页根节点
             if (base.id == focusRootId) {
