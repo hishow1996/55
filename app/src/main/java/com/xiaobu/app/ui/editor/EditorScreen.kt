@@ -770,7 +770,8 @@ fun EditorScreen(
 
     fun addRootNode() {
         scope.launch {
-            val created = repo.addNode(docId, null, childrenOf(allNodes, null).size, "")
+            // 官方 last-node：聚焦页里加在该主题的最后一个子节点，否则加在顶级最后。
+            val created = repo.addNode(docId, focusRootId, childrenOf(allNodes, focusRootId).size, "")
             repo.refreshDocStats(docId)
             selectedNodeId = created.id
             focusedNodeId = created.id
@@ -901,6 +902,111 @@ fun EditorScreen(
         focusedNodeId = node.id
         descEditingNodeId = null
         resizingImageNodeId = null
+    }
+
+    /** 回车。对照官方 handleEnter（vendors js）：
+     *  0. 空的待办节点：回车 = 取消待办（去掉复选框），不新建；
+     *  1. 聚焦页的根节点：在它下面最前面新建一个空子节点；
+     *  2. 空节点（没字、没描述、没图、没表格）且是父节点的最后一个子节点（父不是聚焦页根）：升一级，不新建；
+     *  3. 光标在文字中间 / 最前面：以光标为界拆成两个节点——光标前的文字放到上面新建的节点
+     *     （继承待办 / 字号 / 颜色 / 荧光笔 / 提醒 / 图标），原节点（连同子节点）留后半段并清掉提醒 / 图标、待办回到未完成；
+     *     光标在最前面时焦点去新建的空节点，否则落到原节点开头；
+     *  4. 光标在末尾：有展开的子节点 → 新节点作第一个子节点，否则作下一个兄弟；待办状态继承（未完成）。 */
+    fun enterNode(node: Node, text: String, selStart: Int, selEnd: Int) {
+        if (readOnly) return
+        scope.launch {
+            val all = repo.nodes.nodesOfNow(docId)
+            val base = all.firstOrNull { it.id == node.id } ?: return@launch
+            val noExtra = base.desc.isBlank() && base.imagePath.isNullOrBlank() && base.tableJson.isNullOrBlank()
+            // 这个节点此刻输入框里的最新文字（还没写库的也算）。
+            val s0 = selStart.coerceIn(0, text.length)
+            val e0 = selEnd.coerceIn(s0, text.length)
+
+            // 0. 空待办：取消待办
+            if (text.isEmpty() && base.isTodo) {
+                pushSnapshot()
+                repo.updateNode(base.copy(text = "", isTodo = false, todoDone = false))
+                activeEdit.pending[base.id] = ""
+                return@launch
+            }
+
+            suspend fun insertAt(parentId: String?, pos: Int, t: String): Node {
+                val sibs = childrenOf(repo.nodes.nodesOfNow(docId), parentId)
+                sibs.drop(pos).forEach { repo.updateNode(it.copy(order = it.order + 1)) }
+                return repo.addNode(docId, parentId, pos, t)
+            }
+
+            // 1. 聚焦页根节点
+            if (base.id == focusRootId) {
+                pushSnapshot()
+                if (base.text != text) repo.updateNode(base.copy(text = text))
+                activeEdit.pending[base.id] = text
+                val created = insertAt(base.id, 0, "")
+                if (base.isTodo) repo.updateNode(created.copy(isTodo = true))
+                repo.refreshDocStats(docId)
+                selectedNodeId = created.id
+                focusedNodeId = created.id
+                focusAtEndNodeId = created.id
+                return@launch
+            }
+
+            val sibs = childrenOf(all, base.parentId)
+            val selfIdx = sibs.indexOfFirst { it.id == base.id }.coerceAtLeast(0)
+
+            // 2. 空的最后一个子节点：升一级
+            if (text.isEmpty() && noExtra && base.parentId != null && base.parentId != focusRootId &&
+                selfIdx == sibs.size - 1
+            ) {
+                activeEdit.pending[base.id] = ""
+                outdentNode(base)
+                return@launch
+            }
+
+            // 3. 光标不在末尾：拆成两个节点
+            if (e0 < text.length) {
+                pushSnapshot()
+                val before = text.substring(0, s0)
+                val after = text.substring(e0)
+                val created = insertAt(base.parentId, selfIdx, before)
+                repo.updateNode(
+                    created.copy(
+                        isTodo = base.isTodo, todoDone = base.todoDone, remindAt = base.remindAt, icon = base.icon,
+                        sizeLevel = base.sizeLevel, textColor = base.textColor,
+                        highlight = base.highlight, hlColor = base.hlColor
+                    )
+                )
+                val fresh = repo.nodes.getById(base.id) ?: base
+                repo.updateNode(
+                    fresh.copy(text = after, todoDone = false, remindAt = null, icon = null)
+                )
+                repo.refreshDocStats(docId)
+                if (s0 == 0 && e0 == 0) {
+                    selectedNodeId = created.id
+                    focusedNodeId = created.id
+                    focusAtEndNodeId = created.id
+                } else {
+                    // 光标落到原节点开头；输入框还在这个节点上，直接改它的内容和光标。
+                    activeEdit.pending[base.id] = after
+                    activeEdit.value = TextFieldValue(after, TextRange(0))
+                    activeEdit.nodeId = base.id
+                    selectedNodeId = base.id
+                    focusedNodeId = base.id
+                }
+                return@launch
+            }
+
+            // 4. 光标在末尾：新建节点
+            pushSnapshot()
+            if (base.text != text) repo.updateNode(base.copy(text = text))
+            activeEdit.pending[base.id] = text
+            val hasOpenChildren = all.any { it.parentId == base.id } && !base.collapsed
+            val created = if (hasOpenChildren) insertAt(base.id, 0, "") else insertAt(base.parentId, selfIdx + 1, "")
+            if (base.isTodo) repo.updateNode(created.copy(isTodo = true))
+            repo.refreshDocStats(docId)
+            selectedNodeId = created.id
+            focusedNodeId = created.id
+            focusAtEndNodeId = created.id
+        }
     }
 
     /** 节点开头按退格（光标在最前面）。对照官方 mergeToPrevNode / mergeNodeToOther：
@@ -2439,6 +2545,10 @@ fun EditorScreen(
                 scope.launch { repo.updateNode(node.copy(text = text)) }
                 addSiblingAfterRef.value(node, "")
             } }
+            val enterNodeRef = rememberUpdatedState(::enterNode)
+            val onEnterAtStable: (Node, String, Int, Int) -> Unit = remember(enterNodeRef) { { node, text, a, b ->
+                enterNodeRef.value(node, text, a, b)
+            } }
             val onBackspaceEmptyStable: (Node) -> Unit = remember(backspaceEmptyRef) { { node ->
                 backspaceEmptyRef.value(node)
             } }
@@ -2892,7 +3002,7 @@ fun EditorScreen(
                         onFocusAtEndChange = onFocusAtEndChangeStable,
                         onTextChange = { id, text -> scheduleTextSave(id, text) },
                         onEdit = onEditStable,
-                        onEnter = onEnterStable,
+                        onEnter = onEnterAtStable,
                         onBackspaceEmpty = onBackspaceEmptyStable,
                         onFocus = onFocusStable,
                         onShortcut = onShortcutStable,
@@ -5462,7 +5572,7 @@ private fun ActiveNodeEditor(
     onFocusAtEndChange: (String?) -> Unit,
     onTextChange: (String, String) -> Unit,
     onEdit: () -> Unit,
-    onEnter: (Node, String) -> Unit,
+    onEnter: (Node, String, Int, Int) -> Unit,
     onBackspaceEmpty: (Node) -> Unit,
     onFocus: (Node) -> Unit,
     onShortcut: (String) -> Unit,
@@ -5620,7 +5730,10 @@ private fun ActiveNodeEditor(
                         // 匹配文字橙色高亮（对照官方图12），不改原文。
                         visualTransformation = vt,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                        keyboardActions = KeyboardActions(onNext = { onEnter(nodeNow, active.value.text) }),
+                        keyboardActions = KeyboardActions(onNext = {
+                            val v = active.value
+                            onEnter(nodeNow, v.text, v.selection.min, v.selection.max)
+                        }),
                         // 官方：空节点圆点后面没有任何占位字。
                         decorationBox = { inner -> inner() },
                         modifier = Modifier
